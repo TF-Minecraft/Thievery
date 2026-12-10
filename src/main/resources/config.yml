@@ -53,6 +53,17 @@ point_gain_interval: 24
 
 default_item_value: 0.1
 
+# Owned PUBLIC containers: the owner, their faction (or their guild when they have no faction) and staff take freely.
+# Everyone else shares one allowance per owning character: the total item value (as above, shulker and bundle
+# contents included) they may take over a rolling window, across all of that character's containers. Each outsider
+# may also take back as much value as they deposited with that owner. Owners whose account has been offline longer
+# than SimpleFactions' inactivity limit have no allowance.
+public-takes:
+  enabled: true
+  allowance: 90
+  window-hours: 24
+  deposit-credit: true
+
 # Percents on steal base (composition for AC, slug weight for Magic). Gems are not multiplied.
 # Missing / unknown quality or unattuned aura band 0 is 0%. aura_mins matches Magic charges.yml bands.default.
 item_value:

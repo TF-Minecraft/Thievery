@@ -111,6 +111,11 @@ class ContainerDataManagerTest {
             manager.saveContainerData(data);
             durable.verify(() -> DurableFiles.write(eq(file), any(), eq(true)));
             durable.clearInvocations();
+            // A new group alone is an ownership change too.
+            data.setLockGroup("realm");
+            manager.saveContainerData(data);
+            durable.verify(() -> DurableFiles.write(eq(file), any(), eq(true)));
+            durable.clearInvocations();
             // A file that cannot be read is replaced, and forced, when staff set a new record.
             write("garbage");
             ContainerData repaired = manager.loadContainerData(location);
@@ -184,6 +189,8 @@ class ContainerDataManagerTest {
             "{\"owner\":\"" + owner + "\",\"lockState\":\"PUBLIC\",\"accessMap\":{\"x\":\"today\"}}",
             "{\"owner\":\"" + owner + "\",\"lockState\":\"PUBLIC\",\"accessMap\":{\"" + owner + "\":3}}",
             "{\"owner\":\"1-1-1-1-1\",\"lockState\":\"PUBLIC\"}",
+            "{\"owner\":\"" + owner + "\",\"lockState\":\"FACTION\",\"lockGroup\":7}",
+            "{\"owner\":\"" + owner + "\",\"lockState\":\"FACTION\",\"lockGroup\":{}}",
         };
         for (String json : broken) {
             ContainerDataManager.clearOwnerCache();
@@ -272,6 +279,7 @@ class ContainerDataManagerTest {
         UUID owner = UUID.randomUUID();
         ContainerData data = new ContainerData(location, LockOwner.character(owner));
         data.setLockState(LockState.FACTION);
+        data.setLockGroup("realm");
         data.updateAccess(target, "yesterday");
         data.updateAccess(remaining, "today");
         manager.saveContainerData(data);
@@ -287,6 +295,7 @@ class ContainerDataManagerTest {
         assertEquals(Map.of(remaining, "today"), changed.getAccessMap());
         assertEquals(LockOwner.character(owner), changed.getOwner());
         assertEquals(LockState.FACTION, changed.getLockState());
+        assertEquals("realm", changed.getLockGroup(), "a cooldown reset keeps the group");
         String before = Files.readString(file);
         manager.removePlayerFromAllAccessMaps(target);
         assertEquals(before, Files.readString(file));
@@ -413,5 +422,24 @@ class ContainerDataManagerTest {
         when(location.getBlockY()).thenReturn(y);
         when(location.getBlockZ()).thenReturn(z);
         return location;
+    }
+    @Test
+    void theLockGroupIsStoredOnlyWhenSetAndBlankOrNullGroupsFollowTheOwner() throws Exception {
+        UUID owner = UUID.randomUUID();
+        ContainerData data = new ContainerData(location, LockOwner.character(owner));
+        data.setLockState(LockState.GUILD);
+        manager.saveContainerData(data);
+        assertFalse(Files.readString(file).contains("lockGroup"));
+        data.setLockGroup("inc-1");
+        manager.saveContainerData(data);
+        assertTrue(Files.readString(file).contains("\"lockGroup\":\"inc-1\""));
+        assertEquals("inc-1", managerAt(temp).loadContainerData(location).getLockGroup());
+        for (String group : new String[] { "null", "\"  \"" }) {
+            ContainerDataManager.clearOwnerCache();
+            write("{\"owner\":\"" + owner + "\",\"ownerKind\":\"CHARACTER\",\"lockState\":\"GUILD\",\"lockGroup\":" + group + "}");
+            ContainerData loaded = managerAt(temp).loadContainerData(location);
+            assertFalse(loaded.isUnreadable(), group);
+            assertNull(loaded.getLockGroup(), group);
+        }
     }
 }

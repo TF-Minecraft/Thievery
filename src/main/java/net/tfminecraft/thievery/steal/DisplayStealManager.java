@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.Locale;
 
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
@@ -107,7 +108,16 @@ public class DisplayStealManager implements Listener {
     }
 
     static boolean canUse(Player player, LockOwner owner, LockState lockState, boolean notifyBypass) {
-        if (LockAccess.canAccess(player, owner, lockState)) {
+        return canUse(player, LockAccess.canAccess(player, owner, lockState), notifyBypass);
+    }
+
+    // An entity lock, with the group it may be bound to.
+    private static boolean canUse(Player player, EntityLockData data, boolean notifyBypass) {
+        return canUse(player, data.canAccess(player), notifyBypass);
+    }
+
+    private static boolean canUse(Player player, boolean access, boolean notifyBypass) {
+        if (access) {
             return true;
         }
         if (player.hasPermission("thievery.admin")) {
@@ -150,6 +160,16 @@ public class DisplayStealManager implements Listener {
      */
     static void applyToggle(Player player, java.util.function.Supplier<Location> location, LockOwner owner,
             java.util.function.Consumer<LockOwner> claim, java.util.function.Supplier<LockState> rotate) {
+        applyToggle(player, location, owner, claim, rotate, LockAccess.isOwner(player, owner), false);
+    }
+
+    /**
+     * As above, with the decisions a group-bound lock makes: {@code controls} whether the player may rotate it, and
+     * {@code leads} whether they take it over as the leader of its faction (the claim then hands it to them).
+     */
+    static void applyToggle(Player player, java.util.function.Supplier<Location> location, LockOwner owner,
+            java.util.function.Consumer<LockOwner> claim, java.util.function.Supplier<LockState> rotate,
+            boolean controls, boolean leads) {
         if (LockGuard.guarded()) {
             player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
             return;
@@ -170,10 +190,17 @@ public class DisplayStealManager implements Listener {
                     + "This lock's record is unreadable. Use /thievery locks setowner to replace it."));
             return;
         }
-        if (LockAccess.isOwner(player, owner)) {
+        if (controls) {
             LockState next = rotate.get();
             LockStateLog.record(player, location.get(), next, false);
             notifyLockStateChange(player, next);
+            return;
+        }
+        if (leads) {
+            claim.accept(LockWriters.claimOwner(player));
+            Bukkit.getLogger().info("[Thievery] " + player.getName() + " took over the faction lock on the display at "
+                    + location.get() + " as faction leader.");
+            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.INFO + "You take charge of this lock for your faction."));
             return;
         }
         if (player.hasPermission("thievery.admin")) {
@@ -186,6 +213,12 @@ public class DisplayStealManager implements Listener {
     }
 
     void handleLockpick(Player player, Entity entity, LockOwner owner, LockState lockState,
+            List<DisplayLoot.DisplaySlot> slots) {
+        handleLockpick(player, entity, owner, lockState, null, slots);
+    }
+
+    // With the group an entity lock may be bound to; furniture has none.
+    void handleLockpick(Player player, Entity entity, LockOwner owner, LockState lockState, String group,
             List<DisplayLoot.DisplaySlot> slots) {
         if (player == null || entity == null || !entity.isValid()) {
             return;
@@ -200,15 +233,15 @@ public class DisplayStealManager implements Listener {
             handleSelectResult(player, entity, owner, slots, lockPickManager.handleSelect(player));
             return;
         }
-        startLockpicking(player, entity, owner, lockState, slots);
+        startLockpicking(player, entity, owner, lockState, group, slots);
     }
 
-    private void startLockpicking(Player player, Entity entity, LockOwner owner, LockState lockState,
+    private void startLockpicking(Player player, Entity entity, LockOwner owner, LockState lockState, String group,
             List<DisplayLoot.DisplaySlot> slots) {
         if (!TraitChecker.hasLockpickingTraits(player)) {
             return;
         }
-        if (canUse(player, owner, lockState, false) && !Cache.debugAllowOwnChest) {
+        if (canUse(player, LockAccess.canAccess(player, owner, lockState, group), false) && !Cache.debugAllowOwnChest) {
             LockDenial.sendAlreadyOpen(player);
             return;
         }
@@ -443,22 +476,26 @@ public class DisplayStealManager implements Listener {
             player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
             return;
         }
-        if (!canUse(player, data.getOwner(), data.getLockState(), true)) {
+        if (!canUse(player, data, true)) {
             event.setCancelled(true);
             denyAccess(player, data.getLockState(), false);
         }
     }
 
     private void toggle(Player player, Entity entity, EntityLockData data) {
+        boolean leads = data.getOwner() != null && data.isLedBy(player);
         applyToggle(player, () -> supportLocation(entity), data.getOwner(), owner -> {
             data.setOwner(owner);
-            data.setLockState(LockState.DEFAULT);
+            if (!leads) {
+                data.setLockState(LockState.DEFAULT);
+                data.setLockGroup(null);
+            }
             lockDataManager.save(data);
         }, () -> {
             LockState next = data.rotateLockState();
             lockDataManager.save(data);
             return next;
-        });
+        }, data.isControlledBy(player), leads);
     }
 
     // In guard mode an owned, non-PUBLIC display stays shut to everyone but staff.
@@ -481,7 +518,8 @@ public class DisplayStealManager implements Listener {
         if (ToolResolver.isLockpick(player.getInventory().getItemInMainHand())) {
             event.setCancelled(true);
             EntityLockData data = lockDataManager.load(entity.getUniqueId());
-            handleLockpick(player, entity, data.getOwner(), data.getLockState(), slotsForEntity(entity));
+            handleLockpick(player, entity, data.getOwner(), data.getLockState(), data.getLockGroup(),
+                    slotsForEntity(entity));
             return;
         }
         EntityLockData data = lockDataManager.load(entity.getUniqueId());
@@ -490,7 +528,7 @@ public class DisplayStealManager implements Listener {
             player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
             return;
         }
-        if (!canUse(player, data.getOwner(), data.getLockState(), true)) {
+        if (!canUse(player, data, true)) {
             event.setCancelled(true);
             denyAccess(player, data.getLockState(), true);
         }
@@ -513,7 +551,8 @@ public class DisplayStealManager implements Listener {
         if (ToolResolver.isLockpick(player.getInventory().getItemInMainHand())) {
             event.setCancelled(true);
             EntityLockData data = lockDataManager.load(entity.getUniqueId());
-            handleLockpick(player, entity, data.getOwner(), data.getLockState(), slotsForEntity(entity));
+            handleLockpick(player, entity, data.getOwner(), data.getLockState(), data.getLockGroup(),
+                    slotsForEntity(entity));
             return;
         }
         EntityLockData data = lockDataManager.load(entity.getUniqueId());
@@ -522,7 +561,7 @@ public class DisplayStealManager implements Listener {
             player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
             return;
         }
-        if (!canUse(player, data.getOwner(), data.getLockState(), false)) {
+        if (!canUse(player, data, false)) {
             event.setCancelled(true);
             denyAccess(player, data.getLockState(), true);
         }
@@ -552,7 +591,7 @@ public class DisplayStealManager implements Listener {
             player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
             return;
         }
-        if (!canUse(player, data.getOwner(), data.getLockState(), true)) {
+        if (!canUse(player, data, true)) {
             event.setCancelled(true);
             denyAccess(player, data.getLockState(), false);
         }
@@ -581,7 +620,7 @@ public class DisplayStealManager implements Listener {
                 return;
             }
             EntityLockData data = lockDataManager.load(hanging.getUniqueId());
-            if (!canUse(player, data.getOwner(), data.getLockState(), true)) {
+            if (!canUse(player, data, true)) {
                 event.setCancelled(true);
                 denyAccess(player, data.getLockState(), false);
                 return;

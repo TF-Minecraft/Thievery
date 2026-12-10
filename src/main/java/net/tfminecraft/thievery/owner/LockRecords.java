@@ -28,24 +28,32 @@ public final class LockRecords {
 
     private static final Gson GSON = new Gson();
 
-    public record Container(OwnerCodec.Stored owner, LockState state, Map<UUID, String> accessMap) {}
+    /**
+     * A container record. {@code group} is the guild incarnation (GUILD) or faction ID (FACTION) the lock was set
+     * to; null means the lock follows the owner's current lock guild, as records written before groups do.
+     */
+    public record Container(OwnerCodec.Stored owner, LockState state, Map<UUID, String> accessMap, String group) {}
 
     public record Door(String key, double strength, OwnerCodec.Stored owner, Long unlockExpiryMs) {}
 
-    public record Entity(OwnerCodec.Stored owner, LockState state) {}
+    /** An entity record; {@code group} as for {@link Container}. */
+    public record Entity(OwnerCodec.Stored owner, LockState state, String group) {}
+
+    /** The key of the stored lock group. */
+    public static final String LOCK_GROUP = "lockGroup";
 
     private LockRecords() {}
 
     public static Container decodeContainer(byte[] bytes) {
         JsonObject json = object(bytes);
         OwnerCodec.Stored owner = owner(json, CONTAINER_OWNER);
-        return new Container(owner, state(json, owner), accessMap(json.get("accessMap")));
+        return new Container(owner, state(json, owner), accessMap(json.get("accessMap")), group(json));
     }
 
     public static Entity decodeEntity(byte[] bytes) {
         JsonObject json = object(bytes);
         OwnerCodec.Stored owner = owner(json, ENTITY_OWNER);
-        return new Entity(owner, state(json, owner));
+        return new Entity(owner, state(json, owner), group(json));
     }
 
     public static Door decodeDoor(byte[] bytes) {
@@ -94,6 +102,7 @@ public final class LockRecords {
         JsonObject access = new JsonObject();
         new TreeMap<>(record.accessMap()).forEach((thief, date) -> access.addProperty(thief.toString(), date));
         json.add("accessMap", access);
+        putGroup(json, record.group());
         return bytes(json);
     }
 
@@ -101,6 +110,7 @@ public final class LockRecords {
         JsonObject json = new JsonObject();
         putOwner(json, ENTITY_OWNER, record.owner());
         json.addProperty("lockState", record.state().name());
+        putGroup(json, record.group());
         return bytes(json);
     }
 
@@ -124,6 +134,8 @@ public final class LockRecords {
         OwnerCodec.Stored stored = OwnerCodec.store(owner);
         json.addProperty(ownerField, stored.id().toString());
         json.addProperty(OWNER_KIND, stored.marker().name());
+        // The group was the old owner's; the fill pass that follows binds the lock to the new owner's group.
+        json.remove(LOCK_GROUP);
         return bytes(json);
     }
 
@@ -186,6 +198,35 @@ public final class LockRecords {
             throw new IllegalArgumentException("expected a number: " + element);
         }
         return element.getAsNumber();
+    }
+
+    /**
+     * The fill pass's rewrite: the original record with only its lock group added, so fields this jar does not know
+     * about survive.
+     */
+    public static byte[] withGroup(byte[] original, String group) {
+        JsonObject json = object(original);
+        json.addProperty(LOCK_GROUP, group);
+        return bytes(json);
+    }
+
+    // A missing, null or blank group means the lock follows the owner; anything else that is not text is unreadable.
+    private static String group(JsonObject json) {
+        JsonElement element = json.get(LOCK_GROUP);
+        if (element == null || element.isJsonNull()) {
+            return null;
+        }
+        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
+            throw new IllegalArgumentException("lockGroup is not text: " + element);
+        }
+        String group = element.getAsString();
+        return group.isBlank() ? null : group;
+    }
+
+    private static void putGroup(JsonObject json, String group) {
+        if (group != null) {
+            json.addProperty(LOCK_GROUP, group);
+        }
     }
 
     private static void putOwner(JsonObject json, String field, OwnerCodec.Stored owner) {

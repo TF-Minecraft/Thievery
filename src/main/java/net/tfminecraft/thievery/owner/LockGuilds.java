@@ -21,6 +21,32 @@ public interface LockGuilds {
     /** Whether any member of that guild is playing now. */
     boolean anyMemberOnline(UUID characterId);
 
+    /**
+     * Whether a guild with this incarnation still exists. Only a ready source can say no, so an unknown answer
+     * never counts as a disbanded guild.
+     */
+    default boolean guildExists(String incarnation) {
+        return true;
+    }
+
+    /** Whether a faction with this ID still exists. Only a ready source can say no. */
+    default boolean factionExists(String factionId) {
+        return true;
+    }
+
+    /** Whether this character leads the faction with this ID. */
+    default boolean leadsFaction(UUID characterId, String factionId) {
+        return false;
+    }
+
+    /**
+     * Whether an account offline this many whole days counts as inactive under SimpleFactions' rules. Without an
+     * answer nobody is inactive.
+     */
+    default boolean accountInactive(int daysOffline) {
+        return false;
+    }
+
     /** Used when SimpleFactions or its {@code lockGuild} is missing: guild and faction locks deny everyone. */
     LockGuilds UNAVAILABLE = new LockGuilds() {
         @Override

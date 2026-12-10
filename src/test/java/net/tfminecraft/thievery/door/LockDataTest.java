@@ -72,12 +72,12 @@ class LockDataTest {
         lock.setLockState(LockState.GUILD);
         assertEquals(LockState.GUILD, lock.getLockState());
         try (MockedStatic<LockAccess> access = mockStatic(LockAccess.class)) {
-            access.when(() -> LockAccess.canAccess(player, co(owner), LockState.GUILD)).thenReturn(true);
+            access.when(() -> LockAccess.canAccess(player, co(owner), LockState.GUILD, null)).thenReturn(true);
             assertTrue(lock.canAccess(player));
-            access.verify(() -> LockAccess.canAccess(player, co(owner), LockState.GUILD));
+            access.verify(() -> LockAccess.canAccess(player, co(owner), LockState.GUILD, null));
             lock.setLockState(LockState.PRIVATE);
             assertFalse(lock.canAccess(player));
-            access.verify(() -> LockAccess.canAccess(player, co(owner), LockState.PRIVATE));
+            access.verify(() -> LockAccess.canAccess(player, co(owner), LockState.PRIVATE, null));
         }
         lock.setLockState(null);
         assertEquals(LockState.DEFAULT, lock.getLockState());
@@ -119,12 +119,12 @@ class LockDataTest {
         container.setLockState(LockState.FACTION);
         assertEquals(LockState.FACTION, container.getLockState());
         try (MockedStatic<LockAccess> access = mockStatic(LockAccess.class)) {
-            access.when(() -> LockAccess.canAccess(player, co(owner), LockState.FACTION)).thenReturn(true);
+            access.when(() -> LockAccess.canAccess(player, co(owner), LockState.FACTION, null)).thenReturn(true);
             assertTrue(container.canAccess(player));
-            access.verify(() -> LockAccess.canAccess(player, co(owner), LockState.FACTION));
+            access.verify(() -> LockAccess.canAccess(player, co(owner), LockState.FACTION, null));
             container.setLockState(LockState.PRIVATE);
             assertFalse(container.canAccess(player));
-            access.verify(() -> LockAccess.canAccess(player, co(owner), LockState.PRIVATE));
+            access.verify(() -> LockAccess.canAccess(player, co(owner), LockState.PRIVATE, null));
         }
         container.setLockState(null);
         assertEquals(LockState.DEFAULT, container.getLockState());
@@ -177,5 +177,41 @@ class LockDataTest {
         assertEquals(0, clamped.riskMultiplier());
         assertTrue(clamped.criticalRisk());
         assertEquals(0, clamped.breakChanceMultiplier());
+    }
+    @Test
+    void groupLocksAskWithTheirStoredGroupAndRotationBindsTheOwnersCurrentOne() {
+        Player player = mock(Player.class);
+        UUID owner = UUID.randomUUID();
+        ContainerData container = new ContainerData(new Location(null, 0, 0, 0), co(owner));
+        EntityLockData entity = new EntityLockData(UUID.randomUUID(), co(owner));
+        container.setLockState(LockState.FACTION);
+        entity.setLockState(LockState.FACTION);
+        container.setLockGroup("realm");
+        entity.setLockGroup("realm");
+        assertEquals("realm", container.getLockGroup());
+        assertEquals("realm", entity.getLockGroup());
+        try (MockedStatic<LockAccess> access = mockStatic(LockAccess.class)) {
+            access.when(() -> LockAccess.canAccess(player, co(owner), LockState.FACTION, "realm")).thenReturn(true);
+            access.when(() -> LockAccess.controls(player, co(owner), LockState.FACTION, "realm")).thenReturn(true);
+            access.when(() -> LockAccess.leadsGroup(player, co(owner), LockState.FACTION, "realm")).thenReturn(true);
+            access.when(() -> LockAccess.groupFor(co(owner), LockState.PUBLIC)).thenReturn(null);
+            access.when(() -> LockAccess.groupFor(co(owner), LockState.GUILD)).thenReturn("inc");
+            for (var lock : new Object[] { container, entity }) {
+                boolean isContainer = lock instanceof ContainerData;
+                assertTrue(isContainer ? container.canAccess(player) : entity.canAccess(player));
+                assertTrue(isContainer ? container.isControlledBy(player) : entity.isControlledBy(player));
+                assertTrue(isContainer ? container.isLedBy(player) : entity.isLedBy(player));
+            }
+            assertEquals(LockState.PUBLIC, container.rotateLockState());
+            assertEquals(LockState.PUBLIC, entity.rotateLockState());
+            assertNull(container.getLockGroup());
+            assertNull(entity.getLockGroup());
+            container.setLockState(LockState.PRIVATE);
+            entity.setLockState(LockState.PRIVATE);
+            assertEquals(LockState.GUILD, container.rotateLockState());
+            assertEquals(LockState.GUILD, entity.rotateLockState());
+            assertEquals("inc", container.getLockGroup());
+            assertEquals("inc", entity.getLockGroup());
+        }
     }
 }

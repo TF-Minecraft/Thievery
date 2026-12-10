@@ -2,10 +2,12 @@ package net.tfminecraft.thievery.command;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Logger;
 
@@ -14,6 +16,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.Chest;
 import org.bukkit.block.Container;
 import org.bukkit.block.DoubleChest;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -26,6 +29,7 @@ import net.tfminecraft.thievery.door.DoorData;
 import net.tfminecraft.thievery.door.DoorDataManager;
 import net.tfminecraft.thievery.door.EntityLockData;
 import net.tfminecraft.thievery.door.EntityLockDataManager;
+import net.tfminecraft.thievery.door.LockAccess;
 import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.owner.CharacterNames;
 import net.tfminecraft.thievery.owner.LockAudit;
@@ -232,10 +236,15 @@ public final class LockAdminCommand {
 
     private void setContainerOwner(Player player, Container container, LockOwner owner) {
         List<Location> halves = new ArrayList<>();
+        // Each lookup of a double chest builds a fresh combined inventory with its own viewer list; the halves
+        // themselves track everyone who has the chest open.
+        Set<HumanEntity> viewers = new LinkedHashSet<>(container.getInventory().getViewers());
         if (container.getInventory() instanceof DoubleChestInventory inventory) {
             DoubleChest doubleChest = (DoubleChest) inventory.getHolder(false);
-            halves.add(((Chest) doubleChest.getLeftSide(false)).getLocation());
-            halves.add(((Chest) doubleChest.getRightSide(false)).getLocation());
+            for (Chest side : List.of((Chest) doubleChest.getLeftSide(false), (Chest) doubleChest.getRightSide(false))) {
+                halves.add(side.getLocation());
+                viewers.addAll(side.getBlockInventory().getViewers());
+            }
             LockQuarantine.resolved(where(halves.get(0)) + " / " + where(halves.get(1)),
                     containers.getFileForLocation(halves.get(0)).toPath());
         } else {
@@ -248,9 +257,15 @@ public final class LockAdminCommand {
             if (owner.isServer()) {
                 data.setLockState(LockState.PRIVATE);
             }
+            // A guild or faction lock is bound again to the new owner's group.
+            data.setLockGroup(LockAccess.groupFor(owner, data.getLockState()));
             containers.saveContainerData(data);
             LockQuarantine.resolved(where(half), containers.getFileForLocation(half).toPath());
             done(player, "container at " + where(half), before, owner, true);
+        }
+        // Open views were decided for the old owner (public takes count against them); reopening decides afresh.
+        for (HumanEntity viewer : viewers) {
+            viewer.closeInventory();
         }
     }
 
@@ -280,6 +295,7 @@ public final class LockAdminCommand {
         if (owner.isServer()) {
             data.setLockState(LockState.PRIVATE);
         }
+        data.setLockGroup(LockAccess.groupFor(owner, data.getLockState()));
         entities.save(data);
         LockQuarantine.resolved(where(entity.getLocation()), entities.getFile(entity.getUniqueId()).toPath());
         done(player, "display " + entity.getUniqueId(), before, owner, true);

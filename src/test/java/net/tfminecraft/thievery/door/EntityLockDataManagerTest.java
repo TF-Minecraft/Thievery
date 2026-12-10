@@ -56,6 +56,11 @@ class EntityLockDataManagerTest {
         Files.setLastModifiedTime(path(id), java.nio.file.attribute.FileTime.fromMillis(modified - 10_000));
         manager.save(loaded);
         assertEquals(modified - 10_000, Files.getLastModifiedTime(path(id)).toMillis(), "unchanged records are not rewritten");
+        loaded.setLockState(LockState.FACTION);
+        loaded.setLockGroup("realm");
+        manager.save(loaded);
+        assertEquals("realm", new EntityLockDataManager().load(id).getLockGroup());
+        loaded.setLockGroup(null);
         loaded.setLockState(LockState.PUBLIC);
         manager.save(loaded);
         assertEquals(LockState.PUBLIC, restarted.load(id).getLockState());

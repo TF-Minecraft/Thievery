@@ -129,4 +129,23 @@ class ClearCluesResolverTest {
         return new DoubleFixture(leftBlock,rightBlock,leftLocation,rightLocation,full);
     }
 
+    @Test void aGroupBoundContainerLetsMembersOfItsStoredFactionClearWhereverTheOwnerWent() {
+        location.getBlock().setType(Material.CHEST); UUID owner=UUID.randomUUID(); var data=new ContainerData(location,co(owner)); data.setLockState(LockState.FACTION); data.setLockGroup("realm"); containers.saveContainerData(data);
+        var target=ClearCluesResolver.resolve(location.getBlock()).orElseThrow(); assertEquals("realm",target.getLockGroup());
+        assertNull(new ClearCluesResolver.ClearCluesTarget(ClearCluesResolver.Kind.DOOR,location,null,null).getLockGroup());
+        UUID member=UUID.randomUUID(); var player=mock(Player.class); when(player.getUniqueId()).thenReturn(member);
+        identity.guild(owner,"new","elsewhere"); identity.guild(member,"inc","realm");
+        assertTrue(ClearCluesResolver.canClear(player,target,false), "the stored faction decides");
+        identity.guild(member,"inc","elsewhere"); assertFalse(ClearCluesResolver.canClear(player,target,false), "the owner's new faction does not");
+    }
+    @Test void aDoubleChestTargetTakesTheGroupOfItsStricterHalf() {
+        var chest=doubleChest(); UUID owner=UUID.randomUUID();
+        try {
+            var left=new ContainerData(chest.leftLocation(),co(owner)); left.setLockState(LockState.FACTION); left.setLockGroup("realm"); containers.saveContainerData(left);
+            var right=new ContainerData(chest.rightLocation(),co(owner)); right.setLockState(LockState.GUILD); right.setLockGroup("inc"); containers.saveContainerData(right);
+            assertEquals("inc",ClearCluesResolver.resolve(chest.leftBlock()).orElseThrow().getLockGroup());
+            right.setLockState(LockState.PUBLIC); right.setLockGroup(null); containers.saveContainerData(right);
+            assertEquals("realm",ClearCluesResolver.resolve(chest.leftBlock()).orElseThrow().getLockGroup());
+        } finally { containers.deleteContainerData(chest.leftLocation()); containers.deleteContainerData(chest.rightLocation()); }
+    }
 }

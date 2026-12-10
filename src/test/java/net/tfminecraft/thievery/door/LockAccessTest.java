@@ -139,4 +139,97 @@ class LockAccessTest {
         identity.guilds.member(stranger, "g", null);
         assertFalse(LockAccess.sharesLockGuild(player, strangerLock));
     }
+    @Test
+    void ungroupedPublicPrivateAndNonCharacterLocksIgnoreTheStoredGroup() {
+        LockOwner strangerLock = LockOwner.character(stranger);
+        identity.guilds.member(stranger, "g", "f").member(kira, "g", "f");
+        assertTrue(LockAccess.canAccess(player, strangerLock, LockState.GUILD, null));
+        assertTrue(LockAccess.canAccess(player, strangerLock, LockState.PUBLIC, "other"));
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.PRIVATE, "g"));
+        assertTrue(LockAccess.canAccess(player, null, LockState.GUILD, "other"));
+        assertFalse(LockAccess.canAccess(player, LockOwner.server(), LockState.GUILD, "g"));
+    }
+
+    @Test
+    void aStoredGroupOpensForItsMembersWhoeverOwnsTheLockNow() {
+        LockOwner strangerLock = LockOwner.character(stranger);
+        // The owner has moved to another guild and faction; the lock still belongs to the old ones.
+        identity.guilds.member(stranger, "new", "realm-2").member(kira, "old", "realm-1");
+        assertTrue(LockAccess.canAccess(player, strangerLock, LockState.GUILD, "old"));
+        assertTrue(LockAccess.canAccess(player, strangerLock, LockState.FACTION, "realm-1"));
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.GUILD, "new"));
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.FACTION, "realm-2"));
+        // No guild or no session: not a member.
+        identity.guilds.leave(kira).member(alt, "x", "realm-1");
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.FACTION, "realm-1"));
+        identity.plays(player, null);
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.FACTION, "realm-1"));
+    }
+
+    @Test
+    void anOwnerWhoLeftTheGroupIsLockedOutUntilTheGroupDisbands() {
+        identity.guilds.member(kira, "new", "realm-2").member(stranger, "old", "realm-1");
+        assertFalse(LockAccess.canAccess(player, kiraLock, LockState.GUILD, "old"));
+        assertFalse(LockAccess.canAccess(player, kiraLock, LockState.FACTION, "realm-1"));
+        assertFalse(LockAccess.controls(player, kiraLock, LockState.GUILD, "old"));
+        // The last member leaves: the guild and faction are gone, so the lock falls back to its owner.
+        identity.guilds.leave(stranger);
+        assertTrue(LockAccess.canAccess(player, kiraLock, LockState.GUILD, "old"));
+        assertTrue(LockAccess.canAccess(player, kiraLock, LockState.FACTION, "realm-1"));
+        assertTrue(LockAccess.controls(player, kiraLock, LockState.FACTION, "realm-1"));
+        // A stranger never gets the fallback.
+        identity.plays(player, alt);
+        assertFalse(LockAccess.canAccess(player, kiraLock, LockState.GUILD, "old"));
+        assertFalse(LockAccess.controls(player, kiraLock, LockState.GUILD, "old"));
+        // A member owner controls the lock.
+        identity.plays(player, kira).guilds.member(kira, "old", "realm-1");
+        assertTrue(LockAccess.controls(player, kiraLock, LockState.GUILD, "old"));
+    }
+
+    @Test
+    void whileLookupsCannotAnswerOnlyTheOwnerOpensAGroupLock() {
+        identity.guilds.member(stranger, "g", "f").member(kira, "g", "f");
+        identity.guilds.ready = false;
+        assertFalse(LockAccess.canAccess(player, LockOwner.character(stranger), LockState.GUILD, "g"));
+        assertTrue(LockAccess.canAccess(player, kiraLock, LockState.GUILD, "elsewhere"));
+    }
+
+    @Test
+    void theStoredGroupIsTheOwnersCurrentGuildOrFaction() {
+        identity.guilds.member(kira, "inc", "realm");
+        assertEquals("inc", LockAccess.groupFor(kiraLock, LockState.GUILD));
+        assertEquals("realm", LockAccess.groupFor(kiraLock, LockState.FACTION));
+        assertNull(LockAccess.groupFor(kiraLock, LockState.PRIVATE));
+        assertNull(LockAccess.groupFor(kiraLock, LockState.PUBLIC));
+        assertNull(LockAccess.groupFor(null, LockState.GUILD));
+        assertNull(LockAccess.groupFor(LockOwner.server(), LockState.GUILD));
+        assertNull(LockAccess.groupFor(LockOwner.character(stranger), LockState.GUILD));
+        identity.guilds.member(kira, "inc", null);
+        assertNull(LockAccess.groupFor(kiraLock, LockState.FACTION));
+        identity.guilds.ready = false;
+        assertNull(LockAccess.groupFor(kiraLock, LockState.GUILD));
+    }
+
+    @Test
+    void onlyTheLeaderOfTheStoredFactionLeadsAGroupLock() {
+        LockOwner strangerLock = LockOwner.character(stranger);
+        identity.guilds.leads(kira, "realm");
+        assertTrue(LockAccess.leadsGroup(player, strangerLock, LockState.FACTION, "realm"));
+        assertFalse(LockAccess.leadsGroup(player, strangerLock, LockState.FACTION, "other"));
+        assertFalse(LockAccess.leadsGroup(player, strangerLock, LockState.FACTION, null));
+        assertFalse(LockAccess.leadsGroup(player, strangerLock, LockState.GUILD, "realm"));
+        assertFalse(LockAccess.leadsGroup(player, kiraLock, LockState.FACTION, "realm"));
+        identity.guilds.ready = false;
+        assertFalse(LockAccess.leadsGroup(player, strangerLock, LockState.FACTION, "realm"));
+        identity.guilds.ready = true;
+        identity.plays(player, null);
+        assertFalse(LockAccess.leadsGroup(player, strangerLock, LockState.FACTION, "realm"));
+    }
+
+    @Test
+    void anUnknownSourceNeverCallsAGroupGoneOrAnyoneALeader() {
+        assertTrue(LockGuilds.UNAVAILABLE.guildExists("g"));
+        assertTrue(LockGuilds.UNAVAILABLE.factionExists("f"));
+        assertFalse(LockGuilds.UNAVAILABLE.leadsFaction(kira, "f"));
+    }
 }

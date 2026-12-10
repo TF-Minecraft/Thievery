@@ -1,0 +1,405 @@
+package net.tfminecraft.thievery.publictake;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.LongSupplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.HumanEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+
+import net.tfminecraft.thievery.cache.Cache;
+import net.tfminecraft.thievery.door.ChestOwners;
+import net.tfminecraft.thievery.door.ContainerData;
+import net.tfminecraft.thievery.door.LockAccess;
+import net.tfminecraft.thievery.door.LockState;
+import net.tfminecraft.thievery.owner.LockGuildBridge;
+import net.tfminecraft.thievery.owner.LockGuilds;
+import net.tfminecraft.thievery.owner.LockOwner;
+import net.tfminecraft.thievery.owner.OwnerIdentity;
+import net.tfminecraft.thievery.player.GuildAccessCooldown;
+import net.tfminecraft.thievery.utils.ThieveryTexts;
+
+/**
+ * The public-take allowance. Anyone may open an owned PUBLIC container, but only its owner, the owner's faction (or
+ * guild, for an owner without a faction) and staff take freely. Everyone else shares one value allowance per owning
+ * character over a rolling window, plus whatever they deposited with that owner themselves. An owner whose account
+ * has been away longer than SimpleFactions' inactivity limit has no allowance.
+ *
+ * <p>An outsider sees the container itself, but only two clicks work: a left or shift-left click on a container slot
+ * takes that stack (as much of it as the allowance and their inventory allow), and the same click in their own
+ * inventory deposits a stack. Both are done here and checked at that moment; every other click is refused.
+ */
+public final class PublicTakes implements Listener {
+
+    static final String LIMIT = "You've already carried off as much from these stores as you can without drawing"
+            + " eyes. Come back in ";
+    static final String NEVER = "That is worth more than you could carry off from these stores without drawing eyes.";
+    static final String UNKNOWN = "You can't tell what that is worth, so you leave it be.";
+    static final String BLOCKED = "You can't take from these stores.";
+    static final String NO_DEPOSIT = "You can't add to these stores.";
+    public static final String NO_BREAKING = "You can't break up someone else's stores while they hold anything.";
+
+    private static final long DAY = 24L * 60L * 60L * 1000L;
+    // Container kinds whose deposits earn no credit: they feed machines, not stores.
+    private static final Set<Material> NO_CREDIT = Set.of(Material.DROPPER, Material.DISPENSER, Material.HOPPER,
+            Material.CRAFTER);
+    // Inventories a deposit may go into: plain grids, where any slot takes any item.
+    private static final Set<InventoryType> GRIDS = Set.of(InventoryType.CHEST, InventoryType.BARREL,
+            InventoryType.SHULKER_BOX, InventoryType.DISPENSER, InventoryType.DROPPER, InventoryType.HOPPER);
+
+    private static PublicTakes active = new PublicTakes(null, new PublicTakeLedger(), System::currentTimeMillis, null);
+
+    /** Where a player stands towards an owner's PUBLIC containers. */
+    enum Kind { FREE, OUTSIDER, BLOCKED }
+
+    record Standing(Kind kind, UUID taker) {
+        static final Standing FREE = new Standing(Kind.FREE, null);
+        static final Standing BLOCKED = new Standing(Kind.BLOCKED, null);
+    }
+
+    // An outsider's open view: the container's own inventory, its owner (null when the halves disagree) and type.
+    record Session(Inventory top, UUID owner, Material type) {}
+
+    private final Path file;
+    private final PublicTakeLedger ledger;
+    private final LongSupplier clock;
+    private final Logger log;
+    private final Map<UUID, Session> sessions = new HashMap<>();
+    // The saved ledger could not be read: outsiders take nothing until it is fixed, so no spent allowance returns.
+    private final boolean broken;
+
+    PublicTakes(Path file, PublicTakeLedger ledger, LongSupplier clock, Logger log) {
+        this(file, ledger, clock, log, false);
+    }
+
+    private PublicTakes(Path file, PublicTakeLedger ledger, LongSupplier clock, Logger log, boolean broken) {
+        this.file = file;
+        this.ledger = ledger;
+        this.clock = clock;
+        this.log = log;
+        this.broken = broken;
+    }
+
+    public static PublicTakes get() {
+        return active;
+    }
+
+    static void install(PublicTakes takes) {
+        active = takes;
+    }
+
+    /**
+     * Loads the ledger saved at {@code file} and makes it the active one. A broken file is left alone, nothing is
+     * saved over it, and outsiders take nothing until it is fixed.
+     */
+    public static PublicTakes open(Path file, Logger log) {
+        PublicTakes takes;
+        try {
+            takes = new PublicTakes(file, PublicTakeLedger.load(file), System::currentTimeMillis, log);
+        } catch (IOException e) {
+            log.log(Level.SEVERE, "Public takes: " + e.getMessage() + ". Outsiders take nothing from public"
+                    + " containers until the file is fixed or removed and the server restarts.", e);
+            takes = new PublicTakes(null, new PublicTakeLedger(), System::currentTimeMillis, log, true);
+        }
+        install(takes);
+        return takes;
+    }
+
+    public PublicTakeLedger ledger() {
+        return ledger;
+    }
+
+    /** Saves the ledger if it changed; failures are logged and retried at the next save. */
+    public void save() {
+        if (file == null) {
+            return;
+        }
+        try {
+            ledger.saveIfDirty(file);
+        } catch (IOException e) {
+            log.log(Level.WARNING, "Public takes: could not save " + file + ".", e);
+        }
+    }
+
+    /** Resets the allowance of every character on this account; part of {@code /thievery resetcooldowns}. */
+    public void resetAccount(UUID account) {
+        for (UUID owner : ledger.owners()) {
+            if (OwnerIdentity.info(owner).filter(info -> account.equals(info.ref().ownerId())).isPresent()) {
+                ledger.resetPool(owner);
+            }
+        }
+    }
+
+    static long windowMillis() {
+        return Cache.publicTakeWindowHours * 60L * 60L * 1000L;
+    }
+
+    /**
+     * Called once an opening is allowed and any claim is made. When every owned half is PUBLIC and the player is not
+     * staff, the view is watched until it closes; it is guarded while the player takes under the allowance.
+     */
+    public void watch(Player player, Inventory top, Material type, ContainerData... halves) {
+        if (!Cache.publicTakesEnabled) {
+            return;
+        }
+        for (ContainerData half : halves) {
+            if (half.isOwned() && half.getLockState() != LockState.PUBLIC) {
+                return;
+            }
+        }
+        ChestOwners owners = halves.length == 2 ? ChestOwners.of(halves[0], halves[1])
+                : ChestOwners.of(halves[0].getOwner(), null);
+        if (player.hasPermission("thievery.admin")) {
+            return;
+        }
+        if (owners.diverged()) {
+            // Legacy halves with two owners: nobody can say whose allowance a take uses, so nobody but staff takes,
+            // not even the owner of one half from the other.
+            sessions.put(player.getUniqueId(), new Session(top, null, type));
+            return;
+        }
+        LockOwner owner = owners.owner();
+        if (owner == null || !owner.isCharacter()) {
+            return;
+        }
+        // Everyone else is watched, free takers too: each click asks again, so someone who leaves the owner's
+        // faction while the view is open is limited from the next click on.
+        sessions.put(player.getUniqueId(), new Session(top, owner.id(), type));
+    }
+
+    /** Whether the player takes from this owner's PUBLIC containers under the allowance (or not at all). */
+    Standing standing(Player player, UUID owner) {
+        if (!Cache.publicTakesEnabled || LockAccess.isOwner(player, LockOwner.character(owner))
+                || player.hasPermission("thievery.admin")) {
+            return Standing.FREE;
+        }
+        Optional<UUID> taker = OwnerIdentity.currentCharacter(player);
+        if (taker.isEmpty()) {
+            return Standing.BLOCKED;
+        }
+        if (sameGroup(taker.get(), owner)) {
+            // A faction-mate's earlier deposits came back into their own faction's hands.
+            ledger.wipeCredit(owner, taker.get());
+            return Standing.FREE;
+        }
+        if (abandoned(owner)) {
+            ledger.wipeCredits(owner);
+            return Standing.FREE;
+        }
+        return broken ? Standing.BLOCKED : new Standing(Kind.OUTSIDER, taker.get());
+    }
+
+    // The owner's faction, or their guild when it has no faction; nobody shares a group with an owner who has none.
+    private static boolean sameGroup(UUID taker, UUID owner) {
+        LockGuilds guilds = LockGuildBridge.get();
+        if (!guilds.ready()) {
+            return false;
+        }
+        Optional<LockGuilds.GuildInfo> ownerGuild = guilds.lockGuild(owner);
+        Optional<LockGuilds.GuildInfo> takerGuild = guilds.lockGuild(taker);
+        if (ownerGuild.isEmpty() || takerGuild.isEmpty()) {
+            return false;
+        }
+        String faction = ownerGuild.get().factionId();
+        return faction != null ? faction.equals(takerGuild.get().factionId())
+                : ownerGuild.get().incarnation().equals(takerGuild.get().incarnation());
+    }
+
+    /**
+     * Whether the owner's whole account has been offline at least SimpleFactions' inactivity limit. Anything unknown
+     * (no character record, never seen, no SimpleFactions answer) keeps the allowance.
+     */
+    boolean abandoned(UUID owner) {
+        Optional<UUID> account = OwnerIdentity.info(owner).map(info -> info.ref().ownerId());
+        if (account.isEmpty()) {
+            return false;
+        }
+        OfflinePlayer player = Bukkit.getOfflinePlayer(account.get());
+        long lastSeen = player.getLastSeen();
+        if (player.isOnline() || lastSeen <= 0) {
+            return false;
+        }
+        long days = Math.max(0, clock.getAsLong() - lastSeen) / DAY;
+        return LockGuildBridge.get().accountInactive((int) Math.min(Integer.MAX_VALUE, days));
+    }
+
+    /** Whether breaking this owned PUBLIC container would carry off stores past the allowance. */
+    public boolean blocksBreak(Player player, Inventory inventory, ContainerData... halves) {
+        if (!Cache.publicTakesEnabled || inventory.isEmpty()) {
+            return false;
+        }
+        for (ContainerData half : halves) {
+            LockOwner owner = half.getOwner();
+            if (owner != null && owner.isCharacter() && half.getLockState() == LockState.PUBLIC
+                    && standing(player, owner.id()).kind() != Kind.FREE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether a hopper minecart may pull from this container: never from an owned one while the allowance is on. */
+    public static boolean minecartMayPullFromOwned() {
+        return !Cache.publicTakesEnabled;
+    }
+
+    // Late, so a plugin that already refused the click keeps it refused: nothing moves then.
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onClick(InventoryClickEvent event) {
+        Session session = session(event.getWhoClicked(), event.getView().getTopInventory());
+        if (session == null || event.isCancelled()) {
+            return;
+        }
+        Player player = (Player) event.getWhoClicked();
+        Standing standing = session.owner() == null ? Standing.BLOCKED : standing(player, session.owner());
+        if (standing.kind() == Kind.FREE) {
+            // They joined the owner's faction, or the owner went inactive, since they opened it.
+            return;
+        }
+        event.setCancelled(true);
+        ClickType click = event.getClick();
+        int raw = event.getRawSlot();
+        if ((click != ClickType.LEFT && click != ClickType.SHIFT_LEFT) || raw < 0) {
+            return;
+        }
+        if (raw < session.top().getSize()) {
+            take(player, session, standing, raw);
+        } else if (event.getClickedInventory() != null) {
+            deposit(player, session, standing, event.getClickedInventory(), event.getSlot());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onDrag(InventoryDragEvent event) {
+        Session session = session(event.getWhoClicked(), event.getView().getTopInventory());
+        if (session != null && (session.owner() == null
+                || standing((Player) event.getWhoClicked(), session.owner()).kind() != Kind.FREE)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onClose(InventoryCloseEvent event) {
+        sessions.remove(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        sessions.remove(event.getPlayer().getUniqueId());
+    }
+
+    private Session session(HumanEntity who, Inventory top) {
+        Session session = sessions.get(who.getUniqueId());
+        // Inventory wrappers compare by the container behind them.
+        return session != null && session.top().equals(top) && who instanceof Player ? session : null;
+    }
+
+    private void take(Player player, Session session, Standing standing, int slot) {
+        ItemStack stack = session.top().getItem(slot);
+        if (stack == null || stack.getType().isAir()) {
+            return;
+        }
+        if (standing.kind() == Kind.BLOCKED) {
+            say(player, ThieveryTexts.ERROR + BLOCKED);
+            return;
+        }
+        double unit = PublicTakeValue.unit(stack);
+        if (unit < 0) {
+            say(player, ThieveryTexts.ERROR + UNKNOWN);
+            return;
+        }
+        long now = clock.getAsLong();
+        double allowance = Cache.publicTakeAllowance;
+        double available = ledger.available(session.owner(), standing.taker(), allowance, windowMillis(), now);
+        int amount = stack.getAmount();
+        int allowed = unit <= 0 ? amount
+                : (int) Math.min(amount, Math.floor(available / unit + PublicTakeLedger.EPSILON));
+        if (allowed <= 0) {
+            refuse(player, session.owner(), standing.taker(), unit, now);
+            return;
+        }
+        ItemStack moving = stack.clone();
+        moving.setAmount(allowed);
+        int left = player.getInventory().addItem(moving).values().stream().mapToInt(ItemStack::getAmount).sum();
+        int moved = allowed - left;
+        if (moved <= 0) {
+            return;
+        }
+        ledger.take(session.owner(), standing.taker(), unit * moved, now);
+        ItemStack rest = stack.clone();
+        rest.setAmount(amount - moved);
+        session.top().setItem(slot, amount == moved ? null : rest);
+        if (allowed < amount && left == 0) {
+            refuse(player, session.owner(), standing.taker(), unit, now);
+        }
+    }
+
+    private void refuse(Player player, UUID owner, UUID taker, double unit, long now) {
+        long wait = ledger.waitFor(owner, taker, unit, Cache.publicTakeAllowance, windowMillis(), now);
+        if (wait < 0) {
+            say(player, ThieveryTexts.WARN + NEVER);
+            return;
+        }
+        // Rounded up, so the wait never reads as zero minutes.
+        say(player, ThieveryTexts.WARN + LIMIT + GuildAccessCooldown.formatRemaining(wait + 59_999L) + ".");
+    }
+
+    private void deposit(Player player, Session session, Standing standing, Inventory from, int slot) {
+        ItemStack stack = from.getItem(slot);
+        if (stack == null || stack.getType().isAir() || !GRIDS.contains(session.top().getType())) {
+            return;
+        }
+        if (standing.kind() == Kind.BLOCKED) {
+            // Nothing could be credited back, so nothing goes in.
+            say(player, ThieveryTexts.ERROR + NO_DEPOSIT);
+            return;
+        }
+        int amount = stack.getAmount();
+        double unit = PublicTakeValue.unit(stack);
+        int left = session.top().addItem(stack.clone()).values().stream().mapToInt(ItemStack::getAmount).sum();
+        int moved = amount - left;
+        if (moved <= 0) {
+            return;
+        }
+        ItemStack rest = stack.clone();
+        rest.setAmount(left);
+        from.setItem(slot, left == 0 ? null : rest);
+        // Only outsiders get here: free viewers click natively and blocked ones never deposit.
+        if (!Cache.publicTakeCredit || NO_CREDIT.contains(session.type())) {
+            return;
+        }
+        if (unit > 0) {
+            ledger.deposit(session.owner(), standing.taker(), unit * moved);
+        }
+    }
+
+    private static void say(Player player, String text) {
+        player.sendMessage(ThieveryTexts.msg(text));
+    }
+
+    /** Test hook: the open sessions. */
+    Map<UUID, Session> sessions() {
+        return sessions;
+    }
+}

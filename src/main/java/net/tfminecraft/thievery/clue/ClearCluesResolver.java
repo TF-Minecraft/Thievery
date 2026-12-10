@@ -37,12 +37,19 @@ public final class ClearCluesResolver {
         private final Location canonicalLocation;
         private final LockOwner owner;
         private final LockState lockState;
+        private final String lockGroup;
 
         public ClearCluesTarget(Kind kind, Location canonicalLocation, LockOwner owner, LockState lockState) {
+            this(kind, canonicalLocation, owner, lockState, null);
+        }
+
+        public ClearCluesTarget(Kind kind, Location canonicalLocation, LockOwner owner, LockState lockState,
+                String lockGroup) {
             this.kind = kind;
             this.canonicalLocation = canonicalLocation;
             this.owner = owner;
             this.lockState = lockState;
+            this.lockGroup = lockGroup;
         }
 
         public Kind getKind() {
@@ -59,6 +66,10 @@ public final class ClearCluesResolver {
 
         public LockState getLockState() {
             return lockState;
+        }
+
+        public String getLockGroup() {
+            return lockGroup;
         }
     }
 
@@ -111,7 +122,7 @@ public final class ClearCluesResolver {
         if (target.getLockState() == LockState.PRIVATE) {
             return LockAccess.isOwner(player, target.getOwner());
         }
-        return LockAccess.canAccess(player, target.getOwner(), target.getLockState());
+        return LockAccess.canAccess(player, target.getOwner(), target.getLockState(), target.getLockGroup());
     }
 
     // The key is the door's credential; clue clearing goes to the owning character or its lock guild.
@@ -150,12 +161,13 @@ public final class ClearCluesResolver {
             ContainerData right = containerDataManager.loadContainerData(
                     ((org.bukkit.block.Chest) dc.getRightSide(false)).getLocation());
             ChestOwners owners = ChestOwners.of(left, right);
-            LockState state = left.getLockState().ordinal() < right.getLockState().ordinal()
-                    ? left.getLockState() : right.getLockState();
-            return new ClearCluesTarget(Kind.CONTAINER, left.getLocation(), owners.effective(), state);
+            ContainerData strict = left.getLockState().ordinal() < right.getLockState().ordinal() ? left : right;
+            return new ClearCluesTarget(Kind.CONTAINER, left.getLocation(), owners.effective(), strict.getLockState(),
+                    strict.getLockGroup());
         }
         ContainerData data = containerDataManager.loadContainerData(container.getLocation());
-        return new ClearCluesTarget(Kind.CONTAINER, data.getLocation(), data.getOwner(), data.getLockState());
+        return new ClearCluesTarget(Kind.CONTAINER, data.getLocation(), data.getOwner(), data.getLockState(),
+                data.getLockGroup());
     }
 
     private static boolean isDoor(Block block) {

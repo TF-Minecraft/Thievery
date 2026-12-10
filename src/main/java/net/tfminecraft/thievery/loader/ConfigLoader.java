@@ -45,6 +45,10 @@ public class ConfigLoader {
         Cache.defaultItemValue = config.getDouble("default_item_value",
                 config.getDouble("default_value", 0.1));
         loadItemValue(config.getConfigurationSection("item_value"));
+        Cache.publicTakesEnabled = config.getBoolean("public-takes.enabled", true);
+        Cache.publicTakeAllowance = Math.max(0, config.getDouble("public-takes.allowance", 90));
+        Cache.publicTakeWindowHours = Math.max(1, config.getInt("public-takes.window-hours", 24));
+        Cache.publicTakeCredit = config.getBoolean("public-takes.deposit-credit", true);
 
         if (config.contains("traits")) Cache.traits = TraitChecker.normalise(config.getStringList("traits"));
 

@@ -125,6 +125,17 @@ class CommandManagerTest {
         verify(console).sendMessage("§cLocks are starting up. Try again shortly.");
     }
 
+    @Test void allowanceGoesToTheAllowanceCommandForStaffOnly() {
+        try (var allowance = mockStatic(net.tfminecraft.thievery.publictake.AllowanceCommand.class)) {
+            assertTrue(run(player, "allowance", "Kira"));
+            verify(player).sendMessage(contains("don't have permission"));
+            when(console.hasPermission("thievery.admin")).thenReturn(true);
+            assertTrue(run(console, "ALLOWANCE", "Kira", "reset"));
+            allowance.verify(() -> net.tfminecraft.thievery.publictake.AllowanceCommand.handle(console, new String[] {"Kira", "reset"}));
+            allowance.verifyNoMoreInteractions();
+        }
+    }
+
     @Test void lockSubcommandsGoToTheStaffLockCommandFromConsoleOrPlayers() {
         assertTrue(run(console, "locks", "quarantine"));
         verify(locks).handle(console, new String[] {"quarantine"});
@@ -226,7 +237,7 @@ class CommandManagerTest {
         assertTrue(complete(player, "testpick", "").isEmpty());
         assertTrue(complete(player, "locks", "").isEmpty());
         when(player.hasPermission("thievery.admin")).thenReturn(true);
-        assertEquals(List.of("loadout", "clearclues", "feedback", "reload", "resetcooldowns", "setrisk", "itemvalue", "keychain", "testpick", "locks"), complete(player, ""));
+        assertEquals(List.of("loadout", "clearclues", "feedback", "reload", "resetcooldowns", "setrisk", "itemvalue", "keychain", "testpick", "locks", "allowance"), complete(player, ""));
         assertEquals(List.of("reload", "resetcooldowns"), complete(player, "re"));
         assertEquals(List.of("setrisk"), complete(player, "SET"));
         assertTrue(complete(player, "nonsense").isEmpty());
