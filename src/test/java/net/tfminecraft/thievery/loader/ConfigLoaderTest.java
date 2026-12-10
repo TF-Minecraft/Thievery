@@ -299,6 +299,22 @@ class ConfigLoaderTest {
     }
 
     @Test
+    void infusedGemShareComesFromTheTicketValueAndGemsPerTicket() throws Exception {
+        load("item_value: {other: 1}\n");
+        assertEquals(5, Cache.infusedGemShare());
+        load("item_value:\n  infused_gem: {ticket_value: 30, gems_per_ticket: 5}\n");
+        assertEquals(6, Cache.infusedGemShare());
+        load("item_value:\n  infused_gem: {ticket_value: -4, gems_per_ticket: 0}\n");
+        assertEquals(0, Cache.infusedGemTicketValue);
+        assertEquals(1, Cache.infusedGemsPerTicket);
+        assertEquals(0, Cache.infusedGemShare());
+        load("item_value:\n  infused_gem: {gems_per_ticket: 4}\n");
+        assertEquals(12.5, Cache.infusedGemShare());
+        load("other: 1\n");
+        assertEquals(5, Cache.infusedGemShare());
+    }
+
+    @Test
     void configuredIdentifiersParseTheSameUnderTurkishCaseRules() throws Exception {
         java.util.Locale original = java.util.Locale.getDefault();
         java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"));

@@ -84,6 +84,12 @@ item_value:
     2: 40
     3: 75
     4: 110
+  # Infused gems keep their base gem's item, so they add their share of the Infusion Ticket on top:
+  # ticket_value / gems_per_ticket (50 / 10 = 5), loose or socketed. ticket_value: 1 gold pouch,
+  # 100 denars at the money rate 0.5. Keep it equal to the ticket's own categories.yml value.
+  infused_gem:
+    ticket_value: 50
+    gems_per_ticket: 10
 
 clues:
   recent-max: 6
