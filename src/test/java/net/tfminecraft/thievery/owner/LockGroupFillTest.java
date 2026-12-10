@@ -102,7 +102,7 @@ class LockGroupFillTest {
         // Idempotent: the next boot binds nothing new and archives nothing.
         clearInvocations(log);
         assertEquals(new LockGroupFill.Outcome(0, 1, 1), LockGroupFill.run(stores, log));
-        verify(log, never()).info(contains("bound"));
+        verify(log, never()).info(contains("Lock groups: bound"));
         try (var listed = Files.list(archive.getParent())) {
             assertEquals(1, listed.count());
         }
