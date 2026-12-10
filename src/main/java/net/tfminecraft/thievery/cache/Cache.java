@@ -28,6 +28,10 @@ public final class Cache {
     public static int publicTakeWindowHours = 24;
     public static boolean publicTakeCredit = true;
 
+    // Infused gems keep their base gem's MMOItem: they add their share of the Infusion Ticket that made them.
+    public static double infusedGemTicketValue = 50;
+    public static int infusedGemsPerTicket = 10;
+
     private static final Map<String, Double> QUALITY_PERCENT = new HashMap<>();
     private static final Map<Integer, Double> AURA_PERCENT = new HashMap<>();
     private static final NavigableMap<Integer, Double> AURA_MINS = new TreeMap<>();
@@ -67,6 +71,8 @@ public final class Cache {
     public static boolean debugCluePreview = false;
 
     public static void putDefaultItemValueTables() {
+        infusedGemTicketValue = 50;
+        infusedGemsPerTicket = 10;
         QUALITY_PERCENT.clear();
         QUALITY_PERCENT.put("rusted", -0.20);
         QUALITY_PERCENT.put("tempered", 0.00);
@@ -84,6 +90,11 @@ public final class Cache {
         AURA_MINS.put(2, 40.0);
         AURA_MINS.put(3, 75.0);
         AURA_MINS.put(4, 110.0);
+    }
+
+    /** Ticket value / gems one ticket infuses: 50 / 10 = 5 by default. */
+    public static double infusedGemShare() {
+        return infusedGemsPerTicket > 0 ? Math.max(0, infusedGemTicketValue) / infusedGemsPerTicket : 0;
     }
 
     public static void clearQualityPercents() {

@@ -508,4 +508,102 @@ class ItemValueTest {
         assertTrue(report.contains("Total: 7.00"));
     }
 
+    private static ItemStack withPdc(ItemStack item, org.bukkit.NamespacedKey key, String value) {
+        org.bukkit.inventory.meta.ItemMeta meta = item.getItemMeta();
+        meta.getPersistentDataContainer().set(key, org.bukkit.persistence.PersistentDataType.STRING, value);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    @Test
+    void infusedGemsAddTheirTicketShareOnTopOfTheBaseGem() {
+        when(nbt.hasType()).thenReturn(true);
+        ItemStack blank = new ItemStack(Material.EMERALD);
+        assertEquals(0.1, ItemValue.compute(blank), 1e-12);
+        assertFalse(report(blank).contains("Infusion ticket share"));
+
+        ItemStack infused = withPdc(new ItemStack(Material.EMERALD, 3), InfusedGems.GEM_RARITY, "flawless");
+        categories.when(() -> CategoryHandler.resolveItemWeight(infused)).thenReturn(8.0);
+        assertEquals(13.0, ItemValue.compute(infused), 1e-12);
+        String report = report(infused);
+        assertTrue(report.replaceAll(" +", " ").contains("Infusion ticket share 5.00"));
+        assertTrue(report.contains("ticket 50.00 / 10 gems"));
+        assertTrue(report.contains("Per item: 13.00"));
+        assertTrue(report.contains("Stack total (×3): 39.00"));
+
+        Cache.infusedGemTicketValue = 60;
+        Cache.infusedGemsPerTicket = 12;
+        assertEquals(13.0, ItemValue.compute(infused), 1e-12);
+        Cache.infusedGemsPerTicket = 0;
+        assertEquals(8.0, ItemValue.compute(infused), 1e-12);
+    }
+
+    @Test
+    void gemsInfusedBeforeTheRarityRecordUseTheInfusedDisplayType() {
+        ItemStack gem = withPdc(new ItemStack(Material.EMERALD), InfusedGems.SOCKET_RARITIES, "{}");
+        when(nbt.getString("MMOITEMS_DISPLAYED_TYPE")).thenReturn("Infused Gemstone");
+        assertFalse(InfusedGems.isInfused(gem), "vanilla items are never infused gems");
+        when(nbt.hasType()).thenReturn(true);
+        assertTrue(InfusedGems.isInfused(gem));
+        assertEquals(5.1, ItemValue.compute(gem), 1e-12);
+        when(nbt.getString("MMOITEMS_DISPLAYED_TYPE")).thenReturn("Blank Gemstone");
+        assertFalse(InfusedGems.isInfused(gem));
+        assertFalse(InfusedGems.isInfused(null));
+        assertFalse(InfusedGems.isInfused(new ItemStack(Material.AIR)));
+    }
+
+    @Test
+    void socketedGemsRecordedAsInfusedCarryTheTicketShare() {
+        UUID rubyId = UUID.randomUUID();
+        UUID plainId = UUID.randomUUID();
+        ItemStack sword = withPdc(new ItemStack(Material.IRON_SWORD), InfusedGems.SOCKET_RARITIES,
+                "{\"" + rubyId + "\":\"flawless\"}");
+        when(nbt.hasType()).thenReturn(true);
+        GemstoneData ruby = mock(GemstoneData.class);
+        when(ruby.getMMOItemType()).thenReturn("GEMSTONES");
+        when(ruby.getMMOItemID()).thenReturn("RUBY");
+        when(ruby.getHistoricUUID()).thenReturn(rubyId);
+        GemstoneData plain = mock(GemstoneData.class);
+        when(plain.getMMOItemType()).thenReturn("GEMSTONES");
+        when(plain.getMMOItemID()).thenReturn("AGATE");
+        when(plain.getHistoricUUID()).thenReturn(plainId);
+        GemstoneData noId = mock(GemstoneData.class);
+        when(noId.getMMOItemType()).thenReturn("GEMSTONES");
+        when(noId.getMMOItemID()).thenReturn("AGATE");
+        GemSocketsData data = mock(GemSocketsData.class);
+        when(data.getGems()).thenReturn(List.of(ruby, plain, noId));
+        sockets.when(() -> GemSocketsNbtEditor.getSockets(sword)).thenReturn(data);
+        loader.when(() -> CategoryLoader.getWeightForPath("m.gemstones.ruby")).thenReturn(32.0);
+        loader.when(() -> CategoryLoader.getWeightForPath("m.gemstones.agate")).thenReturn(1.0);
+        assertEquals(0.1 + 37 + 1 + 1, ItemValue.compute(sword), 1e-12);
+        String report = report(sword);
+        assertTrue(report.contains("m.gemstones.ruby (infused: +5.00 ticket share)"));
+        assertTrue(report.replaceAll(" +", " ").contains("Socketed gems 39.00"));
+        assertTrue(report.contains("Per item: 39.10"));
+        assertFalse(report.contains("Infusion ticket share"), "the sword itself is not an infused gem");
+    }
+
+    @Test
+    void damagedOrMissingSocketRecordsPriceSocketsAsPlainGems() {
+        assertTrue(InfusedGems.infusedSocketIds(null).isEmpty());
+        assertTrue(InfusedGems.infusedSocketIds(new ItemStack(Material.AIR)).isEmpty());
+        assertTrue(InfusedGems.infusedSocketIds(new ItemStack(Material.IRON_SWORD)).isEmpty());
+        ItemStack otherData = withPdc(new ItemStack(Material.IRON_SWORD), InfusedGems.GEM_RARITY, "flawless");
+        assertTrue(InfusedGems.infusedSocketIds(otherData).isEmpty());
+        ItemStack blank = withPdc(new ItemStack(Material.IRON_SWORD), InfusedGems.SOCKET_RARITIES, " ");
+        assertTrue(InfusedGems.infusedSocketIds(blank).isEmpty());
+        ItemStack broken = withPdc(new ItemStack(Material.IRON_SWORD), InfusedGems.SOCKET_RARITIES, "{not json");
+        assertTrue(InfusedGems.infusedSocketIds(broken).isEmpty());
+        ItemStack array = withPdc(new ItemStack(Material.IRON_SWORD), InfusedGems.SOCKET_RARITIES, "[\"x\"]");
+        assertTrue(InfusedGems.infusedSocketIds(array).isEmpty());
+        ItemStack mixed = withPdc(new ItemStack(Material.IRON_SWORD), InfusedGems.SOCKET_RARITIES,
+                "{\"a\":\"flawless\",\"b\":null,\"c\":\"\",\"d\":{\"x\":1},\"e\":3}");
+        assertEquals(Set.of("a"), InfusedGems.infusedSocketIds(mixed));
+        ItemStack wrongType = new ItemStack(Material.IRON_SWORD);
+        org.bukkit.inventory.meta.ItemMeta meta = wrongType.getItemMeta();
+        meta.getPersistentDataContainer().set(InfusedGems.SOCKET_RARITIES, org.bukkit.persistence.PersistentDataType.INTEGER, 7);
+        wrongType.setItemMeta(meta);
+        assertTrue(InfusedGems.infusedSocketIds(wrongType).isEmpty());
+    }
+
 }

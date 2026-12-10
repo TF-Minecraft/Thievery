@@ -54,7 +54,7 @@ public final class ItemValue {
         if (DenarMoney.isMoney(item)) {
             return DenarMoney.stealPerItem(item);
         }
-        double gems = gemAddon(item);
+        double gems = gemAddon(item) + InfusedGems.shareFor(item);
         if (MagicCraftRef.fromItem(item).isPresent()) {
             double base = categoryBase(item);
             int band = MagicCraftRef.highestAuraBand(item);
@@ -186,12 +186,18 @@ public final class ItemValue {
         if (sockets == null) {
             return 0;
         }
+        java.util.Set<String> infused = InfusedGems.infusedSocketIds(item);
         double total = 0;
         for (GemstoneData gem : sockets.getGems()) {
             String path = "m." + gem.getMMOItemType().toLowerCase(Locale.ROOT) + "." + gem.getMMOItemID().toLowerCase(Locale.ROOT);
-            total += CategoryLoader.getWeightForPath(path);
+            total += CategoryLoader.getWeightForPath(path) + socketTicketShare(gem, infused);
         }
         return total;
+    }
+
+    private static double socketTicketShare(GemstoneData gem, java.util.Set<String> infused) {
+        return gem.getHistoricUUID() != null && infused.contains(gem.getHistoricUUID().toString())
+                ? Cache.infusedGemShare() : 0;
     }
 
 
@@ -699,8 +705,9 @@ public final class ItemValue {
         double composition = appendCompositionSection(lines, item);
         double aura = appendAuraSection(lines, item, categoryBase);
         double gemAddon = appendGemSection(lines, item);
+        double ticketShare = appendInfusionSection(lines, item);
 
-        double perItem = categoryBase + composition + aura + gemAddon;
+        double perItem = categoryBase + composition + aura + gemAddon + ticketShare;
         double computed = ItemValue.compute(item);
         if (Math.abs(perItem - computed) > 0.001) {
             perItem = computed;
@@ -946,11 +953,13 @@ public final class ItemValue {
             return 0;
         }
 
+        java.util.Set<String> infused = InfusedGems.infusedSocketIds(item);
         List<String> details = new ArrayList<>();
         double total = 0;
         for (GemstoneData gem : sockets.getGems()) {
             String path = "m." + gem.getMMOItemType().toLowerCase(Locale.ROOT) + "." + gem.getMMOItemID().toLowerCase(Locale.ROOT);
-            double gemValue = CategoryLoader.getWeightForPath(path);
+            double share = socketTicketShare(gem, infused);
+            double gemValue = CategoryLoader.getWeightForPath(path) + share;
             total += gemValue;
 
             String gemName = path;
@@ -967,13 +976,27 @@ public final class ItemValue {
             details.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  • " + ThieveryTexts.WHITE + gemName
                     + categoryNote + ThieveryTexts.MUTED + "  →  " + ThieveryTexts.ACCENT
                     + StealItemDisplay.formatValue(gemValue)));
-            details.add(ThieveryTexts.formatDisplay(ThieveryTexts.DARK + "    " + path));
+            details.add(ThieveryTexts.formatDisplay(ThieveryTexts.DARK + "    " + path
+                    + (share > 0 ? " (infused: +" + StealItemDisplay.formatValue(share) + " ticket share)" : "")));
         }
 
         lines.add(ThieveryTexts.formatDisplay(DIVIDER));
         lines.add(sectionTitle("Socketed gems", total));
         lines.addAll(details);
         return total;
+    }
+
+    private static double appendInfusionSection(List<String> lines, ItemStack item) {
+        double share = InfusedGems.shareFor(item);
+        if (share <= 0) {
+            return 0;
+        }
+        lines.add(ThieveryTexts.formatDisplay(DIVIDER));
+        lines.add(sectionTitle("Infusion ticket share", share));
+        lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  Infused gem: ticket "
+                + StealItemDisplay.formatValue(Cache.infusedGemTicketValue) + " / "
+                + Cache.infusedGemsPerTicket + " gems"));
+        return share;
     }
 
     private static String pathOf(ItemStack item) {
