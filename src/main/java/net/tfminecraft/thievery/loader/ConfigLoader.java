@@ -274,7 +274,14 @@ public class ConfigLoader {
         }
         ConfigurationSection infused = section.getConfigurationSection("infused_gem");
         if (infused != null) {
-            Cache.infusedGemTicketValue = Math.max(0, infused.getDouble("ticket_value", Cache.infusedGemTicketValue));
+            double ticketValue = infused.getDouble("ticket_value", Cache.infusedGemTicketValue);
+            if (Double.isFinite(ticketValue)) {
+                Cache.infusedGemTicketValue = Math.max(0, ticketValue);
+            } else {
+                Thievery.getInstance().getLogger().warning(
+                        "[Thievery] item_value.infused_gem.ticket_value must be a number; using "
+                                + Cache.infusedGemTicketValue);
+            }
             Cache.infusedGemsPerTicket = Math.max(1, infused.getInt("gems_per_ticket", Cache.infusedGemsPerTicket));
         }
         ConfigurationSection mins = section.getConfigurationSection("aura_mins");

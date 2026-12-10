@@ -1,6 +1,7 @@
 package net.tfminecraft.thievery.category;
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 import org.bukkit.NamespacedKey;
@@ -53,16 +54,24 @@ public final class InfusedGems {
         if (host == null || host.getType().isAir() || !host.hasItemMeta()) {
             return ids;
         }
-        String json = host.getItemMeta().getPersistentDataContainer().get(SOCKET_RARITIES, PersistentDataType.STRING);
-        if (json == null || json.isBlank()) {
-            return ids;
-        }
         try {
+            String json = host.getItemMeta().getPersistentDataContainer().get(SOCKET_RARITIES, PersistentDataType.STRING);
+            if (json == null || json.isBlank()) {
+                return ids;
+            }
             JsonElement parsed = JsonParser.parseString(json);
-            if (parsed.isJsonObject()) {
-                ids.addAll(parsed.getAsJsonObject().keySet());
+            if (!parsed.isJsonObject()) {
+                return ids;
+            }
+            for (Map.Entry<String, JsonElement> entry : parsed.getAsJsonObject().entrySet()) {
+                JsonElement rarity = entry.getValue();
+                if (rarity != null && rarity.isJsonPrimitive() && rarity.getAsJsonPrimitive().isString()
+                        && !rarity.getAsString().isBlank()) {
+                    ids.add(entry.getKey());
+                }
             }
         } catch (RuntimeException ignored) {
+            // A record of the wrong PDC type throws IllegalArgumentException; price the sockets as plain gems.
             // A damaged record prices the sockets as plain gems.
         }
         return ids;

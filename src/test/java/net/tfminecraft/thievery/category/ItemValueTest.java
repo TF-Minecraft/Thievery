@@ -594,6 +594,14 @@ class ItemValueTest {
         assertTrue(InfusedGems.infusedSocketIds(broken).isEmpty());
         ItemStack array = withPdc(new ItemStack(Material.IRON_SWORD), InfusedGems.SOCKET_RARITIES, "[\"x\"]");
         assertTrue(InfusedGems.infusedSocketIds(array).isEmpty());
+        ItemStack mixed = withPdc(new ItemStack(Material.IRON_SWORD), InfusedGems.SOCKET_RARITIES,
+                "{\"a\":\"flawless\",\"b\":null,\"c\":\"\",\"d\":{\"x\":1},\"e\":3}");
+        assertEquals(Set.of("a"), InfusedGems.infusedSocketIds(mixed));
+        ItemStack wrongType = new ItemStack(Material.IRON_SWORD);
+        org.bukkit.inventory.meta.ItemMeta meta = wrongType.getItemMeta();
+        meta.getPersistentDataContainer().set(InfusedGems.SOCKET_RARITIES, org.bukkit.persistence.PersistentDataType.INTEGER, 7);
+        wrongType.setItemMeta(meta);
+        assertTrue(InfusedGems.infusedSocketIds(wrongType).isEmpty());
     }
 
 }

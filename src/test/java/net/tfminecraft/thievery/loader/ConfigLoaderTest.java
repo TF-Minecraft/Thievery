@@ -308,6 +308,9 @@ class ConfigLoaderTest {
         assertEquals(0, Cache.infusedGemTicketValue);
         assertEquals(1, Cache.infusedGemsPerTicket);
         assertEquals(0, Cache.infusedGemShare());
+        load("item_value:\n  infused_gem: {ticket_value: .nan}\n");
+        assertEquals(5, Cache.infusedGemShare());
+        verify(logger).warning("[Thievery] item_value.infused_gem.ticket_value must be a number; using 50.0");
         load("item_value:\n  infused_gem: {gems_per_ticket: 4}\n");
         assertEquals(12.5, Cache.infusedGemShare());
         load("other: 1\n");
