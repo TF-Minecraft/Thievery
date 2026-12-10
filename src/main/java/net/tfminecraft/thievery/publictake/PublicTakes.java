@@ -385,7 +385,8 @@ public final class PublicTakes implements Listener {
         ItemStack rest = stack.clone();
         rest.setAmount(left);
         from.setItem(slot, left == 0 ? null : rest);
-        if (standing.kind() != Kind.OUTSIDER || !Cache.publicTakeCredit || NO_CREDIT.contains(session.type())) {
+        // Only outsiders get here: free viewers click natively and blocked ones never deposit.
+        if (!Cache.publicTakeCredit || NO_CREDIT.contains(session.type())) {
             return;
         }
         if (unit > 0) {

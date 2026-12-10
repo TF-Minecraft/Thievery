@@ -365,6 +365,11 @@ class PublicTakesTest {
     @Test
     void depositsEarnCreditForWhatTheContainerAccepted() {
         open();
+        held.put(8, stack(Material.AIR, 1));
+        chest.put(8, stack(Material.AIR, 1));
+        takes.onClick(depositClick(8));
+        takes.onClick(takeClick(8));
+        assertEquals(0, ledger.credit(owner, thiefChar), "air moves nothing either way");
         held.put(5, stack(Material.DIAMOND, 7));
         chestRoom = 5;
         takes.onClick(depositClick(5));

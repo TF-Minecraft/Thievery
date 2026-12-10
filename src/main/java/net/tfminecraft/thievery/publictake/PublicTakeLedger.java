@@ -126,7 +126,8 @@ public final class PublicTakeLedger {
         do {
             entry = entries.next();
             freed += entry.value();
-        } while (freed < target - EPSILON && entries.hasNext());
+            // target never exceeds what the pool holds, so the oldest entries always cover it.
+        } while (freed < target - EPSILON);
         return (entry.minute() + 1) * MINUTE + windowMillis - now;
     }
 

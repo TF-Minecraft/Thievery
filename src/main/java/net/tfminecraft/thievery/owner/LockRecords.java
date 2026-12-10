@@ -32,20 +32,12 @@ public final class LockRecords {
      * A container record. {@code group} is the guild incarnation (GUILD) or faction ID (FACTION) the lock was set
      * to; null means the lock follows the owner's current lock guild, as records written before groups do.
      */
-    public record Container(OwnerCodec.Stored owner, LockState state, Map<UUID, String> accessMap, String group) {
-        public Container(OwnerCodec.Stored owner, LockState state, Map<UUID, String> accessMap) {
-            this(owner, state, accessMap, null);
-        }
-    }
+    public record Container(OwnerCodec.Stored owner, LockState state, Map<UUID, String> accessMap, String group) {}
 
     public record Door(String key, double strength, OwnerCodec.Stored owner, Long unlockExpiryMs) {}
 
     /** An entity record; {@code group} as for {@link Container}. */
-    public record Entity(OwnerCodec.Stored owner, LockState state, String group) {
-        public Entity(OwnerCodec.Stored owner, LockState state) {
-            this(owner, state, null);
-        }
-    }
+    public record Entity(OwnerCodec.Stored owner, LockState state, String group) {}
 
     /** The key of the stored lock group. */
     public static final String LOCK_GROUP = "lockGroup";
