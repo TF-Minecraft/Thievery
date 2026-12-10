@@ -312,11 +312,21 @@ class LockAdminCommandTest {
         when(holder.getRightSide(false)).thenReturn(rightChest);
         when(staff.getTargetBlockExact(5)).thenReturn(block);
         var viewer = mock(org.bukkit.entity.HumanEntity.class);
+        var leftViewer = mock(org.bukkit.entity.HumanEntity.class);
+        var rightViewer = mock(org.bukkit.entity.HumanEntity.class);
         when(inventory.getViewers()).thenReturn(List.of(viewer));
+        org.bukkit.inventory.Inventory leftHalf = mock(org.bukkit.inventory.Inventory.class);
+        org.bukkit.inventory.Inventory rightHalf = mock(org.bukkit.inventory.Inventory.class);
+        when(left.getBlockInventory()).thenReturn(leftHalf);
+        when(rightChest.getBlockInventory()).thenReturn(rightHalf);
+        when(leftHalf.getViewers()).thenReturn(List.of(leftViewer, viewer));
+        when(rightHalf.getViewers()).thenReturn(List.of(rightViewer));
 
         command.handle(staff, new String[] { "setowner", "server" });
 
         verify(viewer).closeInventory();
+        verify(leftViewer).closeInventory();
+        verify(rightViewer).closeInventory();
         assertEquals(LockOwner.server(), containers.loadContainerData(at).getOwner());
         assertEquals(LockOwner.server(), containers.loadContainerData(right).getOwner());
         assertTrue(LockQuarantine.snapshot().diverged().isEmpty());

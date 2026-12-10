@@ -57,6 +57,7 @@ public final class PublicTakes implements Listener {
     static final String NEVER = "That is worth more than you could carry off from these stores without drawing eyes.";
     static final String UNKNOWN = "You can't tell what that is worth, so you leave it be.";
     static final String BLOCKED = "You can't take from these stores.";
+    static final String NO_DEPOSIT = "You can't add to these stores.";
     public static final String NO_BREAKING = "You can't break up someone else's stores while they hold anything.";
 
     private static final long DAY = 24L * 60L * 60L * 1000L;
@@ -291,7 +292,9 @@ public final class PublicTakes implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onDrag(InventoryDragEvent event) {
-        if (session(event.getWhoClicked(), event.getView().getTopInventory()) != null) {
+        Session session = session(event.getWhoClicked(), event.getView().getTopInventory());
+        if (session != null && (session.owner() == null
+                || standing((Player) event.getWhoClicked(), session.owner()).kind() != Kind.FREE)) {
             event.setCancelled(true);
         }
     }
@@ -365,6 +368,11 @@ public final class PublicTakes implements Listener {
     private void deposit(Player player, Session session, Standing standing, Inventory from, int slot) {
         ItemStack stack = from.getItem(slot);
         if (stack == null || stack.getType().isAir() || !GRIDS.contains(session.top().getType())) {
+            return;
+        }
+        if (standing.kind() == Kind.BLOCKED) {
+            // Nothing could be credited back, so nothing goes in.
+            say(player, ThieveryTexts.ERROR + NO_DEPOSIT);
             return;
         }
         int amount = stack.getAmount();

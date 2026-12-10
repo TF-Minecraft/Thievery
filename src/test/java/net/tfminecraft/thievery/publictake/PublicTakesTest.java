@@ -300,10 +300,14 @@ class PublicTakesTest {
         verify(take).setCancelled(true);
         verify(thief).sendMessage(contains(PublicTakes.BLOCKED));
         assertNotNull(chest.get(0));
-        // Depositing still works, without credit.
+        // Nothing goes in either: no credit could ever come back out.
         held.put(3, stack(Material.DIAMOND, 2));
         takes.onClick(depositClick(3));
-        assertNull(held.get(3));
+        assertEquals(2, held.get(3).getAmount());
+        verify(thief).sendMessage(contains(PublicTakes.NO_DEPOSIT));
+        InventoryDragEvent drag = drag();
+        takes.onDrag(drag);
+        verify(drag).setCancelled(true);
         takes.sessions().clear();
         takes.watch(thief, top, Material.CHEST, publicChest(thiefChar), publicChest(second));
         assertNull(takes.sessions().get(thiefChar).owner(), "owning one half gives nothing of the other");
@@ -418,18 +422,27 @@ class PublicTakesTest {
         takes.onClick(outside);
         verify(outside).setCancelled(true);
         assertEquals(1, chest.get(0).getAmount());
+        InventoryDragEvent drag = drag();
+        takes.onDrag(drag);
+        verify(drag).setCancelled(true);
+        when(drag.getView().getTopInventory()).thenReturn(mock(Inventory.class));
+        InventoryDragEvent elsewhere = drag;
+        clearInvocations(elsewhere);
+        takes.onDrag(elsewhere);
+        verify(elsewhere, never()).setCancelled(true);
+        identity.guilds.member(owner, "a", "realm").member(thiefChar, "b", "realm");
+        InventoryDragEvent free = drag();
+        takes.onDrag(free);
+        verify(free, never()).setCancelled(true);
+    }
+
+    private InventoryDragEvent drag() {
         InventoryDragEvent drag = mock(InventoryDragEvent.class);
         InventoryView view = mock(InventoryView.class);
         when(view.getTopInventory()).thenReturn(top);
         when(drag.getView()).thenReturn(view);
         when(drag.getWhoClicked()).thenReturn(thief);
-        takes.onDrag(drag);
-        verify(drag).setCancelled(true);
-        when(view.getTopInventory()).thenReturn(mock(Inventory.class));
-        InventoryDragEvent elsewhere = drag;
-        clearInvocations(elsewhere);
-        takes.onDrag(elsewhere);
-        verify(elsewhere, never()).setCancelled(true);
+        return drag;
     }
 
     @Test
