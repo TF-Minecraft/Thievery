@@ -6,7 +6,6 @@ import java.util.Set;
 
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 
 import com.google.gson.JsonElement;
@@ -35,8 +34,8 @@ public final class InfusedGems {
         if (!ItemValue.hasType(item)) {
             return false;
         }
-        ItemMeta meta = item.getItemMeta();
-        if (meta != null && meta.getPersistentDataContainer().has(GEM_RARITY, PersistentDataType.STRING)) {
+        // hasType rules out air, so the item has (or gets) meta.
+        if (item.getItemMeta().getPersistentDataContainer().has(GEM_RARITY, PersistentDataType.STRING)) {
             return true;
         }
         // Gems infused before GemInfusion recorded the rarity (July 2026) only carry the displayed type.
@@ -51,7 +50,7 @@ public final class InfusedGems {
     /** Historic UUIDs of the socketed gems GemInfusion recorded as infused on this item. */
     public static Set<String> infusedSocketIds(ItemStack host) {
         Set<String> ids = new HashSet<>();
-        if (host == null || host.getType().isAir() || !host.hasItemMeta()) {
+        if (host == null || !host.hasItemMeta()) {
             return ids;
         }
         try {
@@ -65,7 +64,8 @@ public final class InfusedGems {
             }
             for (Map.Entry<String, JsonElement> entry : parsed.getAsJsonObject().entrySet()) {
                 JsonElement rarity = entry.getValue();
-                if (rarity != null && rarity.isJsonPrimitive() && rarity.getAsJsonPrimitive().isString()
+                // Gson keeps JSON null as JsonNull, never a Java null.
+                if (rarity.isJsonPrimitive() && rarity.getAsJsonPrimitive().isString()
                         && !rarity.getAsString().isBlank()) {
                     ids.add(entry.getKey());
                 }

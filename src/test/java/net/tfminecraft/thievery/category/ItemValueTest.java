@@ -540,7 +540,7 @@ class ItemValueTest {
 
     @Test
     void gemsInfusedBeforeTheRarityRecordUseTheInfusedDisplayType() {
-        ItemStack gem = new ItemStack(Material.EMERALD);
+        ItemStack gem = withPdc(new ItemStack(Material.EMERALD), InfusedGems.SOCKET_RARITIES, "{}");
         when(nbt.getString("MMOITEMS_DISPLAYED_TYPE")).thenReturn("Infused Gemstone");
         assertFalse(InfusedGems.isInfused(gem), "vanilla items are never infused gems");
         when(nbt.hasType()).thenReturn(true);
@@ -588,6 +588,8 @@ class ItemValueTest {
         assertTrue(InfusedGems.infusedSocketIds(null).isEmpty());
         assertTrue(InfusedGems.infusedSocketIds(new ItemStack(Material.AIR)).isEmpty());
         assertTrue(InfusedGems.infusedSocketIds(new ItemStack(Material.IRON_SWORD)).isEmpty());
+        ItemStack otherData = withPdc(new ItemStack(Material.IRON_SWORD), InfusedGems.GEM_RARITY, "flawless");
+        assertTrue(InfusedGems.infusedSocketIds(otherData).isEmpty());
         ItemStack blank = withPdc(new ItemStack(Material.IRON_SWORD), InfusedGems.SOCKET_RARITIES, " ");
         assertTrue(InfusedGems.infusedSocketIds(blank).isEmpty());
         ItemStack broken = withPdc(new ItemStack(Material.IRON_SWORD), InfusedGems.SOCKET_RARITIES, "{not json");
