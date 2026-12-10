@@ -51,8 +51,8 @@ final class SimpleFactionsLockGuilds implements LockGuilds {
 
     @Override
     public boolean factionExists(String factionId) {
-        return factionId != null && FactionManager.getAllGuilds().stream()
-                .anyMatch(guild -> guild.getFaction() != null && factionId.equals(guild.getFaction().getId()));
+        // A faction with no guilds left still exists.
+        return factionId != null && FactionManager.factions.stream().anyMatch(faction -> factionId.equals(faction.getId()));
     }
 
     @Override

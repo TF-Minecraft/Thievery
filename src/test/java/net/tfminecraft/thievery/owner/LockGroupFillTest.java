@@ -109,6 +109,15 @@ class LockGroupFillTest {
     }
 
     @Test
+    void anEstateMoveDropsTheDeadOwnersGroupSoTheHeirsIsBoundNext() {
+        byte[] bound = "{\"ownerUUID\":\"x\",\"lockGroup\":\"dead-guild\",\"future\":7}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String rewritten = new String(LockRecords.rewriteOwner(bound, "ownerUUID", LockOwner.server()),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertFalse(rewritten.contains("lockGroup"), rewritten);
+        assertTrue(rewritten.contains("\"future\":7"), rewritten);
+    }
+
+    @Test
     void nothingRunsWhileSimpleFactionsCannotAnswer() throws Exception {
         String json = record(guilded, "CHARACTER", "FACTION", "");
         Path faction = put("data/0_0/1_64_1.json", json);

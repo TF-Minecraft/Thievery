@@ -83,9 +83,14 @@ class LockGuildBridgeTest {
         when(sworn.getIncarnation()).thenReturn("inc-7");
         when(sworn.getFaction()).thenReturn(faction);
         when(faction.getId()).thenReturn("realm");
+        Faction empty = mock(Faction.class);
+        when(empty.getId()).thenReturn("emptied");
         var bridge = new SimpleFactionsLockGuilds();
+        List<Faction> saved = FactionManager.factions;
+        FactionManager.factions = List.of(faction, empty);
         try (var api = mockStatic(SimpleFactionsApi.class); var factions = mockStatic(FactionManager.class)) {
             factions.when(FactionManager::getAllGuilds).thenReturn(List.of(free, sworn));
+            assertTrue(bridge.factionExists("emptied"), "a faction with no guilds left still exists");
             assertTrue(bridge.guildExists("inc-7"));
             assertFalse(bridge.guildExists("inc-8"));
             assertFalse(bridge.guildExists(null));
@@ -100,6 +105,8 @@ class LockGuildBridgeTest {
             assertTrue(bridge.leadsFaction(character, "realm"));
             assertFalse(bridge.leadsFaction(null, "realm"));
             assertFalse(bridge.leadsFaction(character, null));
+        } finally {
+            FactionManager.factions = saved;
         }
     }
 

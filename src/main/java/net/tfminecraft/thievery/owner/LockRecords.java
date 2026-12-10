@@ -142,6 +142,8 @@ public final class LockRecords {
         OwnerCodec.Stored stored = OwnerCodec.store(owner);
         json.addProperty(ownerField, stored.id().toString());
         json.addProperty(OWNER_KIND, stored.marker().name());
+        // The group was the old owner's; the fill pass that follows binds the lock to the new owner's group.
+        json.remove(LOCK_GROUP);
         return bytes(json);
     }
 
