@@ -522,9 +522,11 @@ public class ContainerManager implements Listener {
         } else if (!left.isOwned()) {
             left.setOwner(right.getOwner());
             left.setLockState(right.getLockState());
+            left.setLockGroup(right.getLockGroup());
         } else if (!right.isOwned()) {
             right.setOwner(left.getOwner());
             right.setLockState(left.getLockState());
+            right.setLockGroup(left.getLockGroup());
         }
         containerDataManager.saveContainerData(left);
         containerDataManager.saveContainerData(right);
@@ -652,7 +654,15 @@ public class ContainerManager implements Listener {
                 return;
             }
             LockOwner owner = owners.owner();
-            boolean ownsDoubleChest = LockAccess.isOwner(player, owner);
+            // The owned half speaks for the chest; an unowned half follows it.
+            ContainerData lead = leftData.isOwned() ? leftData : rightData;
+            ContainerData other = lead == leftData ? rightData : leftData;
+            boolean ownsDoubleChest = lead.isControlledBy(player);
+            // An unreadable half has no group, and beside an owned half it diverges, so it never reaches a takeover.
+            if (!ownsDoubleChest && lead.isLedBy(player)) {
+                takeOver(player, event.getClickedBlock().getLocation(), leftData, rightData);
+                return;
+            }
             boolean staffOverride = !ownsDoubleChest && owner != null && player.hasPermission("thievery.admin");
             if (!ownsDoubleChest && !staffOverride) {
                 LockDenial.sendNotOwner(player);
@@ -663,8 +673,9 @@ public class ContainerManager implements Listener {
                 return;
             }
 
-            LockState nextState = leftData.rotateLockState();
-            rightData.setLockState(nextState);
+            LockState nextState = lead.rotateLockState();
+            other.setLockState(nextState);
+            other.setLockGroup(lead.getLockGroup());
 
             containerDataManager.saveContainerData(leftData);
             containerDataManager.saveContainerData(rightData);
@@ -681,7 +692,11 @@ public class ContainerManager implements Listener {
         Location location = container.getBlock().getLocation();
         ContainerData data = containerDataManager.loadContainerData(location);
 
-        boolean owns = LockAccess.isOwner(player, data.getOwner());
+        boolean owns = data.isControlledBy(player);
+        if (!owns && data.isLedBy(player)) {
+            takeOver(player, location, data);
+            return;
+        }
         boolean staffOverride = !owns && data.isOwned() && player.hasPermission("thievery.admin");
         if (!owns && !staffOverride) {
             LockDenial.sendNotOwner(player);
@@ -701,6 +716,24 @@ public class ContainerManager implements Listener {
             notifyLockStateChange(player, nextState);
         }
     }
+
+    // A faction leader takes over a lock bound to their faction: only the owner changes, the state and group stay.
+    // An unowned half of a double chest stays unowned and keeps following its partner.
+    private void takeOver(Player player, Location location, ContainerData... halves) {
+        LockOwner leader = LockWriters.claimOwner(player);
+        for (ContainerData half : halves) {
+            if (!half.isOwned()) {
+                continue;
+            }
+            half.setOwner(leader);
+            containerDataManager.saveContainerData(half);
+        }
+        Bukkit.getLogger().info("[Thievery] " + player.getName() + " took over the faction lock at "
+                + describe(location) + " as faction leader.");
+        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.INFO + TAKEN_OVER));
+    }
+
+    static final String TAKEN_OVER = "You take charge of this lock for your faction.";
 
     static void sendUnreadable(Player player) {
         player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR

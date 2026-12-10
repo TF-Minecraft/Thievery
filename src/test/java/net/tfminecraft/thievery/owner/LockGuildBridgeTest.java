@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import net.tfminecraft.simplefactions.api.SimpleFactionsApi;
 import net.tfminecraft.simplefactions.guild.Guild;
 import net.tfminecraft.simplefactions.identity.Members;
+import net.tfminecraft.simplefactions.managers.FactionManager;
 import net.tfminecraft.simplefactions.objects.Faction;
 
 class LockGuildBridgeTest {
@@ -70,6 +71,35 @@ class LockGuildBridgeTest {
             assertTrue(bridge.anyMemberOnline(character));
             assertTrue(bridge.lockGuild(null).isEmpty());
             assertFalse(bridge.anyMemberOnline(null));
+        }
+    }
+    @Test void groupsExistWhileAGuildCarriesThemAndLeadersComeFromTheirFaction() {
+        UUID character = UUID.randomUUID();
+        Guild free = mock(Guild.class);
+        Guild sworn = mock(Guild.class);
+        Faction faction = mock(Faction.class);
+        Faction unnamed = mock(Faction.class);
+        when(free.getIncarnation()).thenReturn(null);
+        when(sworn.getIncarnation()).thenReturn("inc-7");
+        when(sworn.getFaction()).thenReturn(faction);
+        when(faction.getId()).thenReturn("realm");
+        var bridge = new SimpleFactionsLockGuilds();
+        try (var api = mockStatic(SimpleFactionsApi.class); var factions = mockStatic(FactionManager.class)) {
+            factions.when(FactionManager::getAllGuilds).thenReturn(List.of(free, sworn));
+            assertTrue(bridge.guildExists("inc-7"));
+            assertFalse(bridge.guildExists("inc-8"));
+            assertFalse(bridge.guildExists(null));
+            assertTrue(bridge.factionExists("realm"));
+            assertFalse(bridge.factionExists("gone"));
+            assertFalse(bridge.factionExists(null));
+            api.when(() -> SimpleFactionsApi.getByLeader(character)).thenReturn(Optional.empty());
+            assertFalse(bridge.leadsFaction(character, "realm"));
+            api.when(() -> SimpleFactionsApi.getByLeader(character)).thenReturn(Optional.of(unnamed));
+            assertFalse(bridge.leadsFaction(character, "realm"));
+            api.when(() -> SimpleFactionsApi.getByLeader(character)).thenReturn(Optional.of(faction));
+            assertTrue(bridge.leadsFaction(character, "realm"));
+            assertFalse(bridge.leadsFaction(null, "realm"));
+            assertFalse(bridge.leadsFaction(character, null));
         }
     }
 }

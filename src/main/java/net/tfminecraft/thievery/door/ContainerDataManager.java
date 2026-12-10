@@ -121,6 +121,7 @@ public class ContainerDataManager {
         data.setProvisional(!owner.definitive());
         data.setAccessMap(record.accessMap());
         data.setLockState(record.state());
+        data.setLockGroup(record.group());
         data.remember(copy(record), stamp);
         return data;
     }
@@ -150,7 +151,7 @@ public class ContainerDataManager {
         String world = OwnedLocks.world(location);
         BlockKey key = BlockKey.of(location);
         LockRecords.Container next = new LockRecords.Container(OwnerCodec.store(data.getOwner()),
-                data.getLockState(), data.getAccessMap());
+                data.getLockState(), data.getAccessMap(), data.getLockGroup());
         try {
             // The record this data was read or saved as, unless anything has touched the file since.
             LockRecords.Container previous = LockFileWriter.unchangedSince(path, data.storedAt()) ? data.stored()
@@ -159,7 +160,7 @@ public class ContainerDataManager {
                 return;
             }
             boolean ownership = previous == null || !Objects.equals(previous.owner(), next.owner())
-                    || previous.state() != next.state();
+                    || previous.state() != next.state() || !Objects.equals(previous.group(), next.group());
             byte[] bytes = LockRecords.encodeContainer(next);
             // Cached before the write is queued, so a write failing on the calling thread drops it again.
             if (data.isProvisional()) {
@@ -180,7 +181,8 @@ public class ContainerDataManager {
 
     // What a data remembers of its record; the access map is copied, as the data keeps changing its own.
     private static LockRecords.Container copy(LockRecords.Container record) {
-        return new LockRecords.Container(record.owner(), record.state(), new HashMap<>(record.accessMap()));
+        return new LockRecords.Container(record.owner(), record.state(), new HashMap<>(record.accessMap()),
+                record.group());
     }
 
     // The current record, or null when the file is missing or unreadable.
@@ -249,7 +251,7 @@ public class ContainerDataManager {
                 return;
             }
             LockFileWriter.write(file.toPath(), LockRecords.encodeContainer(
-                    new LockRecords.Container(record.owner(), record.state(), accessMap)), false,
+                    new LockRecords.Container(record.owner(), record.state(), accessMap, record.group())), false,
                     "Failed to update container cooldown data for " + file + ": ", null);
         } catch (IOException | IllegalArgumentException e) {
             Bukkit.getLogger().warning("Failed to update container cooldown data for " + file + ": " + e.getMessage());

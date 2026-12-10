@@ -130,6 +130,13 @@ class DisplayStealManagerTest {
         tools.when(() -> ToolResolver.getLockpickStrength(held)).thenReturn(0.7);
         access = mockStatic(LockAccess.class);
         access.when(() -> LockAccess.isOwner(any(), any())).thenCallRealMethod();
+        access.when(() -> LockAccess.canAccess(any(), any(), any())).thenCallRealMethod();
+        // Ungrouped entity locks answer through the three-argument stubs each test sets.
+        access.when(() -> LockAccess.canAccess(any(), any(), any(), any())).thenAnswer(call -> LockAccess.canAccess(
+                (Player) call.getArgument(0), (LockOwner) call.getArgument(1), (LockState) call.getArgument(2)));
+        access.when(() -> LockAccess.controls(any(), any(), any(), any())).thenCallRealMethod();
+        access.when(() -> LockAccess.leadsGroup(any(), any(), any(), any())).thenCallRealMethod();
+        access.when(() -> LockAccess.groupFor(any(), any())).thenCallRealMethod();
         tutorial = mockStatic(FactionLockTutorial.class);
         DisplayLoot.DisplaySlot displaySlot = mock(DisplayLoot.DisplaySlot.class);
         ItemStack displayedItem = new ItemStack(Material.DIAMOND);
@@ -834,5 +841,25 @@ class DisplayStealManagerTest {
         EntityDamageByEntityEvent hit = damage(stand, player);
         manager.onEntityDamage(hit);
         verify(hit).setCancelled(true);
+    }
+    @Test
+    void aFactionLeaderTakesOverADisplayLockedToTheirFactionAndKeepsItsState() {
+        EntityDamageByEntityEvent event = damage(stand, player);
+        when(player.isSneaking()).thenReturn(true);
+        UUID owner = UUID.randomUUID();
+        lock.setOwner(co(owner));
+        lock.setLockState(LockState.FACTION);
+        lock.setLockGroup("realm");
+        stage5Factions.guilds.member(player.getUniqueId(), "inc", "realm").leads(player.getUniqueId(), "realm");
+        manager.onEntityDamage(event);
+        assertEquals(co(player.getUniqueId()), lock.getOwner());
+        assertEquals(LockState.FACTION, lock.getLockState());
+        assertEquals("realm", lock.getLockGroup());
+        verify(store).save(lock);
+        verify(player).sendMessage(contains("You take charge of this lock for your faction."));
+        // Now the owner and a member: the next hit rotates it and drops the group.
+        manager.onEntityDamage(event);
+        assertEquals(LockState.PUBLIC, lock.getLockState());
+        assertNull(lock.getLockGroup());
     }
 }

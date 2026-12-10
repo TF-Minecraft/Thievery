@@ -16,6 +16,8 @@ public class ContainerData {
     private LockOwner owner;
     private LockState lockState = LockState.DEFAULT;
     private Map<UUID, String> accessMap = new HashMap<>();
+    // The guild incarnation or faction ID a GUILD or FACTION lock was set to; null follows the owner's lock guild.
+    private String lockGroup;
     // Unreadable records load locked and are never written back; only staff can replace them.
     private boolean unreadable;
     // A classification made while identity was unavailable; it must not be cached or acted on as final.
@@ -54,7 +56,25 @@ public class ContainerData {
     }
 
     public boolean canAccess(Player p) {
-        return LockAccess.canAccess(p, owner, lockState);
+        return LockAccess.canAccess(p, owner, lockState, lockGroup);
+    }
+
+    /** Whether the player may rotate or hand on this lock: the owner while it still lets them in. */
+    public boolean isControlledBy(Player p) {
+        return LockAccess.controls(p, owner, lockState, lockGroup);
+    }
+
+    /** Whether the player may take this lock over as the leader of the faction it is bound to. */
+    public boolean isLedBy(Player p) {
+        return LockAccess.leadsGroup(p, owner, lockState, lockGroup);
+    }
+
+    public String getLockGroup() {
+        return lockGroup;
+    }
+
+    public void setLockGroup(String lockGroup) {
+        this.lockGroup = lockGroup;
     }
 
     public void setOwner(LockOwner owner) {
@@ -96,8 +116,10 @@ public class ContainerData {
         this.lockState = lockState == null ? LockState.DEFAULT : lockState;
     }
 
+    /** Moves to the next state and binds a GUILD or FACTION lock to the owner's current group. */
     public LockState rotateLockState() {
         lockState = lockState.next();
+        lockGroup = LockAccess.groupFor(owner, lockState);
         return lockState;
     }
 

@@ -40,6 +40,7 @@ public class EntityLockDataManager {
             LockRecords.Entity record = LockRecords.decodeEntity(bytes);
             EntityLockData data = new EntityLockData(entityId, OwnerCodec.resolve(record.owner()).owner());
             data.setLockState(record.state());
+            data.setLockGroup(record.group());
             return data;
         } catch (IOException | IllegalArgumentException e) {
             Bukkit.getLogger().warning("Unreadable entity lock " + file + ": " + e.getMessage());
@@ -54,7 +55,8 @@ public class EntityLockDataManager {
             return;
         }
         Path path = getFile(data.getEntityId()).toPath();
-        LockRecords.Entity next = new LockRecords.Entity(OwnerCodec.store(data.getOwner()), data.getLockState());
+        LockRecords.Entity next = new LockRecords.Entity(OwnerCodec.store(data.getOwner()), data.getLockState(),
+                data.getLockGroup());
         try {
             byte[] bytes = LockFileWriter.readIfExists(path);
             if (bytes != null && next.equals(decodeOrNull(bytes))) {

@@ -26,6 +26,7 @@ import net.tfminecraft.thievery.door.DoorData;
 import net.tfminecraft.thievery.door.DoorDataManager;
 import net.tfminecraft.thievery.door.EntityLockData;
 import net.tfminecraft.thievery.door.EntityLockDataManager;
+import net.tfminecraft.thievery.door.LockAccess;
 import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.owner.CharacterNames;
 import net.tfminecraft.thievery.owner.LockAudit;
@@ -248,6 +249,8 @@ public final class LockAdminCommand {
             if (owner.isServer()) {
                 data.setLockState(LockState.PRIVATE);
             }
+            // A guild or faction lock is bound again to the new owner's group.
+            data.setLockGroup(LockAccess.groupFor(owner, data.getLockState()));
             containers.saveContainerData(data);
             LockQuarantine.resolved(where(half), containers.getFileForLocation(half).toPath());
             done(player, "container at " + where(half), before, owner, true);
@@ -280,6 +283,7 @@ public final class LockAdminCommand {
         if (owner.isServer()) {
             data.setLockState(LockState.PRIVATE);
         }
+        data.setLockGroup(LockAccess.groupFor(owner, data.getLockState()));
         entities.save(data);
         LockQuarantine.resolved(where(entity.getLocation()), entities.getFile(entity.getUniqueId()).toPath());
         done(player, "display " + entity.getUniqueId(), before, owner, true);

@@ -6,6 +6,7 @@ import java.util.UUID;
 import net.tfminecraft.simplefactions.api.SimpleFactionsApi;
 import net.tfminecraft.simplefactions.guild.Guild;
 import net.tfminecraft.simplefactions.identity.Members;
+import net.tfminecraft.simplefactions.managers.FactionManager;
 
 /** The only Thievery class that sees SimpleFactions types on the ownership paths. */
 final class SimpleFactionsLockGuilds implements LockGuilds {
@@ -39,5 +40,24 @@ final class SimpleFactionsLockGuilds implements LockGuilds {
             }
         }
         return false;
+    }
+
+    @Override
+    public boolean guildExists(String incarnation) {
+        return incarnation != null && FactionManager.getAllGuilds().stream()
+                .anyMatch(guild -> incarnation.equals(guild.getIncarnation()));
+    }
+
+    @Override
+    public boolean factionExists(String factionId) {
+        return factionId != null && FactionManager.getAllGuilds().stream()
+                .anyMatch(guild -> guild.getFaction() != null && factionId.equals(guild.getFaction().getId()));
+    }
+
+    @Override
+    public boolean leadsFaction(UUID characterId, String factionId) {
+        return characterId != null && factionId != null
+                && SimpleFactionsApi.getByLeader(characterId).filter(faction -> factionId.equals(faction.getId()))
+                        .isPresent();
     }
 }

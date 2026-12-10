@@ -53,7 +53,18 @@ public final class LockStartup {
         }
         LockGuard.lift(ContainerDataManager::clearOwnerCache);
         report(outcome.estates(), log);
+        bindGroups(stores, log);
         return true;
+    }
+
+    // Binds guild and faction locks written before lock groups; a failure here never holds the locks back.
+    private static void bindGroups(LockStores stores, Logger log) {
+        try {
+            LockGroupFill.run(stores, log);
+        } catch (LinkageError e) {
+            log.warning("Lock groups: SimpleFactions did not answer (" + e + "). Guild and faction locks without a"
+                    + " group keep following their owner.");
+        }
     }
 
     // Reports each decided estate after the pass, each on its own, so one failure never drops the others; the

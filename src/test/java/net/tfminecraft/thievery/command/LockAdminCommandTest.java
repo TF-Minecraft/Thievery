@@ -462,4 +462,42 @@ class LockAdminCommandTest {
             Parameters.lockableEntityTypes = saved;
         }
     }
+    @Test
+    void setOwnerBindsAGroupLockToTheNewOwnersGroup() {
+        Block barrel = at.getBlock();
+        barrel.setType(Material.BARREL);
+        ContainerData chest = new ContainerData(at, LockOwner.character(UUID.randomUUID()));
+        chest.setLockState(LockState.FACTION);
+        chest.setLockGroup("old-realm");
+        containers.saveContainerData(chest);
+        assertEquals("old-realm", containers.loadContainerData(at).getLockGroup());
+        UUID kira = UUID.randomUUID();
+        identity.guilds.member(kira, "inc", "realm");
+        when(staff.getTargetBlockExact(5)).thenReturn(barrel);
+        command.handle(staff, new String[] { "setowner", kira.toString() });
+        assertEquals("realm", containers.loadContainerData(at).getLockGroup());
+
+        var saved = Parameters.lockableEntityTypes;
+        Parameters.lockableEntityTypes = java.util.EnumSet.of(EntityType.ARMOR_STAND);
+        try {
+            ArmorStand stand = mock(ArmorStand.class);
+            UUID id = UUID.randomUUID();
+            when(stand.getType()).thenReturn(EntityType.ARMOR_STAND);
+            when(stand.getUniqueId()).thenReturn(id);
+            when(stand.getLocation()).thenReturn(at);
+            when(staff.getTargetBlockExact(5)).thenReturn(null);
+            when(staff.getTargetEntity(5)).thenReturn(stand);
+            EntityLockData display = new EntityLockData(id, LockOwner.character(UUID.randomUUID()));
+            display.setLockState(LockState.GUILD);
+            display.setLockGroup("old-inc");
+            new EntityLockDataManager().save(display);
+            assertEquals("old-inc", new EntityLockDataManager().load(id).getLockGroup());
+            command.handle(staff, new String[] { "setowner", kira.toString() });
+            assertEquals("inc", new EntityLockDataManager().load(id).getLockGroup());
+            command.handle(staff, new String[] { "setowner", "server" });
+            assertNull(new EntityLockDataManager().load(id).getLockGroup());
+        } finally {
+            Parameters.lockableEntityTypes = saved;
+        }
+    }
 }

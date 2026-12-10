@@ -15,6 +15,7 @@ public final class FakeGuilds implements LockGuilds {
     public boolean ready = true;
     private final Map<UUID, GuildInfo> guilds = new HashMap<>();
     private final Set<String> online = new HashSet<>();
+    private final Map<UUID, String> leaders = new HashMap<>();
 
     public static FakeGuilds install() {
         FakeGuilds fake = new FakeGuilds();
@@ -37,7 +38,26 @@ public final class FakeGuilds implements LockGuilds {
         return this;
     }
 
+    /** Make a character the leader of a faction (null: leads none). */
+    public FakeGuilds leads(UUID characterId, String factionId) {
+        if (factionId == null) leaders.remove(characterId); else leaders.put(characterId, factionId);
+        return this;
+    }
+
     @Override public boolean ready() { return ready; }
+
+    // A guild or faction exists while any character is in it, so the last member leaving disbands it.
+    @Override public boolean guildExists(String incarnation) {
+        return guilds.values().stream().anyMatch(info -> info.incarnation().equals(incarnation));
+    }
+
+    @Override public boolean factionExists(String factionId) {
+        return guilds.values().stream().anyMatch(info -> factionId.equals(info.factionId()));
+    }
+
+    @Override public boolean leadsFaction(UUID characterId, String factionId) {
+        return factionId.equals(leaders.get(characterId));
+    }
 
     @Override public Optional<GuildInfo> lockGuild(UUID characterId) {
         return Optional.ofNullable(guilds.get(characterId));
