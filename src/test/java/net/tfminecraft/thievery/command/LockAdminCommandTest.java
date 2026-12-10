@@ -311,9 +311,12 @@ class LockAdminCommandTest {
         when(holder.getLeftSide(false)).thenReturn(left);
         when(holder.getRightSide(false)).thenReturn(rightChest);
         when(staff.getTargetBlockExact(5)).thenReturn(block);
+        var viewer = mock(org.bukkit.entity.HumanEntity.class);
+        when(inventory.getViewers()).thenReturn(List.of(viewer));
 
         command.handle(staff, new String[] { "setowner", "server" });
 
+        verify(viewer).closeInventory();
         assertEquals(LockOwner.server(), containers.loadContainerData(at).getOwner());
         assertEquals(LockOwner.server(), containers.loadContainerData(right).getOwner());
         assertTrue(LockQuarantine.snapshot().diverged().isEmpty());

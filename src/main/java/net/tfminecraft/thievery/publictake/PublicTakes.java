@@ -85,12 +85,19 @@ public final class PublicTakes implements Listener {
     private final LongSupplier clock;
     private final Logger log;
     private final Map<UUID, Session> sessions = new HashMap<>();
+    // The saved ledger could not be read: outsiders take nothing until it is fixed, so no spent allowance returns.
+    private final boolean broken;
 
     PublicTakes(Path file, PublicTakeLedger ledger, LongSupplier clock, Logger log) {
+        this(file, ledger, clock, log, false);
+    }
+
+    private PublicTakes(Path file, PublicTakeLedger ledger, LongSupplier clock, Logger log, boolean broken) {
         this.file = file;
         this.ledger = ledger;
         this.clock = clock;
         this.log = log;
+        this.broken = broken;
     }
 
     public static PublicTakes get() {
@@ -102,17 +109,17 @@ public final class PublicTakes implements Listener {
     }
 
     /**
-     * Loads the ledger saved at {@code file} and makes it the active one. A broken file is left alone and the ledger
-     * starts empty without saving, so nothing overwrites it.
+     * Loads the ledger saved at {@code file} and makes it the active one. A broken file is left alone, nothing is
+     * saved over it, and outsiders take nothing until it is fixed.
      */
     public static PublicTakes open(Path file, Logger log) {
         PublicTakes takes;
         try {
             takes = new PublicTakes(file, PublicTakeLedger.load(file), System::currentTimeMillis, log);
         } catch (IOException e) {
-            log.log(Level.SEVERE, "Public takes: " + e.getMessage() + ". The allowance starts empty and is not saved"
-                    + " until the file is fixed or removed.", e);
-            takes = new PublicTakes(null, new PublicTakeLedger(), System::currentTimeMillis, log);
+            log.log(Level.SEVERE, "Public takes: " + e.getMessage() + ". Outsiders take nothing from public"
+                    + " containers until the file is fixed or removed and the server restarts.", e);
+            takes = new PublicTakes(null, new PublicTakeLedger(), System::currentTimeMillis, log, true);
         }
         install(takes);
         return takes;
@@ -148,8 +155,8 @@ public final class PublicTakes implements Listener {
     }
 
     /**
-     * Called once an opening is allowed and any claim is made. When every owned half is PUBLIC and the player takes
-     * under the allowance, the view is guarded until it closes.
+     * Called once an opening is allowed and any claim is made. When every owned half is PUBLIC and the player is not
+     * staff, the view is watched until it closes; it is guarded while the player takes under the allowance.
      */
     public void watch(Player player, Inventory top, Material type, ContainerData... halves) {
         if (!Cache.publicTakesEnabled) {
@@ -162,18 +169,21 @@ public final class PublicTakes implements Listener {
         }
         ChestOwners owners = halves.length == 2 ? ChestOwners.of(halves[0], halves[1])
                 : ChestOwners.of(halves[0].getOwner(), null);
+        if (player.hasPermission("thievery.admin")) {
+            return;
+        }
         if (owners.diverged()) {
-            // Legacy halves with two owners: nobody can say whose allowance a take uses, so outsiders take nothing.
-            if (!player.hasPermission("thievery.admin") && !LockAccess.isOwner(player, halves[0].getOwner())
-                    && !LockAccess.isOwner(player, halves[1].getOwner())) {
-                sessions.put(player.getUniqueId(), new Session(top, null, type));
-            }
+            // Legacy halves with two owners: nobody can say whose allowance a take uses, so nobody but staff takes,
+            // not even the owner of one half from the other.
+            sessions.put(player.getUniqueId(), new Session(top, null, type));
             return;
         }
         LockOwner owner = owners.owner();
-        if (owner == null || !owner.isCharacter() || standing(player, owner.id()).kind() == Kind.FREE) {
+        if (owner == null || !owner.isCharacter()) {
             return;
         }
+        // Everyone else is watched, free takers too: each click asks again, so someone who leaves the owner's
+        // faction while the view is open is limited from the next click on.
         sessions.put(player.getUniqueId(), new Session(top, owner.id(), type));
     }
 
@@ -196,7 +206,7 @@ public final class PublicTakes implements Listener {
             ledger.wipeCredits(owner);
             return Standing.FREE;
         }
-        return new Standing(Kind.OUTSIDER, taker.get());
+        return broken ? Standing.BLOCKED : new Standing(Kind.OUTSIDER, taker.get());
     }
 
     // The owner's faction, or their guild when it has no faction; nobody shares a group with an owner who has none.
@@ -253,10 +263,11 @@ public final class PublicTakes implements Listener {
         return !Cache.publicTakesEnabled;
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    // Late, so a plugin that already refused the click keeps it refused: nothing moves then.
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onClick(InventoryClickEvent event) {
         Session session = session(event.getWhoClicked(), event.getView().getTopInventory());
-        if (session == null) {
+        if (session == null || event.isCancelled()) {
             return;
         }
         Player player = (Player) event.getWhoClicked();

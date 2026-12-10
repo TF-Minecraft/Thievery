@@ -214,6 +214,12 @@ public class DisplayStealManager implements Listener {
 
     void handleLockpick(Player player, Entity entity, LockOwner owner, LockState lockState,
             List<DisplayLoot.DisplaySlot> slots) {
+        handleLockpick(player, entity, owner, lockState, null, slots);
+    }
+
+    // With the group an entity lock may be bound to; furniture has none.
+    void handleLockpick(Player player, Entity entity, LockOwner owner, LockState lockState, String group,
+            List<DisplayLoot.DisplaySlot> slots) {
         if (player == null || entity == null || !entity.isValid()) {
             return;
         }
@@ -227,15 +233,15 @@ public class DisplayStealManager implements Listener {
             handleSelectResult(player, entity, owner, slots, lockPickManager.handleSelect(player));
             return;
         }
-        startLockpicking(player, entity, owner, lockState, slots);
+        startLockpicking(player, entity, owner, lockState, group, slots);
     }
 
-    private void startLockpicking(Player player, Entity entity, LockOwner owner, LockState lockState,
+    private void startLockpicking(Player player, Entity entity, LockOwner owner, LockState lockState, String group,
             List<DisplayLoot.DisplaySlot> slots) {
         if (!TraitChecker.hasLockpickingTraits(player)) {
             return;
         }
-        if (canUse(player, owner, lockState, false) && !Cache.debugAllowOwnChest) {
+        if (canUse(player, LockAccess.canAccess(player, owner, lockState, group), false) && !Cache.debugAllowOwnChest) {
             LockDenial.sendAlreadyOpen(player);
             return;
         }
@@ -512,7 +518,8 @@ public class DisplayStealManager implements Listener {
         if (ToolResolver.isLockpick(player.getInventory().getItemInMainHand())) {
             event.setCancelled(true);
             EntityLockData data = lockDataManager.load(entity.getUniqueId());
-            handleLockpick(player, entity, data.getOwner(), data.getLockState(), slotsForEntity(entity));
+            handleLockpick(player, entity, data.getOwner(), data.getLockState(), data.getLockGroup(),
+                    slotsForEntity(entity));
             return;
         }
         EntityLockData data = lockDataManager.load(entity.getUniqueId());
@@ -544,7 +551,8 @@ public class DisplayStealManager implements Listener {
         if (ToolResolver.isLockpick(player.getInventory().getItemInMainHand())) {
             event.setCancelled(true);
             EntityLockData data = lockDataManager.load(entity.getUniqueId());
-            handleLockpick(player, entity, data.getOwner(), data.getLockState(), slotsForEntity(entity));
+            handleLockpick(player, entity, data.getOwner(), data.getLockState(), data.getLockGroup(),
+                    slotsForEntity(entity));
             return;
         }
         EntityLockData data = lockDataManager.load(entity.getUniqueId());

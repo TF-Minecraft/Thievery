@@ -242,7 +242,7 @@ class PublicTakesTest {
     }
 
     @Test
-    void onlyOutsidersOnFullyPublicOwnedContainersGetAGuardedView() {
+    void everyoneButStaffIsWatchedOnFullyPublicCharacterOwnedContainers() {
         Cache.publicTakesEnabled = false;
         takes.watch(thief, top, Material.CHEST, publicChest(owner));
         Cache.publicTakesEnabled = true;
@@ -253,10 +253,40 @@ class PublicTakesTest {
         ContainerData server = publicChest(owner);
         server.setOwner(LockOwner.server());
         takes.watch(thief, top, Material.CHEST, server);
-        takes.watch(thief, top, Material.CHEST, publicChest(thiefChar));
+        when(thief.hasPermission("thievery.admin")).thenReturn(true);
+        takes.watch(thief, top, Material.CHEST, publicChest(owner));
+        when(thief.hasPermission("thievery.admin")).thenReturn(false);
         assertTrue(takes.sessions().isEmpty());
         takes.watch(thief, top, Material.CHEST, publicChest(null), publicChest(owner));
         assertEquals(owner, takes.sessions().get(thiefChar).owner());
+        takes.watch(thief, top, Material.CHEST, publicChest(thiefChar));
+        assertEquals(thiefChar, takes.sessions().get(thiefChar).owner(), "even the owner is watched");
+    }
+
+    @Test
+    void aFreeTakerWhoLeavesTheFactionMidViewIsLimitedFromTheNextClick() {
+        identity.guilds.member(owner, "a", "realm").member(thiefChar, "b", "realm");
+        takes.watch(thief, top, Material.CHEST, publicChest(owner));
+        chest.put(0, stack(Material.DIAMOND, 20));
+        InventoryClickEvent native1 = takeClick(0);
+        takes.onClick(native1);
+        verify(native1, never()).setCancelled(true);
+        identity.guilds.member(thiefChar, "b", "elsewhere");
+        InventoryClickEvent limited = takeClick(0);
+        takes.onClick(limited);
+        verify(limited).setCancelled(true);
+        assertEquals(11, chest.get(0).getAmount());
+    }
+
+    @Test
+    void aClickAnotherPluginRefusedMovesNothing() {
+        open();
+        chest.put(0, stack(Material.DIAMOND, 2));
+        InventoryClickEvent refused = takeClick(0);
+        when(refused.isCancelled()).thenReturn(true);
+        takes.onClick(refused);
+        assertEquals(2, chest.get(0).getAmount());
+        assertEquals(0, ledger.used(owner, PublicTakes.windowMillis(), now[0]));
     }
 
     @Test
@@ -276,10 +306,11 @@ class PublicTakesTest {
         assertNull(held.get(3));
         takes.sessions().clear();
         takes.watch(thief, top, Material.CHEST, publicChest(thiefChar), publicChest(second));
-        takes.watch(thief, top, Material.CHEST, publicChest(second), publicChest(thiefChar));
+        assertNull(takes.sessions().get(thiefChar).owner(), "owning one half gives nothing of the other");
+        takes.sessions().clear();
         when(thief.hasPermission("thievery.admin")).thenReturn(true);
         takes.watch(thief, top, Material.CHEST, publicChest(owner), publicChest(second));
-        assertTrue(takes.sessions().isEmpty(), "owners of either half and staff are not limited");
+        assertTrue(takes.sessions().isEmpty(), "staff are not limited");
     }
 
     @Test
@@ -471,8 +502,11 @@ class PublicTakesTest {
         assertEquals(10, PublicTakes.open(file, log).ledger().used(owner, PublicTakes.windowMillis(), System.currentTimeMillis()));
 
         Files.writeString(file, "{broken");
+        when(ownerAccount.getLastSeen()).thenReturn(System.currentTimeMillis()); // open() runs on the real clock
         PublicTakes fallback = PublicTakes.open(file, log);
-        verify(log).log(eq(Level.SEVERE), contains("is not saved until the file is fixed"), any(Exception.class));
+        verify(log).log(eq(Level.SEVERE), contains("Outsiders take nothing from public containers"), any(Exception.class));
+        assertEquals(PublicTakes.Standing.BLOCKED, fallback.standing(thief, owner), "no spent allowance comes back");
+        assertEquals(PublicTakes.Kind.FREE, fallback.standing(thief, thiefChar).kind());
         fallback.ledger().take(owner, thiefChar, 10, 0);
         fallback.save();
         assertEquals("{broken", Files.readString(file), "a broken file is never overwritten");

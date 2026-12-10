@@ -150,10 +150,10 @@ public class Thievery extends JavaPlugin {
             getServer().getPluginManager().registerEvents(new LockBlocks(), this);
             Bukkit.getScheduler().runTaskTimer(this, lockKinds::saveIfChanged, 1200L, 1200L);
         }
-        // What outsiders took from public containers, saved every five minutes and on disable.
+        // What outsiders took from public containers, saved every minute and on disable.
         PublicTakes publicTakes = PublicTakes.open(getDataFolder().toPath().resolve("public-takes.json"), getLogger());
         getServer().getPluginManager().registerEvents(publicTakes, this);
-        Bukkit.getScheduler().runTaskTimer(this, publicTakes::save, 6000L, 6000L);
+        Bukkit.getScheduler().runTaskTimer(this, publicTakes::save, 1200L, 1200L);
         // Only now, with the locks loaded, can the estate service ask Thievery to settle.
         EstateBridge.register(this, getLogger());
 

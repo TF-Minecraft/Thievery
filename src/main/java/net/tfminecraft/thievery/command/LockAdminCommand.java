@@ -255,6 +255,10 @@ public final class LockAdminCommand {
             LockQuarantine.resolved(where(half), containers.getFileForLocation(half).toPath());
             done(player, "container at " + where(half), before, owner, true);
         }
+        // Open views were decided for the old owner (public takes count against them); reopening decides afresh.
+        for (org.bukkit.entity.HumanEntity viewer : List.copyOf(container.getInventory().getViewers())) {
+            viewer.closeInventory();
+        }
     }
 
     private void setDoorOwner(Player player, Location canonical, LockOwner owner) {
