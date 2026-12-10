@@ -1,5 +1,6 @@
 package net.tfminecraft.thievery.command;
 
+import net.tfminecraft.thievery.publictake.AllowanceCommand;
 import net.tfminecraft.thievery.Thievery;
 import net.tfminecraft.thievery.clue.ClearCluesManager;
 import net.tfminecraft.thievery.door.ContainerManager;
@@ -95,6 +96,15 @@ public class CommandManager implements CommandExecutor, TabCompleter {
                 Thievery.getInstance().reload();
                 msg(sender, ThieveryTexts.SUCCESS + "[Thievery] " + ThieveryTexts.WARN + "Reloaded.");
             }
+            return true;
+        }
+
+        if (args.length >= 1 && args[0].equalsIgnoreCase("allowance")) {
+            if (!sender.hasPermission("thievery.admin")) {
+                msg(sender, ThieveryTexts.ERROR + "You don't have permission to use this command.");
+                return true;
+            }
+            AllowanceCommand.handle(sender, Arrays.copyOfRange(args, 1, args.length));
             return true;
         }
 
@@ -270,6 +280,7 @@ public class CommandManager implements CommandExecutor, TabCompleter {
                 options.add("keychain");
                 options.add("testpick");
                 options.add("locks");
+                options.add("allowance");
             }
             String prefix = args[0].toLowerCase(Locale.ROOT);
             return options.stream().filter(option -> option.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();

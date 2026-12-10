@@ -39,6 +39,14 @@ public interface LockGuilds {
         return false;
     }
 
+    /**
+     * Whether an account offline this many whole days counts as inactive under SimpleFactions' rules. Without an
+     * answer nobody is inactive.
+     */
+    default boolean accountInactive(int daysOffline) {
+        return false;
+    }
+
     /** Used when SimpleFactions or its {@code lockGuild} is missing: guild and faction locks deny everyone. */
     LockGuilds UNAVAILABLE = new LockGuilds() {
         @Override

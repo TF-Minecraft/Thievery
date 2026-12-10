@@ -6,6 +6,7 @@ import java.util.UUID;
 import net.tfminecraft.simplefactions.api.SimpleFactionsApi;
 import net.tfminecraft.simplefactions.guild.Guild;
 import net.tfminecraft.simplefactions.identity.Members;
+import net.tfminecraft.simplefactions.inactivity.InactivityRules;
 import net.tfminecraft.simplefactions.managers.FactionManager;
 
 /** The only Thievery class that sees SimpleFactions types on the ownership paths. */
@@ -59,5 +60,11 @@ final class SimpleFactionsLockGuilds implements LockGuilds {
         return characterId != null && factionId != null
                 && SimpleFactionsApi.getByLeader(characterId).filter(faction -> factionId.equals(faction.getId()))
                         .isPresent();
+    }
+
+    // The limit is read at runtime: DAYS_UNTIL_INACTIVE is a compile-time constant and differs between versions.
+    @Override
+    public boolean accountInactive(int daysOffline) {
+        return InactivityRules.isInactive(daysOffline);
     }
 }

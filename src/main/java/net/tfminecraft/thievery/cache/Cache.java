@@ -22,6 +22,11 @@ public final class Cache {
     public static int pointGainIntervalHours = 24;
 
     public static double defaultItemValue = 0.1;
+    // Public takes: what outsiders may take from one owner's PUBLIC containers per window, and deposit credit.
+    public static boolean publicTakesEnabled = true;
+    public static double publicTakeAllowance = 90;
+    public static int publicTakeWindowHours = 24;
+    public static boolean publicTakeCredit = true;
 
     private static final Map<String, Double> QUALITY_PERCENT = new HashMap<>();
     private static final Map<Integer, Double> AURA_PERCENT = new HashMap<>();

@@ -1,5 +1,6 @@
 package net.tfminecraft.thievery;
 
+import net.tfminecraft.thievery.publictake.PublicTakes;
 import java.io.File;
 
 import org.bukkit.Bukkit;
@@ -149,6 +150,10 @@ public class Thievery extends JavaPlugin {
             getServer().getPluginManager().registerEvents(new LockBlocks(), this);
             Bukkit.getScheduler().runTaskTimer(this, lockKinds::saveIfChanged, 1200L, 1200L);
         }
+        // What outsiders took from public containers, saved every five minutes and on disable.
+        PublicTakes publicTakes = PublicTakes.open(getDataFolder().toPath().resolve("public-takes.json"), getLogger());
+        getServer().getPluginManager().registerEvents(publicTakes, this);
+        Bukkit.getScheduler().runTaskTimer(this, publicTakes::save, 6000L, 6000L);
         // Only now, with the locks loaded, can the estate service ask Thievery to settle.
         EstateBridge.register(this, getLogger());
 
@@ -184,6 +189,7 @@ public class Thievery extends JavaPlugin {
         if (lockKinds != null) {
             lockKinds.saveNow();
         }
+        PublicTakes.get().save();
     }
 
     // A write that fails while the plugin is disabling has nothing left to clean up: its caches go with the plugin.

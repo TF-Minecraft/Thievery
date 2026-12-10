@@ -118,7 +118,10 @@ class CooldownResetServiceTest {
         List<Path> files = List.of(loadedFile, storedFile, invalid, notes);
         try {
             for (Path file : files) Files.writeString(file, "fixture");
+            var ledger = net.tfminecraft.thievery.publictake.PublicTakes.get().ledger();
+            ledger.take(UUID.randomUUID(), UUID.randomUUID(), 5, System.currentTimeMillis());
             service.resetAll();
+            assertTrue(ledger.owners().isEmpty(), "the public-take allowance resets too");
             assertCleared(loaded);
             assertCleared(stored);
             verify(targets.constructed().getFirst()).clearAllAccessMaps();

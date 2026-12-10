@@ -1,5 +1,6 @@
 package net.tfminecraft.thievery.player;
 
+import net.tfminecraft.thievery.publictake.PublicTakes;
 import java.io.File;
 import java.util.UUID;
 
@@ -27,6 +28,7 @@ public class CooldownResetService {
         containerDataManager.removePlayerFromAllAccessMaps(playerId);
         lockPickManager.clearCooldown(playerId);
         resetPersonalCooldowns(playerId);
+        PublicTakes.get().resetAccount(playerId);
     }
 
     public void resetAll() {
@@ -34,6 +36,7 @@ public class CooldownResetService {
         containerDataManager.clearAllAccessMaps();
         lockPickManager.clearAllCooldowns();
         resetAllPersonalCooldowns();
+        PublicTakes.get().ledger().resetAllPools();
     }
 
     private void resetPersonalCooldowns(UUID playerId) {

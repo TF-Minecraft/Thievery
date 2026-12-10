@@ -221,6 +221,23 @@ class ConfigLoaderTest {
     }
 
     @Test
+    void publicTakesDefaultToTheAllowanceOnAndClampNonsense() throws Exception {
+        load("");
+        assertTrue(Cache.publicTakesEnabled);
+        assertEquals(90, Cache.publicTakeAllowance);
+        assertEquals(24, Cache.publicTakeWindowHours);
+        assertTrue(Cache.publicTakeCredit);
+        load("public-takes:\n  enabled: false\n  allowance: -5\n  window-hours: 0\n  deposit-credit: false\n");
+        assertFalse(Cache.publicTakesEnabled);
+        assertEquals(0, Cache.publicTakeAllowance);
+        assertEquals(1, Cache.publicTakeWindowHours);
+        assertFalse(Cache.publicTakeCredit);
+        load("public-takes:\n  allowance: 120.5\n  window-hours: 12\n");
+        assertEquals(120.5, Cache.publicTakeAllowance);
+        assertEquals(12, Cache.publicTakeWindowHours);
+    }
+
+    @Test
     void nonpositiveLockpickBarLengthKeepsASelectableSlot() throws Exception {
         load("lockpicking:\n  bar:\n    length: 0\n");
         assertEquals(1, Parameters.barLength);

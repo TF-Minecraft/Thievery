@@ -102,4 +102,12 @@ class LockGuildBridgeTest {
             assertFalse(bridge.leadsFaction(character, null));
         }
     }
+
+    @Test void accountInactivityIsSimpleFactionsOwnRuleAndUnknownWithoutIt() {
+        var bridge = new SimpleFactionsLockGuilds();
+        int limit = net.tfminecraft.simplefactions.inactivity.InactivityRules.DAYS_UNTIL_INACTIVE;
+        assertFalse(bridge.accountInactive(limit - 1));
+        assertTrue(bridge.accountInactive(limit));
+        assertFalse(LockGuilds.UNAVAILABLE.accountInactive(10_000));
+    }
 }

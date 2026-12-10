@@ -13,6 +13,8 @@ import net.tfminecraft.thievery.owner.LockGuilds;
 /** An in-memory lockGuild source: character -> guild incarnation and faction. */
 public final class FakeGuilds implements LockGuilds {
     public boolean ready = true;
+    /** SimpleFactions' inactivity limit in days. */
+    public int inactiveAfterDays = 28;
     private final Map<UUID, GuildInfo> guilds = new HashMap<>();
     private final Set<String> online = new HashSet<>();
     private final Map<UUID, String> leaders = new HashMap<>();
@@ -53,6 +55,10 @@ public final class FakeGuilds implements LockGuilds {
 
     @Override public boolean factionExists(String factionId) {
         return guilds.values().stream().anyMatch(info -> factionId.equals(info.factionId()));
+    }
+
+    @Override public boolean accountInactive(int daysOffline) {
+        return daysOffline >= inactiveAfterDays;
     }
 
     @Override public boolean leadsFaction(UUID characterId, String factionId) {

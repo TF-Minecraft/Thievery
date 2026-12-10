@@ -76,6 +76,7 @@ import net.tfminecraft.thievery.utils.ToolResolver;
 import net.tfminecraft.thievery.utils.GuildChecker;
 import net.tfminecraft.thievery.owner.LockGuard;
 import net.tfminecraft.thievery.owner.LockOwner;
+import net.tfminecraft.thievery.publictake.PublicTakes;
 import net.tfminecraft.thievery.owner.LockOwnerNames;
 import net.tfminecraft.thievery.owner.LockQuarantine;
 
@@ -271,6 +272,11 @@ public class ContainerManager implements Listener {
                     alertAdminsContainerBreak(breaker, location);
                     return;
                 }
+                if (PublicTakes.get().blocksBreak(breaker, inventory, leftData, rightData)) {
+                    event.setCancelled(true);
+                    breaker.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + PublicTakes.NO_BREAKING));
+                    return;
+                }
             }
         }
 
@@ -279,6 +285,12 @@ public class ContainerManager implements Listener {
             event.setCancelled(true);
             LockDenial.send(breaker, data.getLockState(), false);
             alertAdminsContainerBreak(breaker, location);
+            return;
+        }
+
+        if (PublicTakes.get().blocksBreak(breaker, ((Container) block.getState()).getInventory(), data)) {
+            event.setCancelled(true);
+            breaker.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + PublicTakes.NO_BREAKING));
             return;
         }
 
@@ -304,8 +316,10 @@ public class ContainerManager implements Listener {
         }
         InventoryHolder initiatorHolder = initiator.getHolder(false);
         if (initiatorHolder instanceof HopperMinecart) {
-            // A hopper minecart has no owner, so it may not touch an owned, non-PUBLIC container.
-            if (lockedForMinecart(event.getSource(), initiator) || lockedForMinecart(event.getDestination(), initiator)) {
+            // A hopper minecart has no owner, so it may not touch an owned, non-PUBLIC container, nor pull from any
+            // owned container while public takes are limited.
+            if (lockedForMinecart(event.getSource(), initiator, !PublicTakes.minecartMayPullFromOwned())
+                    || lockedForMinecart(event.getDestination(), initiator, false)) {
                 event.setCancelled(true);
             }
             return;
@@ -324,13 +338,13 @@ public class ContainerManager implements Listener {
         }
     }
 
-    // In guard mode any owned container counts; otherwise an owned container that is not PUBLIC.
-    private boolean lockedForMinecart(Inventory inv, Inventory minecartInventory) {
+    // In guard mode, or when anyOwned, any owned container counts; otherwise an owned container that is not PUBLIC.
+    private boolean lockedForMinecart(Inventory inv, Inventory minecartInventory, boolean anyOwned) {
         if (inv == null || inv == minecartInventory) {
             return false;
         }
         for (ContainerDataManager.CachedLock half : locksOf(inv.getHolder(false))) {
-            if (half.owner() != null && (LockGuard.guarded() || half.state() != LockState.PUBLIC)) {
+            if (half.owner() != null && (anyOwned || LockGuard.guarded() || half.state() != LockState.PUBLIC)) {
                 return true;
             }
         }
@@ -458,7 +472,9 @@ public class ContainerManager implements Listener {
             ContainerData rightData = containerDataManager.loadContainerData(rightLoc);
 
             if (LockGuard.guarded()) {
-                openDuringGuard(event, player, mainData, rightData);
+                if (!openDuringGuard(event, player, mainData, rightData)) {
+                    PublicTakes.get().watch(player, event.getInventory(), left.getBlock().getType(), mainData, rightData);
+                }
                 return;
             }
 
@@ -470,12 +486,15 @@ public class ContainerManager implements Listener {
             }
 
             syncDoubleChest(player, mainData, rightData);
+            PublicTakes.get().watch(player, event.getInventory(), left.getBlock().getType(), mainData, rightData);
 
         } else if (holder instanceof Container container) {
             Location location = container.getBlock().getLocation();
             ContainerData data = containerDataManager.loadContainerData(location);
             if (LockGuard.guarded()) {
-                openDuringGuard(event, player, data);
+                if (!openDuringGuard(event, player, data)) {
+                    PublicTakes.get().watch(player, event.getInventory(), container.getBlock().getType(), data);
+                }
                 return;
             }
             if (!canAccessLockedContainer(player, data)) {
@@ -484,21 +503,24 @@ public class ContainerManager implements Listener {
                 return;
             }
             handleContainerAccess(data, player);
+            PublicTakes.get().watch(player, event.getInventory(), container.getBlock().getType(), data);
         }
     }
 
     // Guard mode: owned, non-PUBLIC containers stay shut to players and open read-only for staff. Nothing is claimed.
-    private void openDuringGuard(InventoryOpenEvent event, Player player, ContainerData... halves) {
+    // False when the container opens as usual.
+    private boolean openDuringGuard(InventoryOpenEvent event, Player player, ContainerData... halves) {
         if (!lockedDuringGuard(halves)) {
-            return;
+            return false;
         }
         event.setCancelled(true);
         if (!player.hasPermission("thievery.admin")) {
             sendStarting(player);
-            return;
+            return true;
         }
         Inventory view = GuardView.of(event.getInventory());
         Bukkit.getScheduler().runTask(Thievery.getInstance(), () -> player.openInventory(view));
+        return true;
     }
 
     /**
