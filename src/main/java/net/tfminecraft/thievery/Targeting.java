@@ -58,7 +58,8 @@ public final class Targeting implements Listener {
     }
 
     public void cancel(Player player, Mode mode) {
-        if (awaiting(player.getUniqueId(), mode)) {
+        Selection current = selections.get(player.getUniqueId());
+        if (current != null && current.mode() == mode) {
             clear(player.getUniqueId());
             player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Target selection cancelled."));
         }

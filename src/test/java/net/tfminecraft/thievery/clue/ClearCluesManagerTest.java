@@ -76,6 +76,13 @@ class ClearCluesManagerTest {
         var selection = new net.tfminecraft.thievery.Targeting(id -> occupied.get());
         selection.start(player, mode);
         occupied.set(true);
+        selection.cancel(player, net.tfminecraft.thievery.Targeting.Mode.CLUES);
+        selection.cancel(player, mode);
+        verify(player, times(2)).sendMessage(contains("cancelled"));
+        occupied.set(false);
+        assertFalse(selection.awaiting(player.getUniqueId(), mode));
+        selection.start(player, mode);
+        occupied.set(true);
         selection.tick(0);
         occupied.set(false);
         assertFalse(selection.awaiting(player.getUniqueId(), mode));

@@ -1152,7 +1152,13 @@ public class ContainerManager implements Listener {
 
     // Reopen under the new permissions, including when a previously private view becomes public.
     private void closeViewers(Inventory inventory) {
-        java.util.List.copyOf(inventory.getViewers()).forEach(org.bukkit.entity.HumanEntity::closeInventory);
+        // A fresh combined wrapper need not have the same viewers as either backing inventory.
+        var viewers = new java.util.LinkedHashSet<>(inventory.getViewers());
+        if (inventory instanceof DoubleChestInventory chest) {
+            viewers.addAll(chest.getLeftSide().getViewers());
+            viewers.addAll(chest.getRightSide().getViewers());
+        }
+        viewers.forEach(org.bukkit.entity.HumanEntity::closeInventory);
     }
 
 }

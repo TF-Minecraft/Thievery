@@ -241,7 +241,15 @@ class ContainerManagerTest {
         when(player.isSneaking()).thenReturn(true); var toggle=interact(chest.block(),Action.LEFT_CLICK_BLOCK);
         manager.onShiftLeftClickContainer(toggle); assertEquals(LockState.PRIVATE,left.getLockState()); verify(storage,never()).saveContainerData(any());
         left.setOwner(co(player.getUniqueId()));
+        var shared = mock(Player.class);
+        var leftOnly = mock(Player.class);
+        var rightOnly = mock(Player.class);
+        when(chest.inventory().getLeftSide().getViewers()).thenReturn(java.util.List.of(leftOnly, shared));
+        when(chest.inventory().getRightSide().getViewers()).thenReturn(java.util.List.of(rightOnly, shared));
         try(var log=mockStatic(LockStateLog.class)) { manager.onShiftLeftClickContainer(toggle); log.verify(()->LockStateLog.record(player,chest.block().getLocation(),LockState.GUILD,false)); } assertEquals(LockState.GUILD,left.getLockState()); assertEquals(left.getLockState(),right.getLockState()); assertEquals(co(player.getUniqueId()),right.getOwner());
+        verify(leftOnly).closeInventory();
+        verify(rightOnly).closeInventory();
+        verify(shared).closeInventory();
         left.setOwner(co(UUID.randomUUID())); right.setOwner(left.getOwner()); clearInvocations(storage); manager.onShiftLeftClickContainer(toggle); verify(storage,never()).saveContainerData(any());
     }
     @Test void deniedPlayersHearHowTheLockBarsThemAndOnlyPickableChestsHintAtPicking() {
