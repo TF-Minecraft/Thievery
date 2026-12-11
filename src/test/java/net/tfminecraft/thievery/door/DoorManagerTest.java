@@ -821,4 +821,15 @@ class DoorManagerTest {
         verify(store, never()).saveDoorData(any());
     }
 
+
+    @Test void paperOnChainCanOnlyOpen() {
+        locked();
+        when(player.isSneaking()).thenReturn(true);
+        keychains.when(() -> KeychainHandler.isKeychain(held)).thenReturn(true);
+        keychains.when(() -> KeychainHandler.matchesDoor(held, "door-id", DoorKeyPurpose.OPEN)).thenReturn(true);
+        manager.onPlayerInteract(interaction(door));
+        verify(store, never()).deleteDoorData(any());
+        verify(player).sendTitle(contains("Paper keys can only open"), eq(""), eq(5), eq(30), eq(10));
+    }
+
 }

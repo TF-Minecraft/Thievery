@@ -118,6 +118,8 @@ public class DoorManager implements Listener {
                     doorDataManager.deleteDoorData(canonical);
                     player.sendTitle(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "Door unlocked."), "", 5, 30, 10);
                     playLockToggleSound(canonical);
+                } else if (KeychainHandler.matchesDoor(heldItem, data.getKey(), DoorKeyPurpose.OPEN)) {
+                    player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + "Paper keys can only open doors."), "", 5, 30, 10);
                 } else {
                     player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + "This key does not fit this lock."), "", 5, 30, 10);
                 }

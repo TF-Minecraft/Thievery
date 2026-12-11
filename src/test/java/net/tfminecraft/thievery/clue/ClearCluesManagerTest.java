@@ -72,6 +72,13 @@ class ClearCluesManagerTest {
         targeting.onSneak(sneak);
         manager.cancelTarget(player);
         verify(player).sendMessage(contains("cancelled"));
+        var occupied = new java.util.concurrent.atomic.AtomicBoolean();
+        var selection = new net.tfminecraft.thievery.Targeting(id -> occupied.get());
+        selection.start(player, mode);
+        occupied.set(true);
+        selection.tick(0);
+        occupied.set(false);
+        assertFalse(selection.awaiting(player.getUniqueId(), mode));
         new ClearCluesManager(new net.tfminecraft.thievery.Targeting(id -> true)).startAwaiting(player);
         verify(player).sendMessage(contains("already busy"));
     }

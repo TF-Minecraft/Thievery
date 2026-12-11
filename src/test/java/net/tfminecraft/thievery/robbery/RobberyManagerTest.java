@@ -600,6 +600,7 @@ class RobberyManagerTest {
         var pending = request();
         busy = true;
         assertFalse(manager.acceptRobbery(victim, pending.requestId()));
+        verify(victim).sendMessage(contains("robber is busy"));
         assertSame(pending, sessions.get(robber.getUniqueId()));
     }
 

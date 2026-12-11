@@ -87,7 +87,10 @@ public class RobberyManager implements Listener {
             endSession(session, false);
             return false;
         }
-        if (targeting.unavailable(robber)) return false;
+        if (targeting.unavailable(robber)) {
+            victim.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "The robber is busy. Try again before the request expires."));
+            return false;
+        }
         if (!sameCharacters(session, robber, victim)
                 || !TraitChecker.hasTraits(robber, RobberyLoader.getTraits())) {
             victim.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "That robbery request has expired."));

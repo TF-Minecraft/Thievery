@@ -74,6 +74,7 @@ public final class Targeting implements Listener {
     public void tick(long now) {
         selections.values().removeIf(selection -> {
             Player player = selection.player();
+            if (busy.test(player.getUniqueId())) return true;
             if (now >= selection.expires()) {
                 player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + selection.mode().label + " selection expired."));
                 return true;
