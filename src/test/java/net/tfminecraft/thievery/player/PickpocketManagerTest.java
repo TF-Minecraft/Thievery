@@ -84,7 +84,7 @@ class PickpocketManagerTest {
             picks.add(call.getArgument(2));
             return true;
         });
-        manager = new PickpocketManager(minigames);
+        manager = new PickpocketManager(minigames, new net.tfminecraft.thievery.Targeting(id -> false));
     }
 
     @AfterEach
@@ -102,13 +102,13 @@ class PickpocketManagerTest {
     }
 
     @Test
-    void targetSelectionEndsPreviousSessionAndIgnoresUnarmedOrNonPlayerInteractions() {
+    void targetSelectionPreservesPreviousSessionAndIgnoresUnarmedOrNonPlayerInteractions() {
         click(victim);
         verifyNoInteractions(targets.constructed().getFirst());
         assertFalse(manager.isAwaitingTarget(pickpocket.getUniqueId()));
         manager.startAwaitingTarget(pickpocket);
         assertTrue(manager.isAwaitingTarget(pickpocket.getUniqueId()));
-        verify(steals).endSession(pickpocket.getUniqueId(), false);
+        verify(steals, never()).endSession(pickpocket.getUniqueId(), false);
         verify(pickpocket).sendMessage(contains("within 4.0 blocks"));
         click(mock(Entity.class));
         interactions.verifyNoInteractions();
@@ -226,4 +226,18 @@ class PickpocketManagerTest {
         manager.onPlayerQuit(event);
         assertFalse(manager.isAwaitingTarget(pickpocket.getUniqueId()));
     }
+
+    @Test void onlyMainHandConsumesSelectionAndBusyPlayersCannotStart() {
+        manager.startAwaitingTarget(pickpocket);
+        var off = mock(PlayerInteractEntityEvent.class);
+        when(off.getPlayer()).thenReturn(pickpocket);
+        when(off.getHand()).thenReturn(org.bukkit.inventory.EquipmentSlot.OFF_HAND);
+        manager.onPlayerInteractEntity(off);
+        manager.cancelTarget(pickpocket);
+        assertFalse(manager.isAwaitingTarget(pickpocket.getUniqueId()));
+        new PickpocketManager(minigames, new net.tfminecraft.thievery.Targeting(id -> true))
+                .startAwaitingTarget(pickpocket);
+        verify(pickpocket).sendMessage(contains("already busy"));
+    }
+
 }

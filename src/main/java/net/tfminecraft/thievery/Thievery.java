@@ -88,8 +88,11 @@ public class Thievery extends JavaPlugin {
         lockPickManager = new LockPickManager();
         doorManager = new DoorManager(lockPickManager);
         lockMinigameManager = new LockMinigameManager(lockPickManager);
-        robberyManager = new RobberyManager();
-        pickpocketManager = new PickpocketManager(lockMinigameManager);
+        Targeting targeting = new Targeting(this::busy);
+        getServer().getPluginManager().registerEvents(targeting, this);
+        getServer().getScheduler().runTaskTimer(this, () -> targeting.tick(System.currentTimeMillis()), 20L, 20L);
+        robberyManager = new RobberyManager(targeting);
+        pickpocketManager = new PickpocketManager(lockMinigameManager, targeting);
         if (getServer().getPluginManager().isPluginEnabled("ItemsAdder")) {
             getServer().getPluginManager().registerEvents(new EmoteSkinListener(this), this);
         }
@@ -97,7 +100,7 @@ public class Thievery extends JavaPlugin {
         stealGuiUpdater.start();
         CooldownResetService cooldownResetService = new CooldownResetService(lockPickManager);
         RiskSetService riskSetService = new RiskSetService();
-        ClearCluesManager clearCluesManager = new ClearCluesManager();
+        ClearCluesManager clearCluesManager = new ClearCluesManager(targeting);
 
         LockAdminCommand lockAdminCommand = new LockAdminCommand(
                 getDataFolder().toPath().resolve("logs").resolve("locks-audit.log"), getLogger());
@@ -288,4 +291,9 @@ public class Thievery extends JavaPlugin {
 
         return CoreProtect;
     }
+
+    boolean busy(java.util.UUID id) {
+        return lockMinigameManager.isPlaying(id) || stealManager.hasSession(id) || robberyManager.isVictimRestrained(id);
+    }
+
 }

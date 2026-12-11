@@ -1,5 +1,6 @@
 package net.tfminecraft.thievery.player;
 
+import org.bukkit.event.inventory.InventoryDragEvent;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,8 +58,9 @@ public class InventoryManager implements Listener {
 
         Inventory inv;
         if (open) {
+            session.holder = new LoadoutHolder(player.getUniqueId(), safePage);
             inv = Bukkit.createInventory(
-                    new LoadoutHolder(player.getUniqueId(), safePage),
+                    session.holder,
                     INVENTORY_SIZE,
                     buildTitle(session)
             );
@@ -164,18 +166,22 @@ public class InventoryManager implements Listener {
     public void onInventoryClick(InventoryClickEvent e) {
         if (!(e.getWhoClicked() instanceof Player player)) return;
         if (!(e.getView().getTopInventory().getHolder(false) instanceof LoadoutHolder holder)) return;
-        if (!holder.getPlayerId().equals(player.getUniqueId())) return;
-
         e.setCancelled(true);
+        if (e.getClick() != org.bukkit.event.inventory.ClickType.LEFT) return;
 
         if (e.getClickedInventory() == null || !e.getClickedInventory().equals(e.getView().getTopInventory())) {
             return;
         }
 
         LoadoutSession session = sessions.get(player.getUniqueId());
-        if (session == null) return;
+        if (session == null || session.holder != holder) return;
 
         int slot = e.getSlot();
+        if (slot != SLOT_CONFIRM && session.confirmedCost != 0) {
+            session.confirmedCost = 0;
+            int pages = Math.max(0, (CategoryLoader.getLoadoutCategories().size() - 1) / CATEGORIES_PER_PAGE);
+            fillBottomBar(e.getClickedInventory(), holder.getPage(), pages);
+        }
 
         if (slot >= 0 && slot < CATEGORIES_PER_PAGE) {
             ItemStack clicked = e.getCurrentItem();
@@ -222,9 +228,22 @@ public class InventoryManager implements Listener {
         }
 
         if (slot == SLOT_CONFIRM) {
-            if (!session.canConfirm()) {
+            if (!session.stillCurrent(Thievery.getPlayerManager().get(player))) {
+                cancelSession(player);
+                player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your loadout changed. Please reopen it."));
+                return;
+            }
+            if (!session.canConfirm() || session.getDraftBank() < 0) {
                 player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You cannot confirm this loadout."));
                 player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
+                return;
+            }
+            int cost = session.cost();
+            if (cost > 0 && session.confirmedCost != cost) {
+                session.confirmedCost = cost;
+                e.getClickedInventory().setItem(SLOT_CONFIRM, createButton(Material.LIME_DYE,
+                        ThieveryTexts.gui(ThieveryTexts.WARN + "Spend " + cost + " bank points?"),
+                        ThieveryTexts.gui(ThieveryTexts.MUTED + "Left-click again to confirm")));
                 return;
             }
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1f);
@@ -236,8 +255,12 @@ public class InventoryManager implements Listener {
     public void onInventoryClose(InventoryCloseEvent e) {
         if (!(e.getPlayer() instanceof Player player)) return;
         if (!(e.getView().getTopInventory().getHolder(false) instanceof LoadoutHolder holder)) return;
-        if (!holder.getPlayerId().equals(player.getUniqueId())) return;
-
-        sessions.remove(player.getUniqueId());
+        sessions.computeIfPresent(player.getUniqueId(), (id, session) -> session.holder == holder ? null : session);
     }
+
+    @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder(false) instanceof LoadoutHolder) event.setCancelled(true);
+    }
+
 }

@@ -231,13 +231,18 @@ class CommandManagerTest {
     }
 
     @Test void completionExposesOnlyPermittedCommandsAndFiltersPlayerAndRiskPrefixes() {
-        assertEquals(List.of("loadout", "clearclues"), complete(player, ""));
+        assertTrue(run(player, "storage"));
+        assertTrue(run(player, "clearclues", "cancel"));
+        assertTrue(run(player, "clearclues", "other"));
+        assertEquals(List.of("cancel"), complete(player, "clearclues", "c"));
+        assertTrue(complete(player, "clearclues", "x").isEmpty());
+        assertEquals(List.of("loadout", "clearclues", "storage"), complete(player, ""));
         assertTrue(complete(player, "resetcooldowns", "").isEmpty());
         assertTrue(complete(player, "setrisk", "all", "").isEmpty());
         assertTrue(complete(player, "testpick", "").isEmpty());
         assertTrue(complete(player, "locks", "").isEmpty());
         when(player.hasPermission("thievery.admin")).thenReturn(true);
-        assertEquals(List.of("loadout", "clearclues", "feedback", "reload", "resetcooldowns", "setrisk", "itemvalue", "keychain", "testpick", "locks", "allowance"), complete(player, ""));
+        assertEquals(List.of("loadout", "clearclues", "storage", "feedback", "reload", "resetcooldowns", "setrisk", "itemvalue", "keychain", "testpick", "locks", "allowance"), complete(player, ""));
         assertEquals(List.of("reload", "resetcooldowns"), complete(player, "re"));
         assertEquals(List.of("setrisk"), complete(player, "SET"));
         assertTrue(complete(player, "nonsense").isEmpty());

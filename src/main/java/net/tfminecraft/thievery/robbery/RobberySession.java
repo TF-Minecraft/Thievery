@@ -8,6 +8,12 @@ import net.tfminecraft.thievery.steal.StealGui;
 import net.tfminecraft.tlibs.character.CharacterSession;
 
 public class RobberySession extends StealSession {
+    private final String requestId = UUID.randomUUID().toString();
+
+    public String requestId() {
+        return requestId;
+    }
+
 
     public enum State {
         PENDING_ACCEPT,

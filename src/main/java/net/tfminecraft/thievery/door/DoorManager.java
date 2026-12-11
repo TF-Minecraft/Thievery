@@ -65,6 +65,7 @@ public class DoorManager implements Listener {
 
     @SuppressWarnings("deprecation")
     private void handleInteract(PlayerInteractEvent event) {
+        if (event.getHand() == org.bukkit.inventory.EquipmentSlot.OFF_HAND) return;
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         if (event.getClickedBlock() == null) return;
 
@@ -86,7 +87,7 @@ public class DoorManager implements Listener {
 
         DoorData data = doorDataManager.loadDoorData(canonical);
 
-        if (player.isSneaking() && holdingLockingKey) {
+        if (player.isSneaking() && (holdingLockingKey || data != null && KeychainHandler.isKeychain(heldItem))) {
             long now = System.currentTimeMillis();
             if (now - lastInteract.getOrDefault(player.getUniqueId(), 0L) < 200) return;
             lastInteract.put(player.getUniqueId(), now);
@@ -100,6 +101,10 @@ public class DoorManager implements Listener {
                 LockOwner owner = LockWriters.placementOwner(player);
                 if (owner == null) {
                     player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + LockWriters.NEED_CHARACTER), "", 5, 30, 10);
+                    return;
+                }
+                if (heldItem.getAmount() > 1 && getKeyUUID(heldItem) == null) {
+                    player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Separate one key before locking a door."));
                     return;
                 }
                 String uuid = getOrCreateKeyUUID(heldItem);

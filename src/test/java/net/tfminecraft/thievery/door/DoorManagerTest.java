@@ -231,6 +231,7 @@ class DoorManagerTest {
         manager.onPlayerInteract(interaction(door));
         verify(store, never()).saveDoorData(any());
         held.editMeta(meta -> meta.getPersistentDataContainer().set(Keys.keyUUIDKey, PersistentDataType.STRING, "existing"));
+        held.setAmount(2);
         // A different player has no interaction debounce from the rejected attempt.
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         manager.onPlayerInteract(interaction(door));
@@ -788,4 +789,36 @@ class DoorManagerTest {
         data.setHalf(half);
         block.setBlockData(data);
     }
+
+    @Test void aMatchingKeychainCanRemoveALockButOffhandCannotRepeatIt() {
+        locked();
+        when(player.isSneaking()).thenReturn(true);
+        keychains.when(() -> KeychainHandler.isKeychain(held)).thenReturn(true);
+        keychains.when(() -> KeychainHandler.matchesDoor(held, "door-id", DoorKeyPurpose.UNLOCK_OR_BREAK)).thenReturn(true);
+        var off = interaction(door);
+        when(off.getHand()).thenReturn(org.bukkit.inventory.EquipmentSlot.OFF_HAND);
+        manager.onPlayerInteract(off);
+        verify(store, never()).deleteDoorData(any());
+        manager.onPlayerInteract(interaction(door));
+        verify(store).deleteDoorData(any());
+    }
+
+    @Test void freshMasterKeyStackMustBeSeparated() {
+        var stack = new ItemStack(Material.GOLD_NUGGET, 2);
+        when(inventory.getItemInMainHand()).thenReturn(stack);
+        when(player.isSneaking()).thenReturn(true);
+        tools.when(() -> ToolResolver.isLockingKey(stack)).thenReturn(true);
+        manager.onPlayerInteract(interaction(door));
+        verify(player).sendMessage(contains("Separate one key"));
+        verify(store, never()).saveDoorData(any());
+    }
+
+
+    @Test void doNotChooseAKeyFromAChainToLockANewDoor() {
+        when(player.isSneaking()).thenReturn(true);
+        keychains.when(() -> KeychainHandler.isKeychain(held)).thenReturn(true);
+        manager.onPlayerInteract(interaction(door));
+        verify(store, never()).saveDoorData(any());
+    }
+
 }

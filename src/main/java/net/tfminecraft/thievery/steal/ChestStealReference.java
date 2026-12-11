@@ -65,8 +65,8 @@ public class ChestStealReference extends HiddenStealReference {
     @Override
     public void onOpen(Player thief, Inventory gui) {
         thief.sendMessage(ThieveryTexts.msg("§o" + ThieveryTexts.CRITICAL
-                + "Probe a slot to feel for seized pins. Each probe counts the seized pins around it;"
-                + " right-click a slot to mark one."));
+                + "Left-click to probe a slot. Each probe counts the seized pins around it."
+                + " Right-click a slot to mark one."));
     }
 
     @Override

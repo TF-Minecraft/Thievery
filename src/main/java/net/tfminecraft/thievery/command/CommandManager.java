@@ -175,7 +175,8 @@ public class CommandManager implements CommandExecutor, TabCompleter {
                 msg(sender, ThieveryTexts.ERROR + "This command can only be used by players.");
                 return true;
             }
-            clearCluesManager.startAwaiting(player);
+            if (args.length == 2 && args[1].equalsIgnoreCase("cancel")) clearCluesManager.cancelTarget(player);
+            else clearCluesManager.startAwaiting(player);
             return true;
         }
 
@@ -201,8 +202,14 @@ public class CommandManager implements CommandExecutor, TabCompleter {
                 msg(player, ThieveryTexts.WARN + "/thievery locks setowner <character|uuid|server> " + ThieveryTexts.MUTED
                         + "- Set the owner of the lock you look at");
             }
+            msg(player, ThieveryTexts.WARN + "/thievery storage - Public chest and barrel controls");
             msg(player, ThieveryTexts.WARN + "/thievery loadout " + ThieveryTexts.MUTED + "- Open thievery category loadout");
             msg(player, ThieveryTexts.WARN + "/thievery clearclues " + ThieveryTexts.MUTED + "- Clear clues on a door or container");
+            return true;
+        }
+
+        if (args[0].equalsIgnoreCase("storage")) {
+            net.tfminecraft.thievery.publictake.PublicTakes.showControls(player);
             return true;
         }
 
@@ -271,6 +278,7 @@ public class CommandManager implements CommandExecutor, TabCompleter {
             List<String> options = new ArrayList<>();
             options.add("loadout");
             options.add("clearclues");
+            options.add("storage");
             if (sender.hasPermission("thievery.admin")) {
                 options.add("feedback");
                 options.add("reload");
@@ -288,6 +296,10 @@ public class CommandManager implements CommandExecutor, TabCompleter {
 
         if (args.length >= 2 && args[0].equalsIgnoreCase("locks") && sender.hasPermission("thievery.admin")) {
             return LockAdminCommand.complete(Arrays.copyOfRange(args, 1, args.length));
+        }
+
+        if (args.length == 2 && args[0].equalsIgnoreCase("clearclues")) {
+            return "cancel".startsWith(args[1].toLowerCase(Locale.ROOT)) ? List.of("cancel") : List.of();
         }
 
         if (args.length == 2 && args[0].equalsIgnoreCase("testpick") && sender.hasPermission("thievery.admin")) {

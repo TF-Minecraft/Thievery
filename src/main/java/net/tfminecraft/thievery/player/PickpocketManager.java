@@ -1,8 +1,10 @@
 package net.tfminecraft.thievery.player;
 
+import net.tfminecraft.thievery.Targeting;
+import net.tfminecraft.thievery.Targeting.Mode;
+import org.bukkit.inventory.EquipmentSlot;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import org.bukkit.entity.Entity;
@@ -35,22 +37,22 @@ public class PickpocketManager implements Listener {
 
     private final LockMinigameManager minigames;
     private final PlayerTargetDataManager targetDataManager = new PlayerTargetDataManager();
-    private final Set<UUID> awaitingTarget = new java.util.HashSet<>();
+    private final Targeting targeting;
     private final Map<UUID, PickpocketSession> sessionsByPickpocket = new HashMap<>();
 
-    public PickpocketManager(LockMinigameManager minigames) {
+    public PickpocketManager(LockMinigameManager minigames, Targeting targeting) {
+        this.targeting = targeting;
         this.minigames = minigames;
     }
 
     public void startAwaitingTarget(Player pickpocket) {
-        endSession(pickpocket.getUniqueId(), false);
-        awaitingTarget.add(pickpocket.getUniqueId());
+        if (!targeting.start(pickpocket, Mode.PICKPOCKET)) return;
         pickpocket.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Right-click a player within "
                 + PickpocketLoader.getMaxDistance() + " blocks to pickpocket them."));
     }
 
     public boolean isAwaitingTarget(UUID pickpocketId) {
-        return awaitingTarget.contains(pickpocketId);
+        return targeting.awaiting(pickpocketId, Mode.PICKPOCKET);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -58,13 +60,15 @@ public class PickpocketManager implements Listener {
         Player pickpocket = event.getPlayer();
         UUID pickpocketId = pickpocket.getUniqueId();
 
-        if (!awaitingTarget.contains(pickpocketId)) {
+        if (!targeting.awaiting(pickpocketId, Mode.PICKPOCKET)) {
             return;
         }
+        if (event.getHand() == EquipmentSlot.OFF_HAND) return;
         Entity clicked = event.getRightClicked();
         if (!(clicked instanceof Player victim)) {
             return;
         }
+        event.setCancelled(true);
         if (!PlayerInteractCooldown.tryAcquire(pickpocketId)) {
             return;
         }
@@ -88,7 +92,7 @@ public class PickpocketManager implements Listener {
         endSession(pickpocketId, false);
         // The pocket opens only once the pickpocket ring is filled.
         if (minigames.startPickpocket(pickpocket, victim, () -> openPocket(pickpocket, victim))) {
-            awaitingTarget.remove(pickpocketId);
+            targeting.clear(pickpocketId);
         }
     }
 
@@ -138,7 +142,7 @@ public class PickpocketManager implements Listener {
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         UUID playerId = event.getPlayer().getUniqueId();
-        awaitingTarget.remove(playerId);
+        targeting.clear(playerId);
         PlayerInteractCooldown.clear(playerId);
         endSession(playerId, false);
     }
@@ -147,4 +151,8 @@ public class PickpocketManager implements Listener {
         sessionsByPickpocket.remove(pickpocketId);
         StealManager.getInstance().endSession(pickpocketId, closeInventory);
     }
+    public void cancelTarget(Player player) {
+        targeting.cancel(player, Mode.PICKPOCKET);
+    }
+
 }

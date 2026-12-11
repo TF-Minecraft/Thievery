@@ -1,5 +1,6 @@
 package net.tfminecraft.thievery.steal;
 
+import org.bukkit.event.inventory.InventoryDragEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -75,7 +76,7 @@ public class StealManager implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
@@ -84,8 +85,9 @@ public class StealManager implements Listener {
         if (holder == null) {
             return;
         }
+        event.setCancelled(true);
         StealReference reference = sessions.get(player.getUniqueId());
-        if (reference == null || reference.getKind() != holder.getKind()) {
+        if (reference == null || reference.getHolder() != holder) {
             return;
         }
         reference.handleClick(event, player);
@@ -101,7 +103,7 @@ public class StealManager implements Listener {
             return;
         }
         StealReference reference = sessions.get(player.getUniqueId());
-        if (reference == null || reference.getKind() != holder.getKind()) {
+        if (reference == null || reference.getHolder() != holder) {
             return;
         }
         sessions.remove(player.getUniqueId());
@@ -120,7 +122,12 @@ public class StealManager implements Listener {
 
     private static boolean isViewingStealGui(Player player, StealReference reference) {
         StealGuiHolder holder = getStealGuiHolder(player.getOpenInventory().getTopInventory());
-        return holder != null && holder.getKind() == reference.getKind()
-                && holder.getPlayerId().equals(reference.getThiefId());
+        return holder != null && holder == reference.getHolder();
     }
+
+    @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (getStealGuiHolder(event.getView().getTopInventory()) != null) event.setCancelled(true);
+    }
+
 }

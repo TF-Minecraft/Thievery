@@ -37,6 +37,11 @@ public class RobberyCommand implements CommandExecutor, TabCompleter {
         }
 
         String sub = args[0].toLowerCase(Locale.ROOT);
+        if (args[0].equalsIgnoreCase("cancel")) {
+            robberyManager.cancelTarget(player);
+            return true;
+        }
+
         if (sub.equals("start")) {
             if (!TraitChecker.hasTraits(player, RobberyLoader.getTraits())) {
                 TraitChecker.sendMissingTraitMessage(player, "robbery");
@@ -47,7 +52,8 @@ public class RobberyCommand implements CommandExecutor, TabCompleter {
         }
 
         if (sub.equals("accept")) {
-            robberyManager.acceptRobbery(player);
+            if (args.length == 1) robberyManager.showRequests(player);
+            else robberyManager.acceptRobbery(player, args[1]);
             return true;
         }
 
@@ -58,9 +64,9 @@ public class RobberyCommand implements CommandExecutor, TabCompleter {
     private void sendUsage(Player player) {
         player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Robbery commands:"));
         player.sendMessage(ThieveryTexts.msg(ThieveryTexts.MUTED + "/robbery start" + ThieveryTexts.WHITE
-                + " - Begin targeting a player"));
+                + " - Begin targeting a player (/robbery cancel to stop)"));
         player.sendMessage(ThieveryTexts.msg(ThieveryTexts.MUTED + "/robbery accept" + ThieveryTexts.WHITE
-                + " - Accept a robbery request"));
+                + " - Show pending robbery requests"));
     }
 
     @Override
@@ -68,7 +74,7 @@ public class RobberyCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             List<String> options = new ArrayList<>();
             String prefix = args[0].toLowerCase(Locale.ROOT);
-            for (String option : List.of("start", "accept")) {
+            for (String option : List.of("start", "accept", "cancel")) {
                 if (option.startsWith(prefix)) {
                     options.add(option);
                 }

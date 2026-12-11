@@ -28,8 +28,7 @@ public class KeychainListener implements Listener {
         }
 
         ClickType click = event.getClick();
-        if (click.isShiftClick() || click == ClickType.NUMBER_KEY || click == ClickType.SWAP_OFFHAND
-                || click == ClickType.MIDDLE || click == ClickType.DOUBLE_CLICK) {
+        if (click != ClickType.LEFT && click != ClickType.RIGHT) {
             return;
         }
 
@@ -54,6 +53,8 @@ public class KeychainListener implements Listener {
     private void handleRemove(InventoryClickEvent event, Player player, ItemStack keychain) {
         ItemStack toRemove = KeychainHandler.peekLastKey(keychain);
         if (toRemove == null) {
+            event.setCancelled(true);
+            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Empty keychain. Click it with a key to add one."));
             return;
         }
         if (!KeychainHandler.canFitInInventory(player, toRemove)) {
@@ -74,6 +75,11 @@ public class KeychainListener implements Listener {
 
     private void handleAdd(InventoryClickEvent event, Player player, ItemStack keychain, ItemStack key,
             boolean keyOnCursor) {
+        if (KeyCopyHandler.isMasterKey(key) && KeyCopyHandler.getDoorKeyUuid(key) == null) {
+            event.setCancelled(true);
+            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Use this key on a door first."));
+            return;
+        }
         AddKeyResult result = KeychainHandler.addKey(keychain, key);
         switch (result.getStatus()) {
             case FULL -> player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "This keychain is full."));
@@ -91,6 +97,7 @@ public class KeychainListener implements Listener {
         }
 
         event.setCancelled(true);
+        player.sendActionBar(net.kyori.adventure.text.Component.text("Right-click the keychain to remove the last key."));
         if (keyOnCursor) {
             consumeOneFromCursor(event, key);
             event.setCurrentItem(result.getKeychain());

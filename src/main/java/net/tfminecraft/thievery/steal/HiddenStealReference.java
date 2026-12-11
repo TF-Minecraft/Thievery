@@ -36,7 +36,7 @@ public abstract class HiddenStealReference extends StealReference {
         Inventory guiInv = event.getView().getTopInventory();
 
         if (StealGui.isUnknownPane(clickedItem) && !session.isRevealed(guiSlot)) {
-            revealSlot(thief, guiInv, guiSlot);
+            if (event.getClick() == ClickType.LEFT) revealSlot(thief, guiInv, guiSlot);
             return;
         }
 

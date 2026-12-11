@@ -156,7 +156,7 @@ class KeychainListenerTest {
         handler.when(() -> KeychainHandler.canFitInInventory(player, key)).thenReturn(true);
         handler.when(() -> KeychainHandler.removeLastKey(chain)).thenReturn(RemoveKeyResult.empty(chain));
         listener.onInventoryClick(event);
-        verify(event, never()).setCancelled(true);
+        verify(event).setCancelled(true);
         verify(inventory, never()).addItem(any(ItemStack.class));
     }
 
@@ -203,4 +203,19 @@ class KeychainListenerTest {
         handler.verify(() -> KeychainHandler.peekLastKey(any()), never());
         verify(event, never()).setCancelled(true);
     }
+
+    @Test void newKeysNeedAnIdentityBeforeStorage() {
+        when(event.getCurrentItem()).thenReturn(chain);
+        when(event.getCursor()).thenReturn(key);
+        try (var copy = mockStatic(KeyCopyHandler.class)) {
+            copy.when(() -> KeyCopyHandler.isMasterKey(key)).thenReturn(true);
+            listener.onInventoryClick(event);
+            verify(player).sendMessage(contains("door first"));
+            copy.when(() -> KeyCopyHandler.getDoorKeyUuid(key)).thenReturn("key");
+            handler.when(() -> KeychainHandler.addKey(chain, key)).thenReturn(AddKeyResult.full(chain));
+            listener.onInventoryClick(event);
+            verify(player).sendMessage(contains("full"));
+        }
+    }
+
 }

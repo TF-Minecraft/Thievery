@@ -36,6 +36,11 @@ public class PickpocketCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
+        if (args[0].equalsIgnoreCase("cancel")) {
+            pickpocketManager.cancelTarget(player);
+            return true;
+        }
+
         if (args[0].equalsIgnoreCase("start")) {
             if (!TraitChecker.hasTraits(player, PickpocketLoader.getTraits())) {
                 TraitChecker.sendMissingTraitMessage(player, "pickpocketing");
@@ -52,7 +57,7 @@ public class PickpocketCommand implements CommandExecutor, TabCompleter {
     private void sendUsage(Player player) {
         player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Pickpocket commands:"));
         player.sendMessage(ThieveryTexts.msg(ThieveryTexts.MUTED + "/pickpocket start" + ThieveryTexts.WHITE
-                + " - Begin targeting a player"));
+                + " - Begin targeting a player (/pickpocket cancel to stop)"));
     }
 
     @Override
@@ -60,6 +65,7 @@ public class PickpocketCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             List<String> options = new ArrayList<>();
             String prefix = args[0].toLowerCase(Locale.ROOT);
+            if ("cancel".startsWith(prefix)) options.add("cancel");
             if ("start".startsWith(prefix)) {
                 options.add("start");
             }

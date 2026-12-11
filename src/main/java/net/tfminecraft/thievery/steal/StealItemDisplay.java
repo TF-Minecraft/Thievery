@@ -88,8 +88,8 @@ public final class StealItemDisplay {
             }
             lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Total Value: " + ThieveryTexts.GUI_SUCCESS
                     + formatValue(CategoryHandler.getTotalValue(realItem))));
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Click " + ThieveryTexts.MUTED + "to take one item"));
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Shift-Click " + ThieveryTexts.MUTED + "to take all you can"));
+            lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Left-click " + ThieveryTexts.MUTED + "to take one item"));
+            lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Shift-left-click " + ThieveryTexts.MUTED + "to take all you can"));
         } else {
             int takeable = StealBudget.computeTakeableAmount(realItem, budgetRemaining);
             lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Total Value: " + ThieveryTexts.GUI_SUCCESS
@@ -98,11 +98,11 @@ public final class StealItemDisplay {
                 lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Can take up to " + ThieveryTexts.GUI_INFO + takeable
                         + " " + ThieveryTexts.MUTED + "with current budget"));
             }
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Click " + ThieveryTexts.MUTED + "to take "
+            lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Left-click " + ThieveryTexts.MUTED + "to take "
                     + ThieveryTexts.GUI_INFO + "one"));
             if (displayAmount > 1) {
-                lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Shift-Click " + ThieveryTexts.MUTED + "to take "
-                        + ThieveryTexts.GUI_INFO + "all"));
+                lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Shift-left-click " + ThieveryTexts.MUTED + "to take "
+                        + ThieveryTexts.GUI_INFO + "all you can"));
             }
         }
         appendCluePreviewLore(lore, realItem, budgetRemaining, thiefData, cluePreview);

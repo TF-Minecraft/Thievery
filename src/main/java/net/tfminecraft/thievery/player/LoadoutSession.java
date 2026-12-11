@@ -20,6 +20,16 @@ public class LoadoutSession {
     private final Set<String> savedActive;
     private final Set<String> draftActive;
     private final int startingBank;
+    LoadoutHolder holder;
+    int confirmedCost;
+
+    int cost() {
+        return startingBank - getDraftBank();
+    }
+
+    boolean stillCurrent(PlayerData data) {
+        return data.getPoints() == startingBank && savedActive.equals(new LinkedHashSet<>(data.getActiveCategories()));
+    }
 
     public LoadoutSession(Set<String> savedActive, Set<String> draftActive, int startingBank) {
         this.savedActive = new LinkedHashSet<>(savedActive);

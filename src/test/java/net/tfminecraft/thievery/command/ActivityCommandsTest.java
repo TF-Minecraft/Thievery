@@ -79,15 +79,21 @@ class ActivityCommandsTest {
     @Test void robberyAcceptanceDispatchesWithoutRequiringRobberTraits() {
         try (var traits = mockStatic(TraitChecker.class)) {
             assertTrue(robbery.onCommand(player, null, "robbery", new String[]{"ACCEPT"}));
-            verify(robberies).acceptRobbery(player); traits.verifyNoInteractions();
+            robbery.onCommand(player, null, "robbery", new String[]{"accept", "id"});
+            verify(robberies).acceptRobbery(player, "id");
+            robbery.onCommand(player, null, "robbery", new String[]{"cancel"});
+            pick.onCommand(player, null, "pickpocket", new String[]{"cancel"});
+            verify(robberies).cancelTarget(player);
+            verify(pickpockets).cancelTarget(player);
+            verify(robberies).showRequests(player); traits.verifyNoInteractions();
         }
     }
 
     @Test void completionFiltersCaseInsensitivelyAndStopsAfterTheAction() {
-        assertEquals(List.of("start"), pick.onTabComplete(player, null, "pickpocket", new String[]{""}));
+        assertEquals(List.of("cancel", "start"), pick.onTabComplete(player, null, "pickpocket", new String[]{""}));
         assertEquals(List.of("start"), pick.onTabComplete(player, null, "pickpocket", new String[]{"ST"}));
         assertTrue(pick.onTabComplete(player, null, "pickpocket", new String[]{"bad"}).isEmpty());
-        assertEquals(List.of("start", "accept"), robbery.onTabComplete(player, null, "robbery", new String[]{""}));
+        assertEquals(List.of("start", "accept", "cancel"), robbery.onTabComplete(player, null, "robbery", new String[]{""}));
         assertEquals(List.of("start"), robbery.onTabComplete(player, null, "robbery", new String[]{"ST"}));
         assertEquals(List.of("accept"), robbery.onTabComplete(player, null, "robbery", new String[]{"AC"}));
         assertTrue(robbery.onTabComplete(player, null, "robbery", new String[]{"bad"}).isEmpty());
