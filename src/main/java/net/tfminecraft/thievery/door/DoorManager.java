@@ -65,12 +65,18 @@ public class DoorManager implements Listener {
 
     @SuppressWarnings("deprecation")
     private void handleInteract(PlayerInteractEvent event) {
-        if (event.getHand() == org.bukkit.inventory.EquipmentSlot.OFF_HAND) return;
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         if (event.getClickedBlock() == null) return;
 
         Block block = event.getClickedBlock();
         if (!isDoor(block)) return;
+        // The second hand still has to respect the lock, but cannot spend a key or toggle ownership.
+        if (event.getHand() == org.bukkit.inventory.EquipmentSlot.OFF_HAND) {
+            if (requiresKey(block, doorDataManager.loadDoorData(getCanonicalLocation(block)))) {
+                event.setCancelled(true);
+            }
+            return;
+        }
         if (LockMinigameManager.isWorkingALock(event.getPlayer())) return;
 
         Player player = event.getPlayer();
@@ -161,13 +167,7 @@ public class DoorManager implements Listener {
             return;
         }
 
-        if (data != null) {
-            // Doors and gates can be closed without a key. Locked trapdoors cannot
-            // be toggled, even when their block data is already open.
-            if (DoorLockInteraction.allowsToggleWithoutKey(isDoorOpen(block), isTrapdoor(block))) return;
-
-            if (isUnlockWindowActive(data)) return;
-
+        if (requiresKey(block, data)) {
             DoorKeyMatch match = KeychainHandler.resolveDoorMatch(heldItem, data.getKey(), DoorKeyPurpose.OPEN);
             if (match == null) {
                 event.setCancelled(true);
@@ -247,6 +247,11 @@ public class DoorManager implements Listener {
     }
 
     // --- Helpers ---
+
+    private boolean requiresKey(Block block, DoorData data) {
+        return data != null && !DoorLockInteraction.allowsToggleWithoutKey(isDoorOpen(block), isTrapdoor(block))
+                && !isUnlockWindowActive(data);
+    }
 
     private boolean isDoorOpen(Block block) {
         // Both callers have already established a door, trapdoor, or fence gate.

@@ -798,6 +798,7 @@ class DoorManagerTest {
         var off = interaction(door);
         when(off.getHand()).thenReturn(org.bukkit.inventory.EquipmentSlot.OFF_HAND);
         manager.onPlayerInteract(off);
+        verify(off).setCancelled(true);
         verify(store, never()).deleteDoorData(any());
         manager.onPlayerInteract(interaction(door));
         verify(store).deleteDoorData(any());
@@ -832,4 +833,27 @@ class DoorManagerTest {
         verify(player).sendTitle(contains("Paper keys can only open"), eq(""), eq(5), eq(30), eq(10));
     }
 
+
+    @ParameterizedTest
+    @EnumSource(value = Material.class, names = {"OAK_DOOR", "OAK_FENCE_GATE", "OAK_TRAPDOOR"})
+    void offHandStillEnforcesLocksWithoutConsumingKeys(Material type) {
+        door.setType(type);
+        setOpen(door, false);
+        var off = interaction(door);
+        when(off.getHand()).thenReturn(org.bukkit.inventory.EquipmentSlot.OFF_HAND);
+        manager.onPlayerInteract(off);
+        verify(off, never()).setCancelled(true);
+        locked();
+        manager.onPlayerInteract(off);
+        verify(off).setCancelled(true);
+        lock.setUnlockExpiryMs(System.currentTimeMillis() + 60_000);
+        manager.onPlayerInteract(off);
+        verify(off).setCancelled(true);
+        lock.setUnlockExpiryMs(null);
+        setOpen(door, true);
+        manager.onPlayerInteract(off);
+        verify(off, times(type == Material.OAK_TRAPDOOR ? 2 : 1)).setCancelled(true);
+        verify(inventory, never()).setItemInMainHand(any());
+        keychains.verifyNoInteractions();
+    }
 }
