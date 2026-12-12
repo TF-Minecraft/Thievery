@@ -2,6 +2,7 @@ package net.tfminecraft.thievery.testsupport;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -55,6 +56,25 @@ public final class FakeGuilds implements LockGuilds {
 
     @Override public boolean factionExists(String factionId) {
         return guilds.values().stream().anyMatch(info -> factionId.equals(info.factionId()));
+    }
+
+    @Override public Optional<String> findFactionId(String nameOrId) {
+        if (nameOrId == null || nameOrId.isBlank()) {
+            return Optional.empty();
+        }
+        return guilds.values().stream()
+                .map(GuildInfo::factionId)
+                .filter(id -> id != null && id.equalsIgnoreCase(nameOrId))
+                .findFirst();
+    }
+
+    @Override public List<String> factionIds() {
+        return guilds.values().stream()
+                .map(GuildInfo::factionId)
+                .filter(id -> id != null)
+                .distinct()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
     }
 
     @Override public boolean accountInactive(int daysOffline) {

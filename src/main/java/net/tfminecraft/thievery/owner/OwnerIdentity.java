@@ -80,6 +80,14 @@ public final class OwnerIdentity {
         return accountId != null && available() && Characters.characters(accountId).isPresent();
     }
 
+    /** All characters belonging to this Minecraft account, or empty when unavailable or unknown. */
+    public static Optional<java.util.List<CharacterInfo>> accountCharacters(UUID accountId) {
+        if (accountId == null || !available()) {
+            return Optional.empty();
+        }
+        return Characters.characters(accountId);
+    }
+
     /** Whether someone online is playing this character right now. */
     public static boolean playing(UUID characterId) {
         if (characterId == null) {

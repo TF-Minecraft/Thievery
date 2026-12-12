@@ -41,13 +41,18 @@ public final class CharacterNames {
 
     /** Living characters with this real name; empty when the lookup is unavailable. */
     public static List<CharacterInfo> find(String name) {
+        return findAll(name).stream().filter(CharacterInfo::alive).toList();
+    }
+
+    /** Characters with this real name regardless of status (living, dead, missing); empty when unavailable. */
+    public static List<CharacterInfo> findAll(String name) {
         if (!available() || !OwnerIdentity.available()) {
             return List.of();
         }
         try {
             List<CharacterInfo> matches = new ArrayList<>();
             for (Object match : (List<?>) findByName.invoke(null, name)) {
-                if (match instanceof CharacterInfo info && info.alive()) {
+                if (match instanceof CharacterInfo info) {
                     matches.add(info);
                 }
             }

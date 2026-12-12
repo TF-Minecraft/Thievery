@@ -40,10 +40,14 @@ import net.tfminecraft.thievery.door.EntityLockData;
 import net.tfminecraft.thievery.door.EntityLockDataManager;
 import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.owner.CharacterNames;
+import net.tfminecraft.thievery.owner.LockFileWriter;
 import net.tfminecraft.thievery.owner.LockGuard;
 import net.tfminecraft.thievery.owner.LockGuildBridge;
 import net.tfminecraft.thievery.owner.LockOwner;
 import net.tfminecraft.thievery.owner.LockQuarantine;
+import net.tfminecraft.thievery.owner.LockRecords;
+import net.tfminecraft.thievery.owner.LockStores;
+import net.tfminecraft.thievery.owner.OwnerCodec;
 import net.tfminecraft.thievery.owner.OwnerIdentity;
 import net.tfminecraft.thievery.testsupport.FactionFixture;
 import net.tfminecraft.thievery.testsupport.FakeGuilds;
@@ -121,7 +125,7 @@ class LockAdminCommandTest {
 
     @Test
     void completionOffersTheSubcommandsAndServer() {
-        assertEquals(List.of("quarantine", "setowner"), LockAdminCommand.complete(new String[] { "" }));
+        assertEquals(List.of("quarantine", "setowner", "unlock"), LockAdminCommand.complete(new String[] { "" }));
         assertEquals(List.of("setowner"), LockAdminCommand.complete(new String[] { "SET" }));
         assertEquals(List.of("server"), LockAdminCommand.complete(new String[] { "setowner", "s" }));
         assertEquals(List.of(), LockAdminCommand.complete(new String[] { "quarantine", "s" }));
@@ -512,5 +516,109 @@ class LockAdminCommandTest {
         } finally {
             Parameters.lockableEntityTypes = saved;
         }
+    }
+
+    @Test
+    void helperWithBulkUnlockPermissionCanDryRunAndUnlockByDeadCharacterOrUuidWithAudit() throws Exception {
+        LockStores isolated = new LockStores(
+                temp.resolve("bulk/data"), temp.resolve("bulk/door-data"),
+                temp.resolve("bulk/entities"), temp.resolve("bulk/migrations"));
+        Path audit = temp.resolve("logs/bulk-audit.log");
+        LockAdminCommand bulkCmd = new LockAdminCommand(audit, log, () -> isolated);
+
+        Player helper = mock(Player.class);
+        when(helper.getName()).thenReturn("Helper");
+        when(helper.hasPermission("thievery.admin")).thenReturn(false);
+        when(helper.hasPermission(LockAdminCommand.BULK_UNLOCK_PERMISSION)).thenReturn(true);
+        when(helper.getLocation()).thenReturn(new Location(world, 10, 64, 10));
+        doAnswer(call -> said.add(call.getArgument(0))).when(helper).sendMessage(anyString());
+
+        // Helper cannot run admin-only quarantine
+        bulkCmd.handle(helper, new String[] { "quarantine" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("Usage: /thievery locks unlock")));
+        said.clear();
+
+        // Tab completion for helper shows only unlock
+        assertEquals(List.of("unlock"), LockAdminCommand.complete(helper, new String[] { "" }));
+
+        UUID deadChar = UUID.randomUUID();
+        identity.identity().when(() -> OwnerIdentity.info(deadChar))
+                .thenReturn(Optional.of(FactionFixture.info(deadChar, UUID.randomUUID(), CharacterStatus.DEAD)));
+        Path chest = writeIsolatedContainer(isolated, 12, 64, 10, LockOwner.character(deadChar), LockState.PRIVATE, null);
+        Path door = writeIsolatedDoor(isolated, 13, 64, 10, LockOwner.character(deadChar));
+
+        // Dry run by raw UUID + radius does not mutate or write audit log
+        bulkCmd.handle(helper, new String[] { "unlock", "owner", deadChar.toString(), "radius", "20", "dryrun" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("[Dry Run]") && s.contains("Would unlock") && s.contains("2")));
+        assertTrue(Files.exists(chest));
+        assertTrue(Files.exists(door));
+        assertFalse(Files.exists(audit));
+        said.clear();
+
+        // Live run unlocks and writes audit entry
+        bulkCmd.handle(helper, new String[] { "unlock", "owner", deadChar.toString(), "radius", "20" });
+        LockFileWriter.flush();
+        assertFalse(Files.exists(chest));
+        assertFalse(Files.exists(door));
+        assertTrue(said.stream().anyMatch(s -> s.contains("Unlocked") && s.contains("1 container(s), 1 door(s)")));
+        String auditText = Files.readString(audit);
+        assertTrue(auditText.contains("Helper bulk-unlocked 2 lock(s)"));
+        assertTrue(auditText.contains("radius 20"));
+    }
+
+    @Test
+    void bulkUnlockDisbandedFactionFromConsoleAndRejectsConsoleRadius() throws Exception {
+        LockStores isolated = new LockStores(
+                temp.resolve("bulk2/data"), temp.resolve("bulk2/door-data"),
+                temp.resolve("bulk2/entities"), temp.resolve("bulk2/migrations"));
+        Path audit = temp.resolve("logs/bulk2-audit.log");
+        LockAdminCommand bulkCmd = new LockAdminCommand(audit, log, () -> isolated);
+
+        bulkCmd.handle(console, new String[] { "unlock", "faction", "old_realm", "radius", "10" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("Radius scoping requires running the command in game")));
+        said.clear();
+
+        Path disbanded = writeIsolatedContainer(isolated, 5, 64, 5,
+                LockOwner.character(UUID.randomUUID()), LockState.FACTION, "old_realm");
+        bulkCmd.handle(console, new String[] { "unlock", "faction", "old_realm" });
+        LockFileWriter.flush();
+        assertFalse(Files.exists(disbanded));
+        assertTrue(said.stream().anyMatch(s -> s.contains("No active faction matches")));
+        assertTrue(said.stream().anyMatch(s -> s.contains("Unlocked") && s.contains("1 container(s)")));
+        assertTrue(Files.readString(audit).contains("CONSOLE bulk-unlocked 1 lock(s)"));
+    }
+
+    @Test
+    void bulkUnlockTabCompletionCoversModesFactionsAndOptions() {
+        identity.guilds.member(UUID.randomUUID(), "inc-1", "ironclad");
+        assertEquals(List.of("owner", "faction"), LockAdminCommand.complete(staff, new String[] { "unlock", "" }));
+        assertEquals(List.of("ironclad"), LockAdminCommand.complete(staff, new String[] { "unlock", "faction", "ir" }));
+        assertEquals(List.of("radius", "dryrun"),
+                LockAdminCommand.complete(staff, new String[] { "unlock", "faction", "ironclad", "" }));
+        assertEquals(List.of("16", "32", "64", "100"),
+                LockAdminCommand.complete(staff, new String[] { "unlock", "faction", "ironclad", "radius", "" }));
+        assertEquals(List.of("dryrun"),
+                LockAdminCommand.complete(staff, new String[] { "unlock", "faction", "ironclad", "radius", "32", "" }));
+    }
+
+    private static Path writeIsolatedContainer(LockStores stores, int x, int y, int z, LockOwner owner,
+            LockState state, String group) throws Exception {
+        Path file = stores.root(LockStores.Store.CONTAINERS)
+                .resolve((x >> 4) + "_" + (z >> 4))
+                .resolve(x + "_" + y + "_" + z + ".json");
+        Files.createDirectories(file.getParent());
+        Files.write(file, LockRecords.encodeContainer(
+                new LockRecords.Container(OwnerCodec.store(owner), state, java.util.Map.of(), group)));
+        return file;
+    }
+
+    private static Path writeIsolatedDoor(LockStores stores, int x, int y, int z, LockOwner owner) throws Exception {
+        Path file = stores.root(LockStores.Store.DOORS)
+                .resolve((x >> 4) + "_" + (z >> 4))
+                .resolve(x + "_" + y + "_" + z + ".json");
+        Files.createDirectories(file.getParent());
+        Files.write(file, LockRecords.encodeDoor(
+                new LockRecords.Door(UUID.randomUUID().toString(), 40.0, OwnerCodec.store(owner), null)));
+        return file;
     }
 }
