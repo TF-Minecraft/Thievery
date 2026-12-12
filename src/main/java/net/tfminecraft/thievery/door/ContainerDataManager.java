@@ -51,6 +51,11 @@ public class ContainerDataManager {
         OWNER_CACHE.clear();
     }
 
+    /** Evicts one block coordinate from the owner cache (used by bulk staff operations). */
+    public static void evictOwnerCache(int x, int y, int z) {
+        OWNER_CACHE.remove(new BlockKey(x, y, z));
+    }
+
     /** Cached owner lookup for hot paths such as hopper transfers. */
     public LockOwner getOwner(Location location) {
         return getLock(location).owner();

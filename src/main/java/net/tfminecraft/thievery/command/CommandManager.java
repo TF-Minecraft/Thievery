@@ -202,6 +202,10 @@ public class CommandManager implements CommandExecutor, TabCompleter {
                 msg(player, ThieveryTexts.WARN + "/thievery locks setowner <character|uuid|server> " + ThieveryTexts.MUTED
                         + "- Set the owner of the lock you look at");
             }
+            if (LockAdminCommand.canBulkUnlock(player)) {
+                msg(player, ThieveryTexts.WARN + "/thievery locks unlock <owner|faction> <target> [radius <blocks>] [dryrun] "
+                        + ThieveryTexts.MUTED + "- Bulk-unlock orphaned locks");
+            }
             msg(player, ThieveryTexts.WARN + "/storage - Container locks and public storage controls");
             msg(player, ThieveryTexts.WARN + "/thievery loadout " + ThieveryTexts.MUTED + "- Open thievery category loadout");
             msg(player, ThieveryTexts.WARN + "/thievery clearclues " + ThieveryTexts.MUTED + "- Clear clues on a door or container");
@@ -289,13 +293,15 @@ public class CommandManager implements CommandExecutor, TabCompleter {
                 options.add("testpick");
                 options.add("locks");
                 options.add("allowance");
+            } else if (LockAdminCommand.canBulkUnlock(sender)) {
+                options.add("locks");
             }
             String prefix = args[0].toLowerCase(Locale.ROOT);
             return options.stream().filter(option -> option.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
         }
 
-        if (args.length >= 2 && args[0].equalsIgnoreCase("locks") && sender.hasPermission("thievery.admin")) {
-            return LockAdminCommand.complete(Arrays.copyOfRange(args, 1, args.length));
+        if (args.length >= 2 && args[0].equalsIgnoreCase("locks") && LockAdminCommand.canBulkUnlock(sender)) {
+            return LockAdminCommand.complete(sender, Arrays.copyOfRange(args, 1, args.length));
         }
 
         if (args.length == 2 && args[0].equalsIgnoreCase("clearclues")) {

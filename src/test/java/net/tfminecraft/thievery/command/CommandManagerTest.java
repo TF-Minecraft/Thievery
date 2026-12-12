@@ -241,12 +241,15 @@ class CommandManagerTest {
         assertTrue(complete(player, "setrisk", "all", "").isEmpty());
         assertTrue(complete(player, "testpick", "").isEmpty());
         assertTrue(complete(player, "locks", "").isEmpty());
+        when(player.hasPermission(LockAdminCommand.BULK_UNLOCK_PERMISSION)).thenReturn(true);
+        assertEquals(List.of("loadout", "clearclues", "storage", "locks"), complete(player, ""));
+        assertEquals(List.of("unlock"), complete(player, "locks", ""));
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         assertEquals(List.of("loadout", "clearclues", "storage", "feedback", "reload", "resetcooldowns", "setrisk", "itemvalue", "keychain", "testpick", "locks", "allowance"), complete(player, ""));
         assertEquals(List.of("reload", "resetcooldowns"), complete(player, "re"));
         assertEquals(List.of("setrisk"), complete(player, "SET"));
         assertTrue(complete(player, "nonsense").isEmpty());
-        assertEquals(List.of("quarantine", "setowner"), complete(player, "locks", ""));
+        assertEquals(List.of("quarantine", "setowner", "unlock"), complete(player, "locks", ""));
         assertEquals(List.of("server"), complete(player, "locks", "setowner", "S"));
         assertEquals(List.of("pocket"), complete(player, "testpick", ""));
         assertEquals(List.of("pocket"), complete(player, "TESTPICK", "P"));

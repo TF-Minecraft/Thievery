@@ -83,14 +83,23 @@ class LockGuildBridgeTest {
         when(sworn.getIncarnation()).thenReturn("inc-7");
         when(sworn.getFaction()).thenReturn(faction);
         when(faction.getId()).thenReturn("realm");
+        when(faction.getName()).thenReturn("The Realm");
         Faction empty = mock(Faction.class);
         when(empty.getId()).thenReturn("emptied");
         var bridge = new SimpleFactionsLockGuilds();
         List<Faction> saved = FactionManager.factions;
-        FactionManager.factions = List.of(faction, empty);
+        FactionManager.factions = List.of(faction, empty, unnamed);
         try (var api = mockStatic(SimpleFactionsApi.class); var factions = mockStatic(FactionManager.class)) {
             factions.when(FactionManager::getAllGuilds).thenReturn(List.of(free, sworn));
             assertTrue(bridge.factionExists("emptied"), "a faction with no guilds left still exists");
+            assertEquals(Optional.of("realm"), bridge.findFactionId("REALM"));
+            assertEquals(Optional.of("realm"), bridge.findFactionId("the realm"));
+            assertTrue(bridge.findFactionId("missing").isEmpty());
+            assertTrue(bridge.findFactionId("  ").isEmpty());
+            assertTrue(bridge.findFactionId(null).isEmpty());
+            assertEquals(List.of("emptied", "realm"), bridge.factionIds());
+            assertTrue(LockGuilds.UNAVAILABLE.findFactionId("realm").isEmpty());
+            assertEquals(List.of(), LockGuilds.UNAVAILABLE.factionIds());
             assertTrue(bridge.guildExists("inc-7"));
             assertFalse(bridge.guildExists("inc-8"));
             assertFalse(bridge.guildExists(null));

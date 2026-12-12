@@ -1,5 +1,6 @@
 package net.tfminecraft.thievery.owner;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,6 +33,16 @@ public interface LockGuilds {
     /** Whether a faction with this ID still exists. Only a ready source can say no. */
     default boolean factionExists(String factionId) {
         return true;
+    }
+
+    /** Resolves an active faction by ID or display name (case-insensitive) to its canonical ID. */
+    default Optional<String> findFactionId(String nameOrId) {
+        return Optional.empty();
+    }
+
+    /** IDs of active factions, for tab completion. */
+    default List<String> factionIds() {
+        return List.of();
     }
 
     /** Whether this character leads the faction with this ID. */
