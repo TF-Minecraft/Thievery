@@ -66,12 +66,12 @@ class StealItemDisplayTest {
         assertEquals("Original description", lore.getFirst());
         assertTrue(lore.contains("Total Value: 16.00"));
         assertTrue(lore.contains("Can take up to 2 with current budget"));
-        assertTrue(lore.contains("Click to take one")); assertTrue(lore.contains("Shift-Click to take all"));
+        assertTrue(lore.contains("Left-click to take one")); assertTrue(lore.contains("Shift-left-click to take all you can"));
         assertNull(StealItemDisplay.buildRepresentation(stack, 1, data));
         ItemStack single = new ItemStack(Material.STICK);
         List<String> singleLore = plain(StealItemDisplay.buildRepresentation(single, 10, data));
         assertFalse(singleLore.stream().anyMatch(s -> s.startsWith("Can take")));
-        assertFalse(singleLore.stream().anyMatch(s -> s.startsWith("Shift-Click")));
+        assertFalse(singleLore.stream().anyMatch(s -> s.startsWith("Shift-left-click")));
     }
 
     @Test void bundleDisplayUsesOneSlotAndListsOnlyRevealableContents() {
@@ -87,7 +87,7 @@ class StealItemDisplayTest {
         assertTrue(lore.contains("Items:"));
         assertTrue(lore.stream().anyMatch(s -> s.contains("Stick")));
         assertFalse(lore.stream().anyMatch(s -> s.contains("Diamond")));
-        assertTrue(lore.contains("Click to take one item")); assertTrue(lore.contains("Shift-Click to take all you can"));
+        assertTrue(lore.contains("Left-click to take one item")); assertTrue(lore.contains("Shift-left-click to take all you can"));
         ItemStack empty = bundle(List.of());
         assertEquals(1, StealItemDisplay.computeDisplayAmount(empty, 2, data));
         assertEquals(0, StealItemDisplay.computeDisplayAmount(empty, 1, data));

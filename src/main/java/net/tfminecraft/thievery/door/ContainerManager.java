@@ -701,6 +701,7 @@ public class ContainerManager implements Listener {
 
             containerDataManager.saveContainerData(leftData);
             containerDataManager.saveContainerData(rightData);
+            closeViewers(inventory);
             LockStateLog.record(player, event.getClickedBlock().getLocation(), nextState, staffOverride);
 
             if (staffOverride) {
@@ -731,6 +732,7 @@ public class ContainerManager implements Listener {
 
         LockState nextState = data.rotateLockState();
         containerDataManager.saveContainerData(data);
+        closeViewers(inventory);
         LockStateLog.record(player, location, nextState, staffOverride);
         if (staffOverride) {
             notifyStaffLockStateChange(player, data.getOwner(), nextState);
@@ -1147,4 +1149,16 @@ public class ContainerManager implements Listener {
             containerDataManager.saveContainerData(data);
         }
     }
+
+    // Reopen under the new permissions, including when a previously private view becomes public.
+    private void closeViewers(Inventory inventory) {
+        // A fresh combined wrapper need not have the same viewers as either backing inventory.
+        var viewers = new java.util.LinkedHashSet<>(inventory.getViewers());
+        if (inventory instanceof DoubleChestInventory chest) {
+            viewers.addAll(chest.getLeftSide().getViewers());
+            viewers.addAll(chest.getRightSide().getViewers());
+        }
+        viewers.forEach(org.bukkit.entity.HumanEntity::closeInventory);
+    }
+
 }

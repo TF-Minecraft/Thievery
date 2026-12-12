@@ -54,7 +54,7 @@ public class PickpocketReference extends HiddenStealReference {
     @Override
     public void onOpen(Player thief, Inventory gui) {
         thief.sendMessage(ThieveryTexts.msg("§o" + ThieveryTexts.CRITICAL
-                + "Click a slot to probe their pockets."));
+                + "Left-click a slot to probe their pockets."));
         startDistanceWatch(thief);
     }
 

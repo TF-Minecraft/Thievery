@@ -124,7 +124,7 @@ class KeyCopyListenerTest {
         when(inventory.addItem(result)).thenReturn(leftover);
         listener.onInventoryClick(event);
         verify(player).sendMessage(contains("Your inventory is full"));
-        verify(event, never()).setCancelled(true);
+        verify(event).setCancelled(true);
         verify(view, never()).setCursor(any());
         assertEquals(3, cursor.getAmount());
         assertEquals(2, source.getAmount());
@@ -138,7 +138,7 @@ class KeyCopyListenerTest {
         handler.when(() -> KeyCopyHandler.extractCopyMetadata(source)).thenReturn(null);
         listener.onInventoryClick(event);
         verify(inventory, never()).addItem(any(ItemStack.class));
-        verify(event, never()).setCancelled(true);
+        verify(event).setCancelled(true);
         verify(view, never()).setCursor(any());
         if (isPaper(craft)) {
             verify(player).sendMessage(contains("That key has not been used yet"));
@@ -155,7 +155,7 @@ class KeyCopyListenerTest {
         listener.onInventoryClick(event);
         verify(inventory, never()).addItem(any(ItemStack.class));
         verify(view, never()).setCursor(any());
-        verify(event, never()).setCancelled(true);
+        verify(event).setCancelled(true);
         handler.verify(() -> KeyCopyHandler.recordPaperCooldown(any(), any()), never());
     }
 
@@ -171,7 +171,7 @@ class KeyCopyListenerTest {
         loader.when(() -> KeyCopyLoader.matchesPaperInput(cursor)).thenReturn(true);
         listener.onInventoryClick(event);
         verify(player).sendMessage(contains("That key cannot be copied to paper"));
-        verify(event, never()).setCancelled(true);
+        verify(event, times(2)).setCancelled(true);
     }
 
     @Test
@@ -183,7 +183,7 @@ class KeyCopyListenerTest {
         verify(player).sendMessage(contains("another 12 minute(s)"));
         verify(inventory, never()).addItem(any(ItemStack.class));
         verify(view, never()).setCursor(any());
-        verify(event, never()).setCancelled(true);
+        verify(event).setCancelled(true);
         handler.verify(() -> KeyCopyHandler.recordPaperCooldown(any(), any()), never());
     }
 
@@ -201,7 +201,7 @@ class KeyCopyListenerTest {
         handler.when(() -> KeyCopyHandler.isPaperCopy(source)).thenReturn(false);
         listener.onInventoryClick(event);
         verify(inventory, never()).addItem(any(ItemStack.class));
-        verify(event, never()).setCancelled(true);
+        verify(event).setCancelled(true);
     }
 
     @Test
@@ -347,4 +347,37 @@ class KeyCopyListenerTest {
     private static boolean isPaper(Craft craft) {
         return craft == Craft.PAPER_MASTER || craft == Craft.PAPER_COPY;
     }
+
+    @ParameterizedTest
+    @EnumSource(Craft.class)
+    void reverseCraftUsesTheFreedSlotWhenFull(Craft craft) {
+        prepare(craft, 1, 1);
+        when(event.getCursor()).thenReturn(source);
+        when(event.getCurrentItem()).thenReturn(cursor);
+        when(inventory.addItem(result)).thenReturn(new HashMap<>(java.util.Map.of(0, result)));
+        listener.onInventoryClick(event);
+        verify(event).setCancelled(true);
+        verify(event).setCurrentItem(result);
+        if (craft == Craft.PERMANENT) verify(view).setCursor(null);
+    }
+
+    @Test
+    void reverseCraftUsesTheCursorWhenThereIsRoom() {
+        prepare(Craft.PERMANENT, 2, 1);
+        when(event.getCursor()).thenReturn(source);
+        when(event.getCurrentItem()).thenReturn(cursor);
+        listener.onInventoryClick(event);
+        verify(view).setCursor(null);
+        verify(event).setCurrentItem(any());
+    }
+
+    @Test
+    void fullInventoryCanUseTheLastMoldSlot() {
+        prepare(Craft.PERMANENT, 3, 1);
+        when(inventory.addItem(result)).thenReturn(new HashMap<>(java.util.Map.of(0, result)));
+        listener.onInventoryClick(event);
+        verify(event).setCurrentItem(result);
+        verify(view).setCursor(any());
+    }
+
 }

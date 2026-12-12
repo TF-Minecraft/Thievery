@@ -239,9 +239,9 @@ public final class StealGui {
         lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Balance: "
                 + ThieveryTexts.GUI_SUCCESS + String.format(Locale.ROOT, "%.2f", balance) + "d"));
         lore.add(" ");
-        lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Click: "
+        lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Left-click: "
                 + ThieveryTexts.GUI_SUCCESS + RobberyLoader.getPouchClickAmount() + "d"));
-        lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Shift-click: "
+        lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Shift-left-click: "
                 + ThieveryTexts.GUI_SUCCESS + RobberyLoader.getPouchShiftAmount() + "d"));
         meta.setLore(lore);
         meta.getPersistentDataContainer().set(Keys.stealRobberyPouch, PersistentDataType.BYTE, (byte) 1);

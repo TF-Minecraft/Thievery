@@ -76,6 +76,9 @@ class KeyCopyHandlerTest {
         assertEquals(0.75, ToolResolver.getKeyStrength(master));
         assertTrue(KeyCopyHandler.isStorableDoorKey(master));
         assertNull(KeyCopyHandler.extractCopyMetadata(master));
+        master.setAmount(2);
+        assertFalse(KeyCopyHandler.ensureKeyInitialized(master));
+        master.setAmount(1);
         assertTrue(KeyCopyHandler.ensureKeyInitialized(master));
         String uuid = KeyCopyHandler.getDoorKeyUuid(master);
         assertNotNull(UUID.fromString(uuid));

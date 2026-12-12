@@ -70,6 +70,13 @@ public class DoorManager implements Listener {
 
         Block block = event.getClickedBlock();
         if (!isDoor(block)) return;
+        // The second hand still has to respect the lock, but cannot spend a key or toggle ownership.
+        if (event.getHand() == org.bukkit.inventory.EquipmentSlot.OFF_HAND) {
+            if (requiresKey(block, doorDataManager.loadDoorData(getCanonicalLocation(block)))) {
+                event.setCancelled(true);
+            }
+            return;
+        }
         if (LockMinigameManager.isWorkingALock(event.getPlayer())) return;
 
         Player player = event.getPlayer();
@@ -86,7 +93,7 @@ public class DoorManager implements Listener {
 
         DoorData data = doorDataManager.loadDoorData(canonical);
 
-        if (player.isSneaking() && holdingLockingKey) {
+        if (player.isSneaking() && (holdingLockingKey || data != null && KeychainHandler.isKeychain(heldItem))) {
             long now = System.currentTimeMillis();
             if (now - lastInteract.getOrDefault(player.getUniqueId(), 0L) < 200) return;
             lastInteract.put(player.getUniqueId(), now);
@@ -102,6 +109,10 @@ public class DoorManager implements Listener {
                     player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + LockWriters.NEED_CHARACTER), "", 5, 30, 10);
                     return;
                 }
+                if (heldItem.getAmount() > 1 && getKeyUUID(heldItem) == null) {
+                    player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Separate one key before locking a door."));
+                    return;
+                }
                 String uuid = getOrCreateKeyUUID(heldItem);
                 if (uuid == null) return;
                 double strength = ToolResolver.getKeyStrength(heldItem);
@@ -113,6 +124,8 @@ public class DoorManager implements Listener {
                     doorDataManager.deleteDoorData(canonical);
                     player.sendTitle(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "Door unlocked."), "", 5, 30, 10);
                     playLockToggleSound(canonical);
+                } else if (KeychainHandler.matchesDoor(heldItem, data.getKey(), DoorKeyPurpose.OPEN)) {
+                    player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + "Paper keys can only open doors."), "", 5, 30, 10);
                 } else {
                     player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + "This key does not fit this lock."), "", 5, 30, 10);
                 }
@@ -154,13 +167,7 @@ public class DoorManager implements Listener {
             return;
         }
 
-        if (data != null) {
-            // Doors and gates can be closed without a key. Locked trapdoors cannot
-            // be toggled, even when their block data is already open.
-            if (DoorLockInteraction.allowsToggleWithoutKey(isDoorOpen(block), isTrapdoor(block))) return;
-
-            if (isUnlockWindowActive(data)) return;
-
+        if (requiresKey(block, data)) {
             DoorKeyMatch match = KeychainHandler.resolveDoorMatch(heldItem, data.getKey(), DoorKeyPurpose.OPEN);
             if (match == null) {
                 event.setCancelled(true);
@@ -240,6 +247,11 @@ public class DoorManager implements Listener {
     }
 
     // --- Helpers ---
+
+    private boolean requiresKey(Block block, DoorData data) {
+        return data != null && !DoorLockInteraction.allowsToggleWithoutKey(isDoorOpen(block), isTrapdoor(block))
+                && !isUnlockWindowActive(data);
+    }
 
     private boolean isDoorOpen(Block block) {
         // Both callers have already established a door, trapdoor, or fence gate.

@@ -1,7 +1,6 @@
 package net.tfminecraft.thievery.key;
 
 import java.util.HashMap;
-import java.util.Map;
 
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
@@ -31,8 +30,7 @@ public class KeyCopyListener implements Listener {
         }
 
         ClickType click = event.getClick();
-        if (click.isShiftClick() || click == ClickType.NUMBER_KEY || click == ClickType.SWAP_OFFHAND
-                || click == ClickType.MIDDLE || click == ClickType.DOUBLE_CLICK) {
+        if (click != ClickType.LEFT && click != ClickType.RIGHT) {
             return;
         }
 
@@ -42,37 +40,36 @@ public class KeyCopyListener implements Listener {
             return;
         }
 
-        if (KeyCopyLoader.matchesMoldInput(cursor) && KeyCopyHandler.isMasterKey(current)) {
-            handleMoldCraft(event, player, current, cursor);
-            return;
-        }
+        if (!craft(event, player, current, cursor, false)) craft(event, player, cursor, current, true);
+    }
 
-        if (KeyCopyLoader.matchesCopyInput(cursor) && KeyCopyHandler.isMold(current)) {
-            handlePermanentCopyCraft(event, player, current, cursor);
-            return;
-        }
-
-        if (KeyCopyLoader.matchesPaperInput(cursor)) {
-            if (KeyCopyHandler.isMold(current)) {
-                return;
-            }
-            if (KeyCopyHandler.isPaperCopy(current)) {
+    private boolean craft(InventoryClickEvent event, Player player, ItemStack source, ItemStack input,
+                          boolean reversed) {
+        if (KeyCopyLoader.matchesMoldInput(input) && KeyCopyHandler.isMasterKey(source)) {
+            event.setCancelled(true);
+            handleMoldCraft(event, player, source, reversed);
+        } else if (KeyCopyLoader.matchesCopyInput(input) && KeyCopyHandler.isMold(source)) {
+            event.setCancelled(true);
+            handlePermanentCopyCraft(event, player, source, reversed);
+        } else if (KeyCopyLoader.matchesPaperInput(input) && !KeyCopyHandler.isMold(source)) {
+            if (KeyCopyHandler.isPaperCopy(source)) {
+                event.setCancelled(true);
                 player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You cannot copy a paper key to paper."));
-                return;
-            }
-            if (KeyCopyHandler.isMasterKey(current) || KeyCopyHandler.isPermanentCopy(current)) {
-                handlePaperCraft(event, player, current, cursor);
-            }
-        }
+            } else if (KeyCopyHandler.isMasterKey(source) || KeyCopyHandler.isPermanentCopy(source)) {
+                event.setCancelled(true);
+                handlePaperCraft(event, player, source, reversed);
+            } else return false;
+        } else return false;
+        return true;
     }
 
     private void handleMoldCraft(InventoryClickEvent event, Player player, ItemStack masterKey,
-            ItemStack moldInput) {
+            boolean reversed) {
         if (!KeyCopyHandler.ensureKeyInitialized(masterKey)) {
             player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "That key cannot be used for a mold."));
             return;
         }
-        event.setCurrentItem(masterKey);
+        write(event, reversed, masterKey);
 
         CopyMetadata metadata = KeyCopyHandler.extractCopyMetadata(masterKey);
         if (metadata == null) {
@@ -84,19 +81,17 @@ public class KeyCopyListener implements Listener {
             return;
         }
 
-        if (!giveResult(player, result)) {
+        if (!deliver(event, player, result, reversed, false)) {
             player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your inventory is full."));
             return;
         }
 
-        event.setCancelled(true);
-        consumeOneFromCursor(event);
         player.sendMessage(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "Key mold created."));
         player.playSound(player.getLocation(), Sound.BLOCK_GRAVEL_BREAK, 1f, 1f);
     }
 
     private void handlePermanentCopyCraft(InventoryClickEvent event, Player player, ItemStack mold,
-            ItemStack copyInput) {
+            boolean reversed) {
         CopyMetadata metadata = KeyCopyHandler.extractCopyMetadata(mold);
         if (metadata == null) {
             return;
@@ -107,26 +102,23 @@ public class KeyCopyListener implements Listener {
             return;
         }
 
-        if (!giveResult(player, result)) {
+        if (!deliver(event, player, result, reversed, true)) {
             player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your inventory is full."));
             return;
         }
 
-        event.setCancelled(true);
-        consumeOneFromCursor(event);
-        consumeOneFromCurrent(event);
         player.sendMessage(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "Key copy created."));
         player.playSound(player.getLocation(), Sound.BLOCK_GRAVEL_BREAK, 1f, 1f);
     }
 
     private void handlePaperCraft(InventoryClickEvent event, Player player, ItemStack sourceKey,
-            ItemStack paperInput) {
+            boolean reversed) {
         if (KeyCopyHandler.isMasterKey(sourceKey) && !KeyCopyHandler.ensureKeyInitialized(sourceKey)) {
             player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "That key cannot be copied to paper."));
             return;
         }
         if (KeyCopyHandler.isMasterKey(sourceKey)) {
-            event.setCurrentItem(sourceKey);
+            write(event, reversed, sourceKey);
         }
 
         CopyMetadata metadata = KeyCopyHandler.extractCopyMetadata(sourceKey);
@@ -147,48 +139,44 @@ public class KeyCopyListener implements Listener {
             return;
         }
 
-        if (!giveResult(player, result)) {
+        if (!deliver(event, player, result, reversed, false)) {
             player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your inventory is full."));
             return;
         }
 
         KeyCopyHandler.recordPaperCooldown(player, metadata.getDoorKeyUuid());
-        event.setCancelled(true);
-        consumeOneFromCursor(event);
         player.sendMessage(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "Paper key created."));
         player.playSound(player.getLocation(), Sound.BLOCK_WOOL_BREAK, 1f, 1f);
     }
 
-    private boolean giveResult(Player player, ItemStack result) {
-        Map<Integer, ItemStack> leftover = player.getInventory().addItem(result);
-        return leftover.isEmpty();
+    // A copy consumes both ingredients. Molds and paper copies keep the original key.
+    private boolean deliver(InventoryClickEvent event, Player player, ItemStack result, boolean reversed,
+                            boolean consumeSource) {
+        boolean inputOnCursor = !reversed;
+        ItemStack input = reversed ? event.getCurrentItem() : event.getCursor();
+        ItemStack source = reversed ? event.getCursor() : event.getCurrentItem();
+        if (player.getInventory().addItem(result).isEmpty()) {
+            consume(event, inputOnCursor, input);
+            if (consumeSource) consume(event, reversed, source);
+        } else if (input.getAmount() == 1) {
+            write(event, inputOnCursor, result);
+            if (consumeSource) consume(event, reversed, source);
+        } else if (consumeSource && source.getAmount() == 1) {
+            write(event, reversed, result);
+            consume(event, inputOnCursor, input);
+        } else return false;
+        return true;
     }
 
-    private void consumeOneFromCursor(InventoryClickEvent event) {
-        ItemStack cursor = event.getCursor();
-        if (cursor == null || cursor.getType().isAir()) {
-            return;
-        }
-        if (cursor.getAmount() <= 1) {
-            event.getView().setCursor(null);
-            return;
-        }
-        ItemStack remaining = cursor.clone();
-        remaining.setAmount(cursor.getAmount() - 1);
-        event.getView().setCursor(remaining);
+    private void consume(InventoryClickEvent event, boolean cursor, ItemStack stack) {
+        if (stack == null || stack.getType().isAir()) return;
+        ItemStack rest = stack.clone();
+        rest.setAmount(stack.getAmount() - 1);
+        write(event, cursor, rest.getAmount() == 0 ? null : rest);
     }
 
-    private void consumeOneFromCurrent(InventoryClickEvent event) {
-        ItemStack current = event.getCurrentItem();
-        if (current == null || current.getType().isAir()) {
-            return;
-        }
-        if (current.getAmount() <= 1) {
-            event.setCurrentItem(null);
-            return;
-        }
-        ItemStack remaining = current.clone();
-        remaining.setAmount(current.getAmount() - 1);
-        event.setCurrentItem(remaining);
+    private void write(InventoryClickEvent event, boolean cursor, ItemStack item) {
+        if (cursor) event.getView().setCursor(item);
+        else event.setCurrentItem(item);
     }
 }

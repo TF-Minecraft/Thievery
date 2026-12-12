@@ -378,6 +378,10 @@ class LockMinigameManagerTest {
         assertTrue(swap.isCancelled());
         var click = mock(org.bukkit.event.inventory.InventoryClickEvent.class);
         when(click.getWhoClicked()).thenReturn(player);
+        var drag = mock(org.bukkit.event.inventory.InventoryDragEvent.class);
+        when(drag.getWhoClicked()).thenReturn(player);
+        manager.onInventoryDrag(drag);
+        verify(drag).setCancelled(true);
         manager.onInventoryClick(click);
         verify(click).setCancelled(true);
         var horse = mock(org.bukkit.entity.Entity.class);
@@ -411,6 +415,10 @@ class LockMinigameManagerTest {
         assertFalse(swapIdle.isCancelled());
         var clickIdle = mock(org.bukkit.event.inventory.InventoryClickEvent.class);
         when(clickIdle.getWhoClicked()).thenReturn(player);
+        var idleDrag = mock(org.bukkit.event.inventory.InventoryDragEvent.class);
+        when(idleDrag.getWhoClicked()).thenReturn(player);
+        manager.onInventoryDrag(idleDrag);
+        verify(idleDrag, never()).setCancelled(true);
         manager.onInventoryClick(clickIdle);
         verify(clickIdle, never()).setCancelled(true);
     }

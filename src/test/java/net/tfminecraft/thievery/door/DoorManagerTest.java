@@ -231,6 +231,7 @@ class DoorManagerTest {
         manager.onPlayerInteract(interaction(door));
         verify(store, never()).saveDoorData(any());
         held.editMeta(meta -> meta.getPersistentDataContainer().set(Keys.keyUUIDKey, PersistentDataType.STRING, "existing"));
+        held.setAmount(2);
         // A different player has no interaction debounce from the rejected attempt.
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         manager.onPlayerInteract(interaction(door));
@@ -787,5 +788,72 @@ class DoorManagerTest {
         Bisected data = (Bisected) block.getBlockData();
         data.setHalf(half);
         block.setBlockData(data);
+    }
+
+    @Test void aMatchingKeychainCanRemoveALockButOffhandCannotRepeatIt() {
+        locked();
+        when(player.isSneaking()).thenReturn(true);
+        keychains.when(() -> KeychainHandler.isKeychain(held)).thenReturn(true);
+        keychains.when(() -> KeychainHandler.matchesDoor(held, "door-id", DoorKeyPurpose.UNLOCK_OR_BREAK)).thenReturn(true);
+        var off = interaction(door);
+        when(off.getHand()).thenReturn(org.bukkit.inventory.EquipmentSlot.OFF_HAND);
+        manager.onPlayerInteract(off);
+        verify(off).setCancelled(true);
+        verify(store, never()).deleteDoorData(any());
+        manager.onPlayerInteract(interaction(door));
+        verify(store).deleteDoorData(any());
+    }
+
+    @Test void freshMasterKeyStackMustBeSeparated() {
+        var stack = new ItemStack(Material.GOLD_NUGGET, 2);
+        when(inventory.getItemInMainHand()).thenReturn(stack);
+        when(player.isSneaking()).thenReturn(true);
+        tools.when(() -> ToolResolver.isLockingKey(stack)).thenReturn(true);
+        manager.onPlayerInteract(interaction(door));
+        verify(player).sendMessage(contains("Separate one key"));
+        verify(store, never()).saveDoorData(any());
+    }
+
+
+    @Test void doNotChooseAKeyFromAChainToLockANewDoor() {
+        when(player.isSneaking()).thenReturn(true);
+        keychains.when(() -> KeychainHandler.isKeychain(held)).thenReturn(true);
+        manager.onPlayerInteract(interaction(door));
+        verify(store, never()).saveDoorData(any());
+    }
+
+
+    @Test void paperOnChainCanOnlyOpen() {
+        locked();
+        when(player.isSneaking()).thenReturn(true);
+        keychains.when(() -> KeychainHandler.isKeychain(held)).thenReturn(true);
+        keychains.when(() -> KeychainHandler.matchesDoor(held, "door-id", DoorKeyPurpose.OPEN)).thenReturn(true);
+        manager.onPlayerInteract(interaction(door));
+        verify(store, never()).deleteDoorData(any());
+        verify(player).sendTitle(contains("Paper keys can only open"), eq(""), eq(5), eq(30), eq(10));
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = Material.class, names = {"OAK_DOOR", "OAK_FENCE_GATE", "OAK_TRAPDOOR"})
+    void offHandStillEnforcesLocksWithoutConsumingKeys(Material type) {
+        door.setType(type);
+        setOpen(door, false);
+        var off = interaction(door);
+        when(off.getHand()).thenReturn(org.bukkit.inventory.EquipmentSlot.OFF_HAND);
+        manager.onPlayerInteract(off);
+        verify(off, never()).setCancelled(true);
+        locked();
+        manager.onPlayerInteract(off);
+        verify(off).setCancelled(true);
+        lock.setUnlockExpiryMs(System.currentTimeMillis() + 60_000);
+        manager.onPlayerInteract(off);
+        verify(off).setCancelled(true);
+        lock.setUnlockExpiryMs(null);
+        setOpen(door, true);
+        manager.onPlayerInteract(off);
+        verify(off, times(type == Material.OAK_TRAPDOOR ? 2 : 1)).setCancelled(true);
+        verify(inventory, never()).setItemInMainHand(any());
+        keychains.verifyNoInteractions();
     }
 }

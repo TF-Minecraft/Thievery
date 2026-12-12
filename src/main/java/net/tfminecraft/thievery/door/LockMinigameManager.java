@@ -1,5 +1,6 @@
 package net.tfminecraft.thievery.door;
 
+import org.bukkit.event.inventory.InventoryDragEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -407,4 +408,10 @@ public class LockMinigameManager implements Listener {
         }
         return true;
     }
+
+    @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (handsOnTheLock(event.getWhoClicked())) event.setCancelled(true);
+    }
+
 }

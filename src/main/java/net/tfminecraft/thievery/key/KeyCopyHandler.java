@@ -148,6 +148,7 @@ public final class KeyCopyHandler {
         if (getDoorKeyUuid(item) != null) {
             return true;
         }
+        if (item.getAmount() > 1) return false;
         ItemMeta meta = item.getItemMeta();
         meta.getPersistentDataContainer().set(Keys.keyUUIDKey, PersistentDataType.STRING,
                 UUID.randomUUID().toString());

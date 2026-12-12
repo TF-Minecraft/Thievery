@@ -118,7 +118,7 @@ class RobberyManagerTest {
         traits.when(() -> TraitChecker.currentSession(any())).thenAnswer(call -> characters.get(call.getArgument(0)));
         play(robber, UUID.randomUUID());
         play(victim, UUID.randomUUID());
-        manager = new RobberyManager();
+        manager = new RobberyManager(new net.tfminecraft.thievery.Targeting(id -> manager.isRobberInActiveSession(id) || busy));
         // Observe the real pending session to advance its public deadline without sleeping.
         Field sessionField = RobberyManager.class.getDeclaredField("sessionsByRobber");
         sessionField.setAccessible(true);
@@ -154,7 +154,7 @@ class RobberyManagerTest {
 
     private void activate() {
         request();
-        assertTrue(manager.acceptRobbery(victim));
+        assertTrue(manager.acceptRobbery(victim, currentRequest()));
     }
 
     private void quit(Player player) {
@@ -215,27 +215,27 @@ class RobberyManagerTest {
         ArgumentCaptor<Component> message = ArgumentCaptor.forClass(Component.class);
         verify(victim).sendMessage(message.capture());
         Component accept = message.getValue().children().get(1);
-        assertEquals(ClickEvent.runCommand("/robbery accept"), accept.clickEvent());
+        assertEquals(ClickEvent.runCommand("/robbery accept " + session.requestId()), accept.clickEvent());
         assertNotNull(accept.hoverEvent());
         verify(robber).sendMessage(contains("Waiting for Victim"));
     }
 
     @Test
     void acceptanceRequiresPendingUnexpiredRequestAndAnAvailableRobber() {
-        assertFalse(manager.acceptRobbery(victim));
+        assertFalse(manager.acceptRobbery(victim, currentRequest()));
         verify(victim).sendMessage(contains("no pending robbery request"));
         request().setAcceptDeadlineMs(0);
-        assertFalse(manager.acceptRobbery(victim));
+        assertFalse(manager.acceptRobbery(victim, currentRequest()));
         verify(victim).sendMessage(contains("request has expired"));
         assertTrue(sessions.isEmpty());
         request();
         bukkit.when(() -> Bukkit.getPlayer(robber.getUniqueId())).thenReturn(null);
-        assertFalse(manager.acceptRobbery(victim));
+        assertFalse(manager.acceptRobbery(victim, currentRequest()));
         assertTrue(sessions.isEmpty());
         request();
         bukkit.when(() -> Bukkit.getPlayer(robber.getUniqueId())).thenReturn(robber);
         when(robber.isOnline()).thenReturn(false);
-        assertFalse(manager.acceptRobbery(victim));
+        assertFalse(manager.acceptRobbery(victim, currentRequest()));
         verify(victim, times(2)).sendMessage(contains("The robber has gone"));
         assertTrue(sessions.isEmpty());
     }
@@ -244,12 +244,12 @@ class RobberyManagerTest {
     void outOfRangeAcceptanceCanBeRetriedAndSuccessRecordsCooldownAndOpensSession() {
         RobberySession session = request();
         range.when(() -> RobberyUtil.isWithinRange(robber, victim, 4)).thenReturn(false);
-        assertFalse(manager.acceptRobbery(victim));
+        assertFalse(manager.acceptRobbery(victim, currentRequest()));
         assertSame(session, sessions.get(robber.getUniqueId()));
         verify(victim).sendMessage(contains("too far from the robber"));
         range.when(() -> RobberyUtil.isWithinRange(robber, victim, 4)).thenReturn(true);
         long before = System.currentTimeMillis();
-        assertTrue(manager.acceptRobbery(victim));
+        assertTrue(manager.acceptRobbery(victim, currentRequest()));
         assertEquals(RobberySession.State.ACTIVE, session.getState());
         assertTrue(session.getActiveEndMs() >= before + 120_000);
         assertTrue(manager.isVictimRestrained(victim.getUniqueId()));
@@ -258,14 +258,14 @@ class RobberyManagerTest {
         guilds.verify(() -> GuildAccessCooldown.recordAccess(targetData.getRobberyAccessMap(), robber.getUniqueId(), "2026-09-26"));
         verify(targets.constructed().getFirst()).save(targetData);
         verify(steals).openSession(robber, references.constructed().getFirst(), gui);
-        assertFalse(manager.acceptRobbery(victim));
+        assertFalse(manager.acceptRobbery(victim, currentRequest()));
     }
 
     @Test
     void acceptanceRechecksTheGuildCooldownSoPendingRequestsCannotBypassIt() {
         request();
         guilds.when(() -> GuildAccessCooldown.isOnCooldown(targetData.getRobberyAccessMap(), robber, 3)).thenReturn(true);
-        assertFalse(manager.acceptRobbery(victim));
+        assertFalse(manager.acceptRobbery(victim, currentRequest()));
         verify(victim).sendMessage(contains("request has expired"));
         verify(robber).sendMessage(contains("robbed them too recently"));
         assertTrue(sessions.isEmpty());
@@ -296,7 +296,7 @@ class RobberyManagerTest {
         RobberySession replacement = request();
         timers.getFirst().run();
         assertSame(replacement, sessions.get(robber.getUniqueId()));
-        assertTrue(manager.acceptRobbery(victim));
+        assertTrue(manager.acceptRobbery(victim, currentRequest()));
         replacement.setAcceptDeadlineMs(0);
         timers.get(1).run();
         assertTrue(manager.isVictimRestrained(victim.getUniqueId()));
@@ -315,7 +315,7 @@ class RobberyManagerTest {
     }
 
     @Test
-    void endCallbackReleasesVictimAndNotifiesThemWhileRestartReleasesWithoutNotification() {
+    void endCallbackReleasesVictimAndRestartCannotBypassAnActiveEncounter() {
         activate();
         endCallbacks.getFirst().run();
         assertFalse(manager.isVictimRestrained(victim.getUniqueId()));
@@ -323,8 +323,8 @@ class RobberyManagerTest {
         verify(victim).sendMessage(contains("robbery has ended"));
         activate();
         manager.startAwaitingTarget(robber);
-        assertFalse(manager.isVictimRestrained(victim.getUniqueId()));
-        assertTrue(manager.isAwaitingTarget(robber.getUniqueId()));
+        assertTrue(manager.isVictimRestrained(victim.getUniqueId()));
+        assertFalse(manager.isAwaitingTarget(robber.getUniqueId()));
         verify(victim, times(1)).sendMessage(contains("robbery has ended"));
     }
 
@@ -468,7 +468,7 @@ class RobberyManagerTest {
         quit(other);
         assertSame(pending, sessions.get(robber.getUniqueId()));
         slots.verifyNoInteractions();
-        assertFalse(manager.acceptRobbery(other));
+        assertFalse(manager.acceptRobbery(other, currentRequest()));
         quit(victim);
         slots.verifyNoInteractions();
         assertFalse(manager.isVictimRestrained(victim.getUniqueId()));
@@ -479,7 +479,7 @@ class RobberyManagerTest {
         RobberySession session = request();
         assertSame(characters.get(robber), session.getRobberCharacter());
         assertSame(characters.get(victim), session.getVictimCharacter());
-        assertTrue(manager.acceptRobbery(victim));
+        assertTrue(manager.acceptRobbery(victim, currentRequest()));
         traits.verify(() -> TraitChecker.hasTraits(robber, RobberyLoader.getTraits()));
     }
 
@@ -489,7 +489,7 @@ class RobberyManagerTest {
         request();
         play(robber, UUID.randomUUID());
         play(robber, alice);
-        assertFalse(manager.acceptRobbery(victim));
+        assertFalse(manager.acceptRobbery(victim, currentRequest()));
         assertTrue(sessions.isEmpty());
         verify(victim).sendMessage(contains("request has expired"));
         verify(robber).sendMessage(contains("request was cancelled"));
@@ -500,11 +500,11 @@ class RobberyManagerTest {
     void victimSwitchingCharacterOrRobberLosingTheTraitExpiresTheRequest() {
         request();
         play(victim, UUID.randomUUID());
-        assertFalse(manager.acceptRobbery(victim));
+        assertFalse(manager.acceptRobbery(victim, currentRequest()));
         assertTrue(sessions.isEmpty());
         request();
         traits.when(() -> TraitChecker.hasTraits(robber, RobberyLoader.getTraits())).thenReturn(false);
-        assertFalse(manager.acceptRobbery(victim));
+        assertFalse(manager.acceptRobbery(victim, currentRequest()));
         assertTrue(sessions.isEmpty());
         verify(robber, times(2)).sendMessage(contains("request was cancelled"));
     }
@@ -515,12 +515,13 @@ class RobberyManagerTest {
         RobberySession session = request();
         assertNull(session.getRobberCharacter());
         assertNull(session.getVictimCharacter());
-        assertTrue(manager.acceptRobbery(victim));
+        assertTrue(manager.acceptRobbery(victim, currentRequest()));
         characters.clear();
+        endCallbacks.getFirst().run();
         manager.startAwaitingTarget(robber);
         click(victim);
         play(robber, UUID.randomUUID());
-        assertFalse(manager.acceptRobbery(victim));
+        assertFalse(manager.acceptRobbery(victim, currentRequest()));
     }
 
     @Test
@@ -552,7 +553,7 @@ class RobberyManagerTest {
         RobberySession pending = request();
         manager.characterSessionEnded(player("Other"));
         assertSame(pending, sessions.get(robber.getUniqueId()));
-        assertTrue(manager.acceptRobbery(victim));
+        assertTrue(manager.acceptRobbery(victim, currentRequest()));
         manager.characterSessionEnded(robber);
         manager.characterSessionEnded(victim);
         assertTrue(manager.isRobberInActiveSession(robber.getUniqueId()));
@@ -588,4 +589,61 @@ class RobberyManagerTest {
                         net.tfminecraft.tlibs.character.CharacterSessionEndEvent.Reason.SWITCH));
         verify(robberies).characterSessionEnded(robber);
     }
+
+    private boolean busy;
+
+    @Test void cannotInterruptAnotherEncounter() {
+        manager.startAwaitingTarget(robber);
+        busy = true;
+        assertFalse(manager.isAwaitingTarget(robber.getUniqueId()));
+        busy = false;
+        var pending = request();
+        busy = true;
+        assertFalse(manager.acceptRobbery(victim, pending.requestId()));
+        verify(victim).sendMessage(contains("robber is busy"));
+        assertSame(pending, sessions.get(robber.getUniqueId()));
+    }
+
+    private String currentRequest() {
+        RobberySession current = sessions.get(robber.getUniqueId());
+        return current == null ? "" : current.requestId();
+    }
+
+    @Test
+    void acceptanceIsBoundToTheSpecificRequest() {
+        manager.showRequests(victim);
+        RobberySession first = request();
+        manager.showRequests(player("Other"));
+        manager.showRequests(victim);
+        first.setAcceptDeadlineMs(0);
+        manager.showRequests(victim);
+        RobberySession next = request();
+        assertFalse(manager.acceptRobbery(victim, first.requestId()));
+        assertSame(next, sessions.get(robber.getUniqueId()));
+        assertTrue(manager.acceptRobbery(victim, next.requestId()));
+        manager.showRequests(victim);
+    }
+
+
+    @Test void bothParticipantsAreGuardedDuringRobbery() {
+        manager.startAwaitingTarget(robber);
+        var off = mock(PlayerInteractEntityEvent.class);
+        when(off.getPlayer()).thenReturn(robber);
+        when(off.getHand()).thenReturn(org.bukkit.inventory.EquipmentSlot.OFF_HAND);
+        manager.onPlayerInteractEntity(off);
+        manager.cancelTarget(robber);
+        assertFalse(manager.isAwaitingTarget(robber.getUniqueId()));
+        request();
+        bukkit.when(() -> Bukkit.getPlayer(robber.getUniqueId())).thenReturn(null);
+        manager.showRequests(victim);
+        bukkit.when(() -> Bukkit.getPlayer(robber.getUniqueId())).thenReturn(robber);
+        assertTrue(manager.acceptRobbery(victim, currentRequest()));
+        for (Player actor : List.of(robber, victim, player("Other"))) {
+            var drag = mock(org.bukkit.event.inventory.InventoryDragEvent.class);
+            when(drag.getWhoClicked()).thenReturn(actor);
+            manager.onInventoryDrag(drag);
+            verify(drag, times(actor == robber || actor == victim ? 1 : 0)).setCancelled(true);
+        }
+    }
+
 }

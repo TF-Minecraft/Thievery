@@ -116,6 +116,8 @@ class StealReferencesTest {
         ref.valid = false; ref.revealSlot(thief, inv, slot); assertFalse(ref.session.isRevealed(slot));
         ref.valid = true; ref.allow = false; ref.revealSlot(thief, inv, slot); assertFalse(ref.session.isRevealed(slot));
         ref.allow = true;
+        ref.handleClick(click(inv, slot, unknown, ClickType.NUMBER_KEY), thief);
+        assertFalse(ref.session.isRevealed(slot));
         var click = click(inv, slot, unknown, ClickType.LEFT);
         ref.handleClick(click, thief); verify(click).setCancelled(true);
         assertTrue(ref.session.isRevealed(slot)); assertEquals(1, ref.after); assertEquals(1, ref.refreshes);
@@ -155,7 +157,7 @@ class StealReferencesTest {
         Runnable close = mock(Runnable.class); var ref = new ChestStealReference(session, close);
         Inventory inv = inventory(ref); int slot = session.getLayout().getGuiSlotForLogical(0);
         assertSame(session, ref.getSession()); assertEquals("Chest title", ref.buildTitle(thief));
-        ref.onOpen(thief, inv); assertTrue(thief.nextMessage().contains("feel for seized pins"));
+        ref.onOpen(thief, inv); assertTrue(thief.nextMessage().contains("Left-click to probe a slot"));
         ref.revealSlot(thief, inv, slot);
         assertTrue(session.isRevealed(slot));
         verify(data).addRiskGain(7, 0.6, RiskSource.CHEST, 1.0); database.verify(() -> Database.savePlayerData(data));

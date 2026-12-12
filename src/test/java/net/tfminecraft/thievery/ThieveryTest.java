@@ -439,4 +439,24 @@ class ThieveryTest {
         assertFalse(Cache.interactibleFurniture);
         assertNull(Thievery.getCoreProtect());
     }
+
+    @Test void targetingRespectsExistingEncounters() throws Exception {
+        load();
+        var id = UUID.randomUUID();
+        var locks = mock(net.tfminecraft.thievery.door.LockMinigameManager.class);
+        var theft = mock(StealManager.class);
+        var robbery = mock(net.tfminecraft.thievery.robbery.RobberyManager.class);
+        field(Thievery.class, "lockMinigameManager").set(plugin, locks);
+        field(Thievery.class, "stealManager").set(plugin, theft);
+        field(Thievery.class, "robberyManager").set(plugin, robbery);
+        when(locks.isPlaying(id)).thenReturn(true, false);
+        when(theft.hasSession(id)).thenReturn(true, false);
+        when(robbery.isVictimRestrained(id)).thenReturn(true, false);
+        assertTrue(plugin.busy(id));
+        assertTrue(plugin.busy(id));
+        assertTrue(plugin.busy(id));
+        assertFalse(plugin.busy(id));
+        server.getScheduler().performTicks(20);
+    }
+
 }

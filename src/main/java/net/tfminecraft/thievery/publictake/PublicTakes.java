@@ -46,9 +46,8 @@ import net.tfminecraft.thievery.utils.ThieveryTexts;
  * character over a rolling window, plus whatever they deposited with that owner themselves. An owner whose account
  * has been away longer than SimpleFactions' inactivity limit has no allowance.
  *
- * <p>An outsider sees the container itself, but only two clicks work: a left or shift-left click on a container slot
- * takes that stack (as much of it as the allowance and their inventory allow), and the same click in their own
- * inventory deposits a stack. Both are done here and checked at that moment; every other click is refused.
+ * <p>Withdrawals go straight to the player. A cursor can only deposit, so rearranging
+ * a stack in hand cannot quietly spend the shared allowance.
  */
 public final class PublicTakes implements Listener {
 
@@ -85,6 +84,7 @@ public final class PublicTakes implements Listener {
     private final PublicTakeLedger ledger;
     private final LongSupplier clock;
     private final Logger log;
+    private final Set<UUID> introduced = new java.util.HashSet<>();
     private final Map<UUID, Session> sessions = new HashMap<>();
     // The saved ledger could not be read: outsiders take nothing until it is fixed, so no spent allowance returns.
     private final boolean broken;
@@ -160,6 +160,9 @@ public final class PublicTakes implements Listener {
      * staff, the view is watched until it closes; it is guarded while the player takes under the allowance.
      */
     public void watch(Player player, Inventory top, Material type, ContainerData... halves) {
+        if (halves[0].isControlledBy(player)) {
+            hint(player, "Container access: " + halves[0].getLockState().name().toLowerCase(java.util.Locale.ROOT));
+        }
         if (!Cache.publicTakesEnabled) {
             return;
         }
@@ -185,7 +188,23 @@ public final class PublicTakes implements Listener {
         }
         // Everyone else is watched, free takers too: each click asks again, so someone who leaves the owner's
         // faction while the view is open is limited from the next click on.
-        sessions.put(player.getUniqueId(), new Session(top, owner.id(), type));
+        Session session = new Session(top, owner.id(), type);
+        sessions.put(player.getUniqueId(), session);
+        if (plain(session) && standing(player, owner.id()).kind() == Kind.OUTSIDER
+                && introduced.add(player.getUniqueId())) {
+            showControls(player);
+        }
+    }
+
+    private boolean plain(Session session) {
+        return session.top().getType() == InventoryType.CHEST || session.top().getType() == InventoryType.BARREL;
+    }
+
+    public static void showControls(Player player) {
+        say(player, ThieveryTexts.WARN + "Public chests and barrels (/thievery storage) "
+                + ThieveryTexts.MUTED + "Left-click takes a stack, right takes half, Shift-right takes one. "
+                + "Items go straight into your inventory. Hold items to place them, right-click to place one, "
+                + "or Shift-click your stack to deposit it.");
     }
 
     /** Whether the player takes from this owner's PUBLIC containers under the allowance (or not at all). */
@@ -277,26 +296,93 @@ public final class PublicTakes implements Listener {
             // They joined the owner's faction, or the owner went inactive, since they opened it.
             return;
         }
-        event.setCancelled(true);
         ClickType click = event.getClick();
         int raw = event.getRawSlot();
-        if ((click != ClickType.LEFT && click != ClickType.SHIFT_LEFT) || raw < 0) {
+        boolean bottom = raw >= session.top().getSize();
+        boolean quick = click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT;
+        // A double-click in the player's inventory can also collect from the container.
+        if (bottom && !quick && click != ClickType.DOUBLE_CLICK && click != ClickType.UNKNOWN
+                && event.getAction() != org.bukkit.event.inventory.InventoryAction.COLLECT_TO_CURSOR) return;
+        event.setCancelled(true);
+        if (raw < 0) return;
+        if (bottom) {
+            if (quick && event.getClickedInventory() != null) {
+                deposit(player, session, standing, event.getClickedInventory(), event.getSlot());
+            }
             return;
         }
-        if (raw < session.top().getSize()) {
-            take(player, session, standing, raw);
-        } else if (event.getClickedInventory() != null) {
-            deposit(player, session, standing, event.getClickedInventory(), event.getSlot());
+        if (!plain(session)) {
+            if (click == ClickType.LEFT || click == ClickType.SHIFT_LEFT) {
+                take(player, session, standing, raw, ClickType.LEFT);
+            }
+            return;
+        }
+        if (quick) {
+            take(player, session, standing, raw, click);
+        } else if (click == ClickType.LEFT || click == ClickType.RIGHT) {
+            ItemStack cursor = event.getCursor();
+            if (empty(cursor)) take(player, session, standing, raw, click);
+            else place(event, player, session, standing, cursor, raw);
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    private static boolean empty(ItemStack stack) {
+        return stack == null || stack.getType().isAir();
+    }
+
+    private void place(InventoryClickEvent event, Player player, Session session, Standing standing,
+                       ItemStack cursor, int slot) {
+        if (standing.kind() == Kind.BLOCKED) {
+            say(player, ThieveryTexts.ERROR + NO_DEPOSIT);
+            return;
+        }
+        ItemStack existing = session.top().getItem(slot);
+        int count = empty(existing) ? 0 : existing.getAmount();
+        int capacity = Math.min(cursor.getMaxStackSize(), session.top().getMaxStackSize()) - count;
+        if (capacity <= 0 || count > 0 && !cursor.isSimilar(existing)) {
+            hint(player, "Choose an empty slot or a matching stack with room.");
+            return;
+        }
+        int moved = event.getClick() == ClickType.RIGHT ? 1 : Math.min(capacity, cursor.getAmount());
+        double unit = PublicTakeValue.unit(cursor);
+        ItemStack placed = cursor.clone();
+        placed.setAmount(count + moved);
+        ItemStack rest = cursor.clone();
+        rest.setAmount(cursor.getAmount() - moved);
+        session.top().setItem(slot, placed);
+        event.getView().setCursor(rest.getAmount() == 0 ? null : rest);
+        credit(player, session, standing, unit, moved);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onDrag(InventoryDragEvent event) {
         Session session = session(event.getWhoClicked(), event.getView().getTopInventory());
-        if (session != null && (session.owner() == null
-                || standing((Player) event.getWhoClicked(), session.owner()).kind() != Kind.FREE)) {
+        if (session == null) return;
+        Player player = (Player) event.getWhoClicked();
+        Standing standing = session.owner() == null ? Standing.BLOCKED : standing(player, session.owner());
+        if (standing.kind() == Kind.FREE) return;
+        int size = session.top().getSize();
+        if (event.getRawSlots().stream().allMatch(slot -> slot >= size)) return;
+        if (standing.kind() == Kind.BLOCKED || !plain(session)
+                || event.getRawSlots().stream().anyMatch(slot -> slot >= size)) {
             event.setCancelled(true);
+            hint(player, "Drag within one inventory at a time.");
         }
+    }
+
+    // Paper computes the new cursor before the drag and applies the slot writes after the event.
+    // Only a successful, container-only distribution may earn credit.
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void afterDrag(InventoryDragEvent event) {
+        Session session = session(event.getWhoClicked(), event.getView().getTopInventory());
+        if (session == null || session.owner() == null || !plain(session)
+                || event.getRawSlots().stream().anyMatch(slot -> slot >= session.top().getSize())) return;
+        Player player = (Player) event.getWhoClicked();
+        Standing standing = standing(player, session.owner());
+        if (standing.kind() != Kind.OUTSIDER) return;
+        ItemStack old = event.getOldCursor();
+        int moved = old.getAmount() - (empty(event.getCursor()) ? 0 : event.getCursor().getAmount());
+        if (moved > 0) credit(player, session, standing, PublicTakeValue.unit(old), moved);
     }
 
     @EventHandler
@@ -307,6 +393,7 @@ public final class PublicTakes implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         sessions.remove(event.getPlayer().getUniqueId());
+        introduced.remove(event.getPlayer().getUniqueId());
     }
 
     private Session session(HumanEntity who, Inventory top) {
@@ -315,7 +402,7 @@ public final class PublicTakes implements Listener {
         return session != null && session.top().equals(top) && who instanceof Player ? session : null;
     }
 
-    private void take(Player player, Session session, Standing standing, int slot) {
+    private void take(Player player, Session session, Standing standing, int slot, ClickType click) {
         ItemStack stack = session.top().getItem(slot);
         if (stack == null || stack.getType().isAir()) {
             return;
@@ -333,8 +420,13 @@ public final class PublicTakes implements Listener {
         double allowance = Cache.publicTakeAllowance;
         double available = ledger.available(session.owner(), standing.taker(), allowance, windowMillis(), now);
         int amount = stack.getAmount();
-        int allowed = unit <= 0 ? amount
-                : (int) Math.min(amount, Math.floor(available / unit + PublicTakeLedger.EPSILON));
+        int requested = switch (click) {
+            case RIGHT -> (amount + 1) / 2;
+            case SHIFT_RIGHT -> 1;
+            default -> amount;
+        };
+        int allowed = unit <= 0 ? requested
+                : (int) Math.min(requested, Math.floor(available / unit + PublicTakeLedger.EPSILON));
         if (allowed <= 0) {
             refuse(player, session.owner(), standing.taker(), unit, now);
             return;
@@ -344,13 +436,16 @@ public final class PublicTakes implements Listener {
         int left = player.getInventory().addItem(moving).values().stream().mapToInt(ItemStack::getAmount).sum();
         int moved = allowed - left;
         if (moved <= 0) {
+            hint(player, "Your inventory is full.");
             return;
         }
         ledger.take(session.owner(), standing.taker(), unit * moved, now);
         ItemStack rest = stack.clone();
         rest.setAmount(amount - moved);
         session.top().setItem(slot, amount == moved ? null : rest);
-        if (allowed < amount && left == 0) {
+        if (moved < requested) hint(player, "Took " + moved + " of " + requested
+                + (left > 0 ? " (inventory full)." : " (withdrawal limit)."));
+        if (allowed < requested && left == 0) {
             refuse(player, session.owner(), standing.taker(), unit, now);
         }
     }
@@ -367,7 +462,9 @@ public final class PublicTakes implements Listener {
 
     private void deposit(Player player, Session session, Standing standing, Inventory from, int slot) {
         ItemStack stack = from.getItem(slot);
-        if (stack == null || stack.getType().isAir() || !GRIDS.contains(session.top().getType())) {
+        if (empty(stack)) return;
+        if (!GRIDS.contains(session.top().getType())) {
+            hint(player, "This container cannot accept deposits.");
             return;
         }
         if (standing.kind() == Kind.BLOCKED) {
@@ -380,18 +477,29 @@ public final class PublicTakes implements Listener {
         int left = session.top().addItem(stack.clone()).values().stream().mapToInt(ItemStack::getAmount).sum();
         int moved = amount - left;
         if (moved <= 0) {
+            hint(player, "This container is full.");
             return;
         }
         ItemStack rest = stack.clone();
         rest.setAmount(left);
         from.setItem(slot, left == 0 ? null : rest);
+        credit(player, session, standing, unit, moved);
+        if (left > 0) hint(player, "Deposited " + moved + " of " + amount + " (container full).");
+    }
+
+    private void credit(Player player, Session session, Standing standing, double unit, int moved) {
         // Only outsiders get here: free viewers click natively and blocked ones never deposit.
         if (!Cache.publicTakeCredit || NO_CREDIT.contains(session.type())) {
             return;
         }
         if (unit > 0) {
             ledger.deposit(session.owner(), standing.taker(), unit * moved);
+            hint(player, "Your deposit counts towards future withdrawals.");
         }
+    }
+
+    private static void hint(Player player, String text) {
+        player.sendActionBar(net.kyori.adventure.text.Component.text(text));
     }
 
     private static void say(Player player, String text) {

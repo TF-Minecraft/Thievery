@@ -34,12 +34,12 @@ class InventoryManagerTest {
         when(category.getIconItem(anyBoolean())).thenAnswer(call->{var icon=new ItemStack(Material.PAPER); var meta=icon.getItemMeta(); meta.getPersistentDataContainer().set(Keys.categoryId,PersistentDataType.STRING,id); meta.setDisplayName(id+(call.getArgument(0,Boolean.class)?" active":" inactive")); icon.setItemMeta(meta); return icon;});
         categories.add(category); byId.put(id,category); return category;
     }
-    InventoryClickEvent click(int slot) { var event=mock(InventoryClickEvent.class); when(event.getWhoClicked()).thenReturn(player); when(event.getView()).thenReturn(view); when(event.getClickedInventory()).thenReturn(inventory); when(event.getSlot()).thenReturn(slot); if(slot>=0 && slot<inventory.getSize()) { var item=inventory.getItem(slot); when(event.getCurrentItem()).thenReturn(item); } return event; }
+    InventoryClickEvent click(int slot) { var event=mock(InventoryClickEvent.class); when(event.getWhoClicked()).thenReturn(player); when(event.getClick()).thenReturn(org.bukkit.event.inventory.ClickType.LEFT); when(event.getView()).thenReturn(view); when(event.getClickedInventory()).thenReturn(inventory); when(event.getSlot()).thenReturn(slot); if(slot>=0 && slot<inventory.getSize()) { var item=inventory.getItem(slot); when(event.getCurrentItem()).thenReturn(item); } return event; }
     @Test void confirmChargesOnlyNewSelectionsAndCancelDiscardsDraft() {
         category("saved",5); category("new",7); data.setActiveCategories(new ArrayList<>(List.of("saved"))); data.setPoints(10);
         manager.openLoadout(player); var holder=(LoadoutHolder)inventory.getHolder(); assertEquals(player.getUniqueId(),holder.getPlayerId()); assertEquals(0,holder.getPage()); assertNull(holder.getInventory()); assertEquals(54,inventory.getSize());
         var event=click(1); manager.onInventoryClick(event); verify(event).setCancelled(true); assertEquals(List.of("saved"),data.getActiveCategories()); assertTrue(inventory.getItem(1).getItemMeta().getDisplayName().endsWith("active"));
-        manager.onInventoryClick(click(49)); assertEquals(List.of("saved","new"),data.getActiveCategories()); assertEquals(3,data.getPoints()); verify(player).closeInventory();
+        manager.onInventoryClick(click(49)); assertEquals(List.of("saved"), data.getActiveCategories()); manager.onInventoryClick(click(49)); assertEquals(List.of("saved","new"),data.getActiveCategories()); assertEquals(3,data.getPoints()); verify(player).closeInventory();
         manager.openLoadout(player); manager.onInventoryClick(click(0)); manager.onInventoryClick(click(48)); assertEquals(List.of("saved","new"),data.getActiveCategories()); assertEquals(3,data.getPoints());
     }
     @Test void categoryPaginationRendersFortyFiveEntriesAndStopsAtLastPage() {
@@ -63,10 +63,10 @@ class InventoryManagerTest {
     }
     @Test void otherOwnersAndOtherMenusAreIgnoredByClickAndCloseHandlers() {
         category("one",1); manager.openLoadout(player); var event=click(0); var close=mock(InventoryCloseEvent.class); when(close.getPlayer()).thenReturn(player); when(close.getView()).thenReturn(view);
-        var other=TestInventories.withHolderLookup(MockBukkit.getMock().createInventory(new LoadoutHolder(UUID.randomUUID(),0),54)); when(view.getTopInventory()).thenReturn(other); manager.onInventoryClick(event); manager.onInventoryClose(close); verify(event,never()).setCancelled(true);
-        var menu=TestInventories.withHolderLookup(MockBukkit.getMock().createInventory(null,9)); when(view.getTopInventory()).thenReturn(menu); manager.onInventoryClick(event); manager.onInventoryClose(close); verify(event,never()).setCancelled(true);
+        var other=TestInventories.withHolderLookup(MockBukkit.getMock().createInventory(new LoadoutHolder(UUID.randomUUID(),0),54)); when(view.getTopInventory()).thenReturn(other); manager.onInventoryClick(event); manager.onInventoryClose(close); verify(event).setCancelled(true);
+        var menu=TestInventories.withHolderLookup(MockBukkit.getMock().createInventory(null,9)); when(view.getTopInventory()).thenReturn(menu); manager.onInventoryClick(event); manager.onInventoryClose(close); verify(event).setCancelled(true);
         when(close.getPlayer()).thenReturn(mock(HumanEntity.class)); manager.onInventoryClose(close);
-        when(view.getTopInventory()).thenReturn(inventory); manager.onInventoryClick(click(0)); manager.onInventoryClick(click(49)); assertEquals(List.of("one"),data.getActiveCategories());
+        when(view.getTopInventory()).thenReturn(inventory); manager.onInventoryClick(click(0)); manager.onInventoryClick(click(49)); manager.onInventoryClick(click(49)); assertEquals(List.of("one"),data.getActiveCategories());
     }
     @Test void missingIconsAndEmptyCategoryListsStillShowWorkingControls() {
         var unavailable=category("missing",1); when(unavailable.getIconItem(anyBoolean())).thenReturn(null); manager.openLoadout(player); assertNull(inventory.getItem(0)); assertEquals(Material.LIME_DYE,inventory.getItem(49).getType());
@@ -78,4 +78,56 @@ class InventoryManagerTest {
         assertEquals(LoadoutSession.ToggleResult.TOGGLED_ON,session.toggleCategory("new")); assertEquals(0,session.getDraftBank()); assertTrue(session.canConfirm()); assertEquals(List.of("saved"),data.getActiveCategories());
         byId.remove("new"); assertEquals(7,session.getDraftBank()); assertEquals(LoadoutSession.ToggleResult.UNKNOWN_CATEGORY,session.toggleCategory("removed"));
     }
+
+    @Test void onlyDeliberateCurrentDraftCanSpend() {
+        category("new", 1);
+        data.setPoints(5);
+        manager.openLoadout(player);
+        var drag = mock(org.bukkit.event.inventory.InventoryDragEvent.class);
+        when(drag.getView()).thenReturn(view);
+        manager.onInventoryDrag(drag);
+        verify(drag).setCancelled(true);
+        var hotkey = click(49);
+        when(hotkey.getClick()).thenReturn(org.bukkit.event.inventory.ClickType.NUMBER_KEY);
+        manager.onInventoryClick(hotkey);
+        manager.onInventoryClick(click(0));
+        manager.onInventoryClick(click(49));
+        manager.onInventoryClick(click(0));
+        manager.onInventoryClick(click(0));
+        manager.onInventoryClick(click(49));
+        assertEquals(5, data.getPoints());
+        data.setPoints(8);
+        manager.onInventoryClick(click(49));
+        assertEquals(8, data.getPoints());
+        manager.openLoadout(player);
+        data.setActiveCategories(List.of("new"));
+        manager.onInventoryClick(click(49));
+        assertEquals(List.of("new"), data.getActiveCategories());
+    }
+
+
+    @Test void replacedViewCannotChangeTheNewDraftOrCloseIt() {
+        category("new", 1);
+        data.setPoints(5);
+        manager.openLoadout(player);
+        var first = inventory;
+        var stale = click(0);
+        manager.openLoadout(player);
+        var current = inventory;
+        when(view.getTopInventory()).thenReturn(first);
+        manager.onInventoryClick(stale);
+        var close = mock(InventoryCloseEvent.class);
+        when(close.getPlayer()).thenReturn(player);
+        when(close.getView()).thenReturn(view);
+        manager.onInventoryClose(close);
+        when(view.getTopInventory()).thenReturn(current);
+        manager.onInventoryClick(click(0));
+        when(byId.get("new").getCost()).thenReturn(6);
+        manager.onInventoryClick(click(49));
+        verify(player).sendMessage(contains("cannot confirm"));
+        var drag = mock(org.bukkit.event.inventory.InventoryDragEvent.class, RETURNS_DEEP_STUBS);
+        manager.onInventoryDrag(drag);
+        verify(drag, never()).setCancelled(true);
+    }
+
 }

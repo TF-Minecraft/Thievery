@@ -174,7 +174,7 @@ class PublicTakesTest {
     }
 
     InventoryClickEvent depositClick(int slot) {
-        return click(ClickType.LEFT, 27 + slot, pockets, slot);
+        return click(ClickType.SHIFT_LEFT, 27 + slot, pockets, slot);
     }
 
     void open() {
@@ -359,7 +359,7 @@ class PublicTakesTest {
         pocketRoom = 1;
         takes.onClick(takeClick(0));
         assertEquals(5, chest.get(0).getAmount());
-        verify(thief, never()).sendMessage(anyString());
+        verify(thief, never()).sendMessage(contains(PublicTakes.LIMIT));
     }
 
     @Test
@@ -408,7 +408,7 @@ class PublicTakesTest {
         held.put(0, stack(Material.DIAMOND, 1));
         takes.onClick(depositClick(0));
         assertNotNull(held.get(0), "a furnace slot is not a store");
-        InventoryClickEvent outside = click(ClickType.LEFT, 30, null, 3);
+        InventoryClickEvent outside = click(ClickType.SHIFT_LEFT, 30, null, 3);
         takes.onClick(outside);
         verify(outside).setCancelled(true);
     }
@@ -417,7 +417,7 @@ class PublicTakesTest {
     void everyOtherClickAndEveryDragIsRefused() {
         open();
         chest.put(0, stack(Material.STONE, 1));
-        for (ClickType type : new ClickType[] { ClickType.RIGHT, ClickType.NUMBER_KEY, ClickType.SWAP_OFFHAND,
+        for (ClickType type : new ClickType[] { ClickType.NUMBER_KEY, ClickType.SWAP_OFFHAND,
                 ClickType.DOUBLE_CLICK, ClickType.DROP, ClickType.CONTROL_DROP, ClickType.MIDDLE }) {
             InventoryClickEvent event = click(type, 0, top, 0);
             takes.onClick(event);
@@ -446,6 +446,7 @@ class PublicTakesTest {
         InventoryView view = mock(InventoryView.class);
         when(view.getTopInventory()).thenReturn(top);
         when(drag.getView()).thenReturn(view);
+        when(drag.getRawSlots()).thenReturn(java.util.Set.of(0, 27));
         when(drag.getWhoClicked()).thenReturn(thief);
         return drag;
     }
@@ -555,4 +556,104 @@ class PublicTakesTest {
         assertEquals(0, ledger.used(alt, PublicTakes.windowMillis(), now[0]));
         assertEquals(10, ledger.used(stranger, PublicTakes.windowMillis(), now[0]));
     }
+
+    @Test
+    void directSplitAndSingleTakeChargeOnlyTheRequestedAmount() {
+        open();
+        chest.put(0, stack(Material.STONE, 9));
+        takes.onClick(click(ClickType.RIGHT, 0, top, 0));
+        assertEquals(4, chest.get(0).getAmount());
+        takes.onClick(click(ClickType.SHIFT_RIGHT, 0, top, 0));
+        assertEquals(3, chest.get(0).getAmount());
+        assertEquals(6, ledger.used(owner, PublicTakes.windowMillis(), now[0]));
+        for (ClickType type : new ClickType[]{ClickType.RIGHT, ClickType.LEFT, ClickType.NUMBER_KEY}) {
+            var personal = click(type, 27, pockets, 0);
+            takes.onClick(personal);
+            verify(personal, never()).setCancelled(true);
+        }
+        var indirect = click(ClickType.LEFT, 27, pockets, 0);
+        when(indirect.getAction()).thenReturn(org.bukkit.event.inventory.InventoryAction.COLLECT_TO_CURSOR);
+        takes.onClick(indirect);
+        verify(indirect).setCancelled(true);
+        var collect = click(ClickType.DOUBLE_CLICK, 27, pockets, 0);
+        takes.onClick(collect);
+        verify(collect).setCancelled(true);
+    }
+
+    @Test
+    void cursorDepositsMergeWithoutSwappingOrOvercrediting() {
+        open();
+        ItemStack cursor = stack(Material.DIAMOND, 3);
+        when(cursor.getMaxStackSize()).thenReturn(64);
+        when(top.getMaxStackSize()).thenReturn(64);
+        var one = click(ClickType.RIGHT, 1, top, 1);
+        when(one.getCursor()).thenReturn(cursor);
+        takes.onClick(one);
+        assertEquals(1, chest.get(1).getAmount());
+        verify(one.getView()).setCursor(org.mockito.ArgumentMatchers.argThat(item -> item.getAmount() == 2));
+        var all = click(ClickType.LEFT, 1, top, 1);
+        when(all.getCursor()).thenReturn(cursor);
+        takes.onClick(all);
+        assertEquals(1, chest.get(1).getAmount());
+        when(cursor.isSimilar(chest.get(1))).thenReturn(true);
+        takes.onClick(all);
+        verify(all.getView()).setCursor(null);
+        assertEquals(4, chest.get(1).getAmount());
+        assertEquals(40, ledger.credit(owner, thiefChar));
+        chest.put(1, stack(Material.STONE, 64));
+        takes.onClick(all);
+        assertEquals(64, chest.get(1).getAmount());
+    }
+
+    @Test
+    void dragCreditUsesOnlyWhatLeftTheCursor() {
+        open();
+        InventoryDragEvent drag = drag();
+        when(drag.getRawSlots()).thenReturn(java.util.Set.of(27, 28));
+        takes.onDrag(drag);
+        takes.afterDrag(drag);
+        when(drag.getRawSlots()).thenReturn(java.util.Set.of(0, 1));
+        org.mockito.Mockito.doReturn(stack(Material.DIAMOND, 3)).when(drag).getOldCursor();
+        org.mockito.Mockito.doReturn(stack(Material.DIAMOND, 1)).when(drag).getCursor();
+        takes.onDrag(drag);
+        verify(drag, never()).setCancelled(true);
+        takes.afterDrag(drag);
+        assertEquals(20, ledger.credit(owner, thiefChar));
+        when(drag.getCursor()).thenReturn(null);
+        takes.afterDrag(drag);
+        assertEquals(50, ledger.credit(owner, thiefChar));
+    }
+
+
+    @Test
+    void specialContainersAndBlockedViewersKeepTheirRestrictions() {
+        var drag = drag();
+        takes.afterDrag(drag);
+        takes.watch(thief, top, Material.CHEST, publicChest(owner), publicChest(java.util.UUID.randomUUID()));
+        var one = click(ClickType.RIGHT, 1, top, 1);
+        org.mockito.Mockito.doReturn(stack(Material.STONE, 2)).when(one).getCursor();
+        takes.onClick(one);
+        takes.afterDrag(drag);
+        verify(thief).sendMessage(contains(PublicTakes.NO_DEPOSIT));
+        when(top.getType()).thenReturn(InventoryType.BARREL);
+        open();
+        takes.onClick(click(ClickType.UNKNOWN, 27, pockets, 0));
+        when(top.getType()).thenReturn(InventoryType.FURNACE);
+        takes.afterDrag(drag);
+        takes.onDrag(drag);
+        chest.put(0, stack(Material.STONE, 5));
+        takes.onClick(click(ClickType.RIGHT, 0, top, 0));
+        assertEquals(5, chest.get(0).getAmount());
+        takes.onClick(click(ClickType.LEFT, 0, top, 0));
+        assertNull(chest.get(0));
+        takes.onClick(takeClick(0));
+        when(top.getType()).thenReturn(InventoryType.CHEST);
+        when(drag.getRawSlots()).thenReturn(java.util.Set.of(0));
+        org.mockito.Mockito.doReturn(stack(Material.STONE, 1)).when(drag).getOldCursor();
+        org.mockito.Mockito.doReturn(stack(Material.STONE, 1)).when(drag).getCursor();
+        takes.afterDrag(drag);
+        takes.watch(thief, top, Material.CHEST, publicChest(thiefChar));
+        takes.afterDrag(drag);
+    }
+
 }
