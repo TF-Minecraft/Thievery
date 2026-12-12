@@ -338,6 +338,13 @@ public final class LockAdminCommand {
         var guilds = LockGuildBridge.get();
         UUID id = parseUuid(spec);
         if (id != null) {
+            if (LockOwner.server().id().equals(id)) {
+                if (!isAdmin) {
+                    msg(sender, ThieveryTexts.ERROR + "Server locks cannot be bulk-unlocked by helpers.");
+                    return null;
+                }
+                return LockBulkUnlocker.Target.owner(Set.of(id), "the server");
+            }
             Optional<CharacterInfo> info = OwnerIdentity.info(id);
             if (info.isPresent()) {
                 if (!isAdmin && !LockBulkUnlocker.isCharacterOrphaned(id, guilds)) {
@@ -354,25 +361,17 @@ public final class LockAdminCommand {
                 return resolveAccountOwner(sender, id, Bukkit.getOfflinePlayer(id).getName(),
                         accountChars.get(), isAdmin, guilds);
             }
-            if (!isAdmin) {
-                if (!OwnerIdentity.available()) {
-                    msg(sender, ThieveryTexts.ERROR + "Character identity service is unavailable."
-                            + " Only admins can bulk-unlock by UUID right now.");
-                    return null;
-                }
-                OfflinePlayer offline = Bukkit.getOfflinePlayer(id);
-                if ((offline.isOnline() || offline.hasPlayedBefore())
-                        && !LockBulkUnlocker.isAccountOrphaned(id, guilds)) {
-                    msg(sender, ThieveryTexts.ERROR + "Account " + id + " is active (not banned or inactive)."
-                            + " Helpers can only bulk-unlock orphaned owners.");
-                    return null;
-                }
+            if (!isAdmin && !LockBulkUnlocker.isAccountOrphaned(id, guilds)) {
+                msg(sender, ThieveryTexts.ERROR + "Owner " + id
+                        + " could not be confirmed dead, missing, banned, or inactive."
+                        + " Only admins can bulk-unlock unverified UUIDs.");
+                return null;
             }
             return LockBulkUnlocker.Target.owner(Set.of(id), "owner UUID " + id);
         }
 
         if (CharacterNames.available()) {
-            List<CharacterInfo> matches = CharacterNames.findAll(spec);
+            List<CharacterInfo> matches = CharacterNames.find(spec);
             if (matches.size() == 1) {
                 UUID charId = matches.getFirst().ref().characterId();
                 if (!isAdmin && !LockBulkUnlocker.isCharacterOrphaned(charId, guilds)) {
@@ -385,7 +384,7 @@ public final class LockAdminCommand {
                         "owner " + LockOwnerNames.staffLabel(LockOwner.character(charId)));
             }
             if (matches.size() > 1) {
-                msg(sender, ThieveryTexts.ERROR + "Multiple characters are named " + spec
+                msg(sender, ThieveryTexts.ERROR + "Multiple living characters are named " + spec
                         + ". Use the character's UUID instead:");
                 matches.stream().limit(MAX_AMBIGUOUS).forEach(info -> {
                     UUID charId = info.ref().characterId();
@@ -420,8 +419,8 @@ public final class LockAdminCommand {
             return LockBulkUnlocker.Target.owner(Set.of(accountId), "player " + name);
         }
 
-        msg(sender, ThieveryTexts.ERROR + "No character or cached player named " + spec
-                + ". Use a character or account UUID instead.");
+        msg(sender, ThieveryTexts.ERROR + "No living character or cached player named " + spec
+                + ". For dead/missing characters, use their Minecraft username or character UUID.");
         return null;
     }
 

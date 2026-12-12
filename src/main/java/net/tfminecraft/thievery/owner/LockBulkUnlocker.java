@@ -392,12 +392,12 @@ public final class LockBulkUnlocker {
         return false;
     }
 
-    /** Whether a character is orphaned: dead, missing, unknown, or on a banned/inactive account. */
+    /** Whether a character is confirmed orphaned: dead, missing, or on a banned/inactive account. Unknown fails safe (false). */
     public static boolean isCharacterOrphaned(UUID characterId, LockGuilds guilds) {
         Optional<CharacterInfo> info = OwnerIdentity.info(characterId);
         if (info.isEmpty()) {
-            // Character record no longer exists (purged/unknown) — orphaned when identity provider is available.
-            return OwnerIdentity.available();
+            // Unknown (e.g. quarantined/unreadable account or unavailable provider) must never be treated as orphaned.
+            return false;
         }
         if (!info.get().alive()) {
             return true;
@@ -473,6 +473,18 @@ public final class LockBulkUnlocker {
             Map<Path, ContainerMatch> allMatching) {
         List<ContainerMatch> snapshot = new ArrayList<>(matched.values());
         for (ContainerMatch match : snapshot) {
+            // 1. Expand indexed double-chest partners even when their chunk is unloaded.
+            Optional<OwnedLocks.Lock> indexed = OwnedLocks.get(match.path());
+            if (indexed.isPresent() && indexed.get().partner() != null) {
+                Coords partnerCoords = parseBlockCoords(indexed.get().partner());
+                Path partnerPath = containerPath(partnerCoords.x(), partnerCoords.y(), partnerCoords.z())
+                        .toAbsolutePath().normalize();
+                ContainerMatch partner = allMatching.get(partnerPath);
+                if (partner != null) {
+                    matched.putIfAbsent(partnerPath, partner);
+                }
+            }
+            // 2. Also inspect loaded double chests in case the pair was not sighted in OwnedLocks yet.
             int cx = match.coords().x() >> 4;
             int cz = match.coords().z() >> 4;
             if (!world.isChunkLoaded(cx, cz)) {

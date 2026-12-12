@@ -531,13 +531,25 @@ class LockBulkUnlockerTest {
         assertFalse(Files.exists(rightFile));
         verify(viewer, atLeastOnce()).closeInventory();
 
-        // Orphan check branches: unknown char (available vs unavailable), banned, online, inactive, recent, lastSeen=0
+        // Unloaded indexed double-chest partner expansion across radius edge (partner matched vs partner not matched)
+        Path unloadedLeft = writeContainer(40, 64, 0, LockOwner.character(dead), LockState.PRIVATE, null);
+        Path unloadedRight = writeContainer(41, 64, 0, LockOwner.character(dead), LockState.PRIVATE, null);
+        OwnedLocks.put(LockStores.Store.CONTAINERS, unloadedLeft,
+                OwnerCodec.store(LockOwner.character(dead)), LockState.PRIVATE, world.getName());
+        OwnedLocks.seen(OwnedLocks.get(unloadedLeft).orElseThrow(), world.getName(), "CHEST", "41_64_0.json");
+        LockBulkUnlocker.RadiusScope unloadedTight = LockBulkUnlocker.RadiusScope.around(new Location(world, 40.0, 64.5, 0.5), 1.0);
+        // Partner matches -> both halves included even though chunk (2, 0) is unloaded
+        assertEquals(2, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
+        // Partner owned by someone else -> only left half included (partner == null branch)
+        writeContainer(41, 64, 0, LockOwner.character(UUID.randomUUID()), LockState.PRIVATE, null);
+        assertEquals(1, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
+        Files.deleteIfExists(unloadedLeft);
+        Files.deleteIfExists(unloadedRight);
+
+        // Orphan check branches: unknown char fails safe (false), banned, online, inactive, recent, lastSeen=0
         UUID unknownChar = UUID.randomUUID();
         identity.identity().when(() -> OwnerIdentity.info(unknownChar)).thenReturn(Optional.empty());
-        assertTrue(LockBulkUnlocker.isCharacterOrphaned(unknownChar, guilds));
-        identity.identity().when(OwnerIdentity::available).thenReturn(false);
         assertFalse(LockBulkUnlocker.isCharacterOrphaned(unknownChar, guilds));
-        identity.identity().when(OwnerIdentity::available).thenReturn(true);
 
         UUID bannedAcc = UUID.randomUUID();
         UUID onlineAcc = UUID.randomUUID();
