@@ -284,7 +284,7 @@ public final class LockAdminCommand {
         LockBulkUnlocker.Result result;
         try {
             result = new LockBulkUnlocker(storesSupplier.get(), log).run(sender, target, scope, dryRun);
-        } catch (IllegalStateException e) {
+        } catch (LockBulkUnlocker.GuardedException e) {
             msg(sender, ThieveryTexts.ERROR + e.getMessage());
             return;
         } catch (IOException e) {
@@ -357,11 +357,19 @@ public final class LockAdminCommand {
                 return resolveAccountOwner(sender, id, Bukkit.getOfflinePlayer(id).getName(),
                         accountChars.get(), isAdmin, guilds);
             }
-            if (!isAdmin && !LockBulkUnlocker.isAccountOrphaned(id, guilds)
-                    && Bukkit.getOfflinePlayer(id).isOnline()) {
-                msg(sender, ThieveryTexts.ERROR + "Account " + id + " is currently online."
-                        + " Helpers can only bulk-unlock orphaned owners.");
-                return null;
+            if (!isAdmin) {
+                if (!OwnerIdentity.available()) {
+                    msg(sender, ThieveryTexts.ERROR + "Character identity service is unavailable."
+                            + " Only admins can bulk-unlock by UUID right now.");
+                    return null;
+                }
+                OfflinePlayer offline = Bukkit.getOfflinePlayer(id);
+                if ((offline.isOnline() || offline.hasPlayedBefore())
+                        && !LockBulkUnlocker.isAccountOrphaned(id, guilds)) {
+                    msg(sender, ThieveryTexts.ERROR + "Account " + id + " is active (not banned or inactive)."
+                            + " Helpers can only bulk-unlock orphaned owners.");
+                    return null;
+                }
             }
             return LockBulkUnlocker.Target.owner(Set.of(id), "owner UUID " + id);
         }
@@ -460,6 +468,11 @@ public final class LockAdminCommand {
             msg(sender, ThieveryTexts.MUTED + "[Thievery] No active faction matches '" + spec
                     + "'; scanning stored disbanded faction locks.");
             return LockBulkUnlocker.Target.faction(spec, "disbanded faction " + spec);
+        }
+        if (!isAdmin) {
+            msg(sender, ThieveryTexts.ERROR + "SimpleFactions is unavailable."
+                    + " Only admins can bulk-unlock faction locks right now.");
+            return null;
         }
         msg(sender, ThieveryTexts.WARN + "[Thievery] SimpleFactions is unavailable; matching stored faction lock tags only.");
         return LockBulkUnlocker.Target.faction(spec, "faction " + spec);

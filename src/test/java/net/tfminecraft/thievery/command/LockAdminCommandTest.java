@@ -560,6 +560,22 @@ class LockAdminCommandTest {
         assertTrue(said.stream().anyMatch(s -> s.contains("still active")));
         said.clear();
 
+        // Helper is refused when SimpleFactions is unavailable
+        identity.guilds.ready = false;
+        bulkCmd.handle(helper, new String[] { "unlock", "faction", "old_realm" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("SimpleFactions is unavailable")));
+        said.clear();
+        identity.guilds.ready = true;
+
+        // Helper is refused by UUID when character identity service is unavailable
+        UUID unknownId = UUID.randomUUID();
+        identity.identity().when(OwnerIdentity::available).thenReturn(false);
+        identity.identity().when(() -> OwnerIdentity.info(unknownId)).thenReturn(Optional.empty());
+        bulkCmd.handle(helper, new String[] { "unlock", "owner", unknownId.toString() });
+        assertTrue(said.stream().anyMatch(s -> s.contains("Character identity service is unavailable")));
+        said.clear();
+        identity.identity().when(OwnerIdentity::available).thenReturn(true);
+
         // Dry run by raw UUID + radius does not mutate or write audit log
         bulkCmd.handle(helper, new String[] { "unlock", "owner", deadChar.toString(), "radius", "20", "dryrun" });
         assertTrue(said.stream().anyMatch(s -> s.contains("[Dry Run]") && s.contains("Would unlock") && s.contains("2")));

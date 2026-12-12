@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -46,6 +47,13 @@ public final class LockBulkUnlocker {
 
     public static final int MAX_SAMPLES = 8;
     private static final long DAY_MS = 86_400_000L;
+
+    /** Thrown when {@link LockGuard} is active during a non-dry-run bulk unlock. */
+    public static final class GuardedException extends IllegalStateException {
+        public GuardedException() {
+            super(LockGuard.STARTING);
+        }
+    }
 
     public enum Mode {
         OWNER,
@@ -139,10 +147,11 @@ public final class LockBulkUnlocker {
      */
     public Result run(CommandSender actor, Target target, RadiusScope scope, boolean dryRun) throws IOException {
         if (!dryRun && LockGuard.guarded()) {
-            throw new IllegalStateException(LockGuard.STARTING);
+            throw new GuardedException();
         }
         LockFileWriter.flush();
         LockGuilds guilds = LockGuildBridge.get();
+        Map<UUID, Boolean> orphanCache = new HashMap<>();
 
         Map<Path, ContainerMatch> matchedContainers = new LinkedHashMap<>();
         List<DoorMatch> matchedDoors = new ArrayList<>();
@@ -175,7 +184,7 @@ public final class LockBulkUnlocker {
                         unreadableSkipped++;
                         continue;
                     }
-                    MatchOutcome outcome = matchStateLock(target, record.owner(), record.state(), record.group(), guilds);
+                    MatchOutcome outcome = matchStateLock(target, record.owner(), record.state(), record.group(), guilds, orphanCache);
                     if (outcome == MatchOutcome.SKIP_ACTIVE_GROUP) {
                         if (inBlockScope(LockStores.Store.CONTAINERS, file.path(), coords, scope)) {
                             skippedActiveGroup++;
@@ -205,7 +214,7 @@ public final class LockBulkUnlocker {
                         unreadableSkipped++;
                         continue;
                     }
-                    if (!matchDoorLock(target, record.owner(), guilds)) {
+                    if (!matchDoorLock(target, record.owner(), guilds, orphanCache)) {
                         continue;
                     }
                     if (inBlockScope(LockStores.Store.DOORS, file.path(), coords, scope)) {
@@ -224,7 +233,7 @@ public final class LockBulkUnlocker {
                         unreadableSkipped++;
                         continue;
                     }
-                    MatchOutcome outcome = matchStateLock(target, record.owner(), record.state(), record.group(), guilds);
+                    MatchOutcome outcome = matchStateLock(target, record.owner(), record.state(), record.group(), guilds, orphanCache);
                     if (outcome == MatchOutcome.SKIP_ACTIVE_GROUP) {
                         Entity entity = scope == null ? null : Bukkit.getEntity(entityId);
                         if (scope == null || (entity != null && scope.containsLocation(entity.getLocation()))) {
@@ -271,7 +280,7 @@ public final class LockBulkUnlocker {
                     continue;
                 }
                 OwnerCodec.Stored stored = OwnerCodec.store(lock.owner());
-                MatchOutcome outcome = matchStateLock(target, stored, lock.state(), null, guilds);
+                MatchOutcome outcome = matchStateLock(target, stored, lock.state(), null, guilds, orphanCache);
                 if (outcome == MatchOutcome.SKIP_ACTIVE_GROUP) {
                     if (scope == null || scope.containsLocation(furniture.getLoc())) {
                         skippedActiveGroup++;
@@ -325,7 +334,7 @@ public final class LockBulkUnlocker {
     }
 
     private static MatchOutcome matchStateLock(Target target, OwnerCodec.Stored owner, LockState state, String group,
-            LockGuilds guilds) {
+            LockGuilds guilds, Map<UUID, Boolean> orphanCache) {
         if (state == null || state == LockState.PUBLIC || owner == null || !owner.owned()) {
             return MatchOutcome.NO_MATCH;
         }
@@ -355,11 +364,13 @@ public final class LockBulkUnlocker {
         }
         // 2. For PRIVATE/unbound-FACTION/disbanded-GUILD locks owned by members of this faction, only match
         //    if the owner is orphaned (dead, missing, banned, or inactive) so active players' personal storage
-        //    and active guild chests are never exposed.
-        if (owner.marker() == LockOwner.Kind.CHARACTER && guilds.ready() && isCharacterOrphaned(owner.id(), guilds)) {
+        //    and active guild chests are never exposed. Check faction membership first to avoid offline-player IO
+        //    on unrelated locks.
+        if (owner.marker() == LockOwner.Kind.CHARACTER && guilds.ready()) {
             Optional<LockGuilds.GuildInfo> info = guilds.lockGuild(owner.id());
             if (info.isPresent() && info.get().factionId() != null
-                    && info.get().factionId().equalsIgnoreCase(target.factionId())) {
+                    && info.get().factionId().equalsIgnoreCase(target.factionId())
+                    && orphanCache.computeIfAbsent(owner.id(), id -> isCharacterOrphaned(id, guilds))) {
                 if (state == LockState.GUILD && isGroupActive(owner, state, group, guilds)) {
                     return MatchOutcome.SKIP_ACTIVE_GROUP;
                 }
@@ -369,7 +380,8 @@ public final class LockBulkUnlocker {
         return MatchOutcome.NO_MATCH;
     }
 
-    private static boolean matchDoorLock(Target target, OwnerCodec.Stored owner, LockGuilds guilds) {
+    private static boolean matchDoorLock(Target target, OwnerCodec.Stored owner, LockGuilds guilds,
+            Map<UUID, Boolean> orphanCache) {
         if (owner == null || !owner.owned()) {
             return false;
         }
@@ -377,11 +389,12 @@ public final class LockBulkUnlocker {
             return target.ownerIds().contains(owner.id());
         }
         // In faction mode, only unlock keyed doors of orphaned (dead/missing/banned/inactive) members.
-        if (owner.marker() == LockOwner.Kind.CHARACTER && guilds.ready() && isCharacterOrphaned(owner.id(), guilds)) {
-            return guilds.lockGuild(owner.id())
+        if (owner.marker() == LockOwner.Kind.CHARACTER && guilds.ready()) {
+            boolean inFaction = guilds.lockGuild(owner.id())
                     .map(LockGuilds.GuildInfo::factionId)
                     .filter(id -> id != null && id.equalsIgnoreCase(target.factionId()))
                     .isPresent();
+            return inFaction && orphanCache.computeIfAbsent(owner.id(), id -> isCharacterOrphaned(id, guilds));
         }
         return false;
     }
