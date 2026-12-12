@@ -11,6 +11,9 @@ commands:
   thievery:
     usage: /<command>
     description: Thievery Command
+  storage:
+    description: Container locks and public storage controls
+    usage: /storage
   robbery:
     description: Robbery commands
   pickpocket:

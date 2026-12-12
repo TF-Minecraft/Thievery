@@ -21,6 +21,11 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.NamespacedKey;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
@@ -363,6 +368,81 @@ class PublicTakesTest {
     }
 
     @Test
+    void publicWarningsFollowSuccessfulNativeOwnerDepositsOnly() {
+        var scheduler = mock(BukkitScheduler.class);
+        bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+        var tasks = new java.util.ArrayList<Runnable>();
+        doAnswer(call -> { tasks.add(call.getArgument(1)); return null; })
+                .when(scheduler).runTask(any(), any(Runnable.class));
+        var data = mock(PersistentDataContainer.class);
+        when(thief.getPersistentDataContainer()).thenReturn(data);
+        var key = NamespacedKey.fromString("thievery:public_warning_" + thiefChar);
+        when(data.getOrDefault(key, PersistentDataType.LONG, 0L)).thenReturn(0L);
+        var click = depositClick(0);
+        var drag = drag();
+        takes.onOwnerClick(click);
+        takes.onOwnerDrag(drag);
+        open();
+        when(click.isShiftClick()).thenReturn(true);
+        takes.onOwnerClick(click);
+        takes.sessions().put(thiefChar, new PublicTakes.Session(top, null, Material.CHEST));
+        takes.onOwnerClick(click);
+        takes.watch(thief, top, Material.CHEST, publicChest(thiefChar));
+        takes.onOwnerClick(click);
+        when(top.getType()).thenReturn(InventoryType.HOPPER);
+        takes.onOwnerClick(click);
+        takes.onOwnerDrag(drag);
+        when(top.getType()).thenReturn(InventoryType.CHEST);
+        when(drag.getRawSlots()).thenReturn(java.util.Set.of(28));
+        takes.onOwnerDrag(drag);
+        takes.onOwnerClick(depositClick(1));
+        var hotbar = takeClick(0);
+        when(hotbar.getAction()).thenReturn(InventoryAction.PICKUP_ALL);
+        takes.onOwnerClick(hotbar);
+        when(hotbar.getAction()).thenReturn(InventoryAction.HOTBAR_SWAP);
+        when(hotbar.getHotbarButton()).thenReturn(-1, 0);
+        takes.onOwnerClick(hotbar);
+        takes.onOwnerClick(hotbar);
+        assertTrue(tasks.isEmpty());
+
+        ItemStack item = stack(Material.DIAMOND, 3);
+        when(item.clone()).thenReturn(item);
+        when(item.isSimilar(item)).thenReturn(true);
+        when(click.getCurrentItem()).thenReturn(item);
+        ItemStack other = stack(Material.STONE, 1);
+        when(top.getStorageContents()).thenReturn(new ItemStack[] {null, other});
+        takes.onOwnerClick(click);
+        Runnable check = tasks.getFirst();
+        check.run(); // disconnected
+        when(thief.isOnline()).thenReturn(true);
+        identity.plays(thief, owner);
+        check.run();
+        identity.plays(thief, thiefChar);
+        check.run(); // no room
+        verify(data, never()).set(any(), any(), any());
+        when(top.getStorageContents()).thenReturn(new ItemStack[] {item});
+        check.run();
+        verify(data).set(key, PersistentDataType.LONG, now[0]);
+        when(data.getOrDefault(key, PersistentDataType.LONG, 0L)).thenReturn(now[0]);
+        check.run(); // two callbacks on one tick
+        takes.onOwnerClick(click);
+        assertEquals(1, tasks.size());
+        now[0] += DAY;
+        when(top.getStorageContents()).thenReturn(new ItemStack[0]);
+        when(drag.getRawSlots()).thenReturn(java.util.Set.of(0));
+        when(drag.getOldCursor()).thenReturn(item);
+        takes.onOwnerDrag(drag);
+        when(hotbar.getAction()).thenReturn(InventoryAction.PLACE_ONE);
+        when(hotbar.getCursor()).thenReturn(item);
+        takes.onOwnerClick(hotbar);
+        assertEquals(3, tasks.size());
+        when(top.getStorageContents()).thenReturn(new ItemStack[] {item});
+        tasks.get(1).run();
+        verify(thief, times(2)).sendMessage(contains("passing hands"));
+        verify(thief).sendMessage(contains("Sneak and left-click"));
+    }
+
+    @Test
     void depositsEarnCreditForWhatTheContainerAccepted() {
         open();
         held.put(8, stack(Material.AIR, 1));
@@ -390,6 +470,12 @@ class PublicTakesTest {
         takes.onClick(depositClick(7));
         assertEquals(0, ledger.credit(owner, thiefChar));
         assertNull(held.get(7));
+        takes.onClick(depositClick(5));
+        verify(thief).sendActionBar(net.kyori.adventure.text.Component.text(PublicTakes.CREDIT));
+        now[0] += 5000;
+        held.put(6, stack(Material.DIAMOND, 1));
+        takes.onClick(depositClick(6));
+        verify(thief, times(2)).sendActionBar(net.kyori.adventure.text.Component.text(PublicTakes.CREDIT));
     }
 
     @Test

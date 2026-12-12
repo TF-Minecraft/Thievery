@@ -13,7 +13,9 @@ import java.util.logging.Logger;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -28,6 +30,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
+import net.tfminecraft.thievery.Thievery;
 import net.tfminecraft.thievery.cache.Cache;
 import net.tfminecraft.thievery.door.ChestOwners;
 import net.tfminecraft.thievery.door.ContainerData;
@@ -51,13 +54,13 @@ import net.tfminecraft.thievery.utils.ThieveryTexts;
  */
 public final class PublicTakes implements Listener {
 
-    static final String LIMIT = "You've already carried off as much from these stores as you can without drawing"
-            + " eyes. Come back in ";
-    static final String NEVER = "That is worth more than you could carry off from these stores without drawing eyes.";
-    static final String UNKNOWN = "You can't tell what that is worth, so you leave it be.";
-    static final String BLOCKED = "You can't take from these stores.";
-    static final String NO_DEPOSIT = "You can't add to these stores.";
-    public static final String NO_BREAKING = "You can't break up someone else's stores while they hold anything.";
+    static final String CREDIT = "Having contributed to these stores, you may take a little more without drawing suspicion.";
+    static final String LIMIT = "You have carried away as much as you dare for now. Come back in ";
+    static final String NEVER = "Something so valuable would hardly go missing unnoticed.";
+    static final String UNKNOWN = "You cannot quite judge its worth. Best leave it where it is.";
+    static final String BLOCKED = "You cannot take from these stores.";
+    static final String NO_DEPOSIT = "You cannot leave anything in these stores.";
+    public static final String NO_BREAKING = "You cannot dismantle another's stores while they hold anything.";
 
     private static final long DAY = 24L * 60L * 60L * 1000L;
     // Container kinds whose deposits earn no credit: they feed machines, not stores.
@@ -85,6 +88,7 @@ public final class PublicTakes implements Listener {
     private final LongSupplier clock;
     private final Logger log;
     private final Set<UUID> introduced = new java.util.HashSet<>();
+    private final Map<UUID, Long> nextCreditHint = new HashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>();
     // The saved ledger could not be read: outsiders take nothing until it is fixed, so no spent allowance returns.
     private final boolean broken;
@@ -192,7 +196,8 @@ public final class PublicTakes implements Listener {
         sessions.put(player.getUniqueId(), session);
         if (plain(session) && standing(player, owner.id()).kind() == Kind.OUTSIDER
                 && introduced.add(player.getUniqueId())) {
-            showControls(player);
+            say(player, ThieveryTexts.WARN + "These stores belong to another. Taking too much may draw attention.");
+            say(player, ThieveryTexts.MUTED + "Use /storage for public chest and barrel controls.");
         }
     }
 
@@ -201,7 +206,13 @@ public final class PublicTakes implements Listener {
     }
 
     public static void showControls(Player player) {
-        say(player, ThieveryTexts.WARN + "Public chests and barrels (/thievery storage) "
+        say(player, ThieveryTexts.WARN + "Container locks " + ThieveryTexts.MUTED
+                + "Sneak and left-click your container to cycle through Private (you), Guild (your guild), "
+                + "Faction (your faction) and Public (anyone). New containers start public.");
+        say(player, ThieveryTexts.WARN + "Public storage " + ThieveryTexts.MUTED
+                + "Others can take your belongings. Outsiders share a limit across the same owner's stores. "
+                + "Contributing goods can let you take more from that owner's public stores.");
+        say(player, ThieveryTexts.WARN + "Public chests and barrels (/storage) "
                 + ThieveryTexts.MUTED + "Left-click takes a stack, right takes half, Shift-right takes one. "
                 + "Items go straight into your inventory. Hold items to place them, right-click to place one, "
                 + "or Shift-click your stack to deposit it.");
@@ -370,6 +381,66 @@ public final class PublicTakes implements Listener {
         }
     }
 
+    // Owners move items natively. Observe the result without cancelling or replaying a transfer.
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onOwnerClick(InventoryClickEvent event) {
+        Inventory top = event.getView().getTopInventory();
+        Session session = session(event.getWhoClicked(), top);
+        if (session == null || !plain(session)) return;
+        Player player = (Player) event.getWhoClicked();
+        if (event.getRawSlot() >= top.getSize()) {
+            if (event.isShiftClick()) observeDeposit(player, session, event.getCurrentItem());
+            return;
+        }
+        switch (event.getAction()) {
+            case PLACE_ALL, PLACE_SOME, PLACE_ONE, SWAP_WITH_CURSOR ->
+                    observeDeposit(player, session, event.getCursor());
+            case HOTBAR_SWAP, HOTBAR_MOVE_AND_READD -> observeDeposit(player, session,
+                    event.getHotbarButton() < 0 ? player.getInventory().getItemInOffHand()
+                            : player.getInventory().getItem(event.getHotbarButton()));
+            default -> { }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onOwnerDrag(InventoryDragEvent event) {
+        Inventory top = event.getView().getTopInventory();
+        Session session = session(event.getWhoClicked(), top);
+        if (session != null && plain(session) && event.getRawSlots().stream().anyMatch(slot -> slot < top.getSize())) {
+            observeDeposit((Player) event.getWhoClicked(), session, event.getOldCursor());
+        }
+    }
+
+    private void observeDeposit(Player player, Session session, ItemStack item) {
+        UUID owner = session.owner();
+        if (owner == null || !LockAccess.isOwner(player, LockOwner.character(owner)) || empty(item)) return;
+        NamespacedKey key = NamespacedKey.fromString("thievery:public_warning_" + owner);
+        long now = clock.getAsLong();
+        long last = player.getPersistentDataContainer().getOrDefault(key, PersistentDataType.LONG, 0L);
+        if (last != 0 && now - last < DAY) return;
+        ItemStack sample = item.clone();
+        int before = count(session.top(), sample);
+        Bukkit.getScheduler().runTask(Thievery.getInstance(), () -> {
+            if (!player.isOnline() || !LockAccess.isOwner(player, LockOwner.character(owner))
+                    || count(session.top(), sample) <= before) return;
+            var data = player.getPersistentDataContainer();
+            if (data.getOrDefault(key, PersistentDataType.LONG, 0L) != last) return;
+            data.set(key, PersistentDataType.LONG, now);
+            say(player, ThieveryTexts.WARN + "You leave your belongings within easy reach of passing hands."
+                    + " Perhaps it would be wise to secure them.");
+            if (last == 0) say(player, ThieveryTexts.MUTED
+                    + "Sneak and left-click your container to change its lock. Use /storage for more information.");
+        });
+    }
+
+    private static int count(Inventory top, ItemStack sample) {
+        int total = 0;
+        for (ItemStack stack : top.getStorageContents()) {
+            if (stack != null && sample.isSimilar(stack)) total += stack.getAmount();
+        }
+        return total;
+    }
+
     // Paper computes the new cursor before the drag and applies the slot writes after the event.
     // Only a successful, container-only distribution may earn credit.
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -394,6 +465,7 @@ public final class PublicTakes implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         sessions.remove(event.getPlayer().getUniqueId());
         introduced.remove(event.getPlayer().getUniqueId());
+        nextCreditHint.remove(event.getPlayer().getUniqueId());
     }
 
     private Session session(HumanEntity who, Inventory top) {
@@ -494,7 +566,11 @@ public final class PublicTakes implements Listener {
         }
         if (unit > 0) {
             ledger.deposit(session.owner(), standing.taker(), unit * moved);
-            hint(player, "Your deposit counts towards future withdrawals.");
+            long now = clock.getAsLong();
+            if (now >= nextCreditHint.getOrDefault(player.getUniqueId(), Long.MIN_VALUE)) {
+                nextCreditHint.put(player.getUniqueId(), now + 5000);
+                hint(player, CREDIT);
+            }
         }
     }
 
