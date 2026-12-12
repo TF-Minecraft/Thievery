@@ -61,6 +61,11 @@ public final class OwnedLocks {
         revision++;
     }
 
+    /** The indexed lock entry for a file path, if present. */
+    public static synchronized java.util.Optional<Lock> get(Path path) {
+        return java.util.Optional.ofNullable(LOCKS.get(key(path)));
+    }
+
     /**
      * Records what a file now holds: kept when its stored owner is marked as a character, dropped otherwise.
      * {@code owner} is null for an unreadable record; {@code world} is where it was written, or null. The same block

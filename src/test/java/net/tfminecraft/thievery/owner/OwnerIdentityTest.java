@@ -63,6 +63,7 @@ class OwnerIdentityTest {
         assertTrue(OwnerIdentity.info(kira).isEmpty());
         assertTrue(OwnerIdentity.heir(account).isEmpty());
         assertFalse(OwnerIdentity.accountKnown(account));
+        assertTrue(OwnerIdentity.accountCharacters(account).isEmpty());
         traits.when(TraitChecker::characterApiAvailable).thenReturn(true);
         characters.when(Characters::available).thenReturn(false);
         assertFalse(OwnerIdentity.available());
@@ -70,6 +71,7 @@ class OwnerIdentityTest {
         assertTrue(OwnerIdentity.info(null).isEmpty());
         assertTrue(OwnerIdentity.heir(null).isEmpty());
         assertFalse(OwnerIdentity.accountKnown(null));
+        assertTrue(OwnerIdentity.accountCharacters(null).isEmpty());
         characters.verify(() -> Characters.info(any()), never());
     }
 
@@ -90,6 +92,7 @@ class OwnerIdentityTest {
         assertEquals(Optional.of(info), OwnerIdentity.info(kira));
         assertEquals(Optional.of(kira), OwnerIdentity.heir(account));
         assertTrue(OwnerIdentity.accountKnown(account));
+        assertEquals(Optional.of(List.of()), OwnerIdentity.accountCharacters(account));
         assertFalse(OwnerIdentity.accountKnown(kira));
         characters.when(Characters::legacyHeirsReady).thenReturn(false);
         assertTrue(OwnerIdentity.heir(account).isEmpty());
