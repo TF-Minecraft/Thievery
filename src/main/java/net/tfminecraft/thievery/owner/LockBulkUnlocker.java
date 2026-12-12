@@ -473,15 +473,20 @@ public final class LockBulkUnlocker {
             Map<Path, ContainerMatch> allMatching) {
         List<ContainerMatch> snapshot = new ArrayList<>(matched.values());
         for (ContainerMatch match : snapshot) {
-            // 1. Expand indexed double-chest partners even when their chunk is unloaded.
+            // 1. Expand indexed double-chest partners even when their chunk is unloaded, validating adjacency and world.
             Optional<OwnedLocks.Lock> indexed = OwnedLocks.get(match.path());
             if (indexed.isPresent() && indexed.get().partner() != null) {
                 Coords partnerCoords = parseBlockCoords(indexed.get().partner());
-                Path partnerPath = containerPath(partnerCoords.x(), partnerCoords.y(), partnerCoords.z())
-                        .toAbsolutePath().normalize();
-                ContainerMatch partner = allMatching.get(partnerPath);
-                if (partner != null) {
-                    matched.putIfAbsent(partnerPath, partner);
+                if (partnerCoords != null && isHorizontallyAdjacent(match.coords(), partnerCoords)) {
+                    Path partnerPath = containerPath(partnerCoords.x(), partnerCoords.y(), partnerCoords.z())
+                            .toAbsolutePath().normalize();
+                    Optional<OwnedLocks.Lock> partnerIndexed = OwnedLocks.get(partnerPath);
+                    boolean sameWorld = partnerIndexed.isEmpty() || partnerIndexed.get().world() == null
+                            || partnerIndexed.get().world().equals(world.getName());
+                    ContainerMatch partner = sameWorld ? allMatching.get(partnerPath) : null;
+                    if (partner != null) {
+                        matched.putIfAbsent(partnerPath, partner);
+                    }
                 }
             }
             // 2. Also inspect loaded double chests in case the pair was not sighted in OwnedLocks yet.
@@ -631,6 +636,10 @@ public final class LockBulkUnlocker {
 
     private static String formatLocation(Location loc) {
         return loc.getWorld().getName() + " " + loc.getBlockX() + " " + loc.getBlockY() + " " + loc.getBlockZ();
+    }
+
+    private static boolean isHorizontallyAdjacent(Coords a, Coords b) {
+        return a.y() == b.y() && Math.abs(a.x() - b.x()) + Math.abs(a.z() - b.z()) == 1;
     }
 
     static Coords parseBlockCoords(String fileName) {

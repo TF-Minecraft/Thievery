@@ -540,7 +540,29 @@ class LockBulkUnlockerTest {
         LockBulkUnlocker.RadiusScope unloadedTight = LockBulkUnlocker.RadiusScope.around(new Location(world, 40.0, 64.5, 0.5), 1.0);
         // Partner matches -> both halves included even though chunk (2, 0) is unloaded
         assertEquals(2, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
+        // Partner indexed in same world -> still included
+        OwnedLocks.put(LockStores.Store.CONTAINERS, unloadedRight,
+                OwnerCodec.store(LockOwner.character(dead)), LockState.PRIVATE, world.getName());
+        assertEquals(2, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
+        // Partner indexed with null world -> still included
+        OwnedLocks.remove(unloadedRight);
+        OwnedLocks.put(LockStores.Store.CONTAINERS, unloadedRight,
+                OwnerCodec.store(LockOwner.character(dead)), LockState.PRIVATE, null);
+        assertEquals(2, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
+        // Partner indexed in another world -> excluded
+        OwnedLocks.put(LockStores.Store.CONTAINERS, unloadedRight,
+                OwnerCodec.store(LockOwner.character(dead)), LockState.PRIVATE, otherWorld.getName());
+        assertEquals(1, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
+        OwnedLocks.remove(unloadedRight);
+        // Stale non-adjacent (different x/z or different y) and malformed partner names -> excluded
+        OwnedLocks.seen(OwnedLocks.get(unloadedLeft).orElseThrow(), world.getName(), "CHEST", "45_64_0.json");
+        assertEquals(1, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
+        OwnedLocks.seen(OwnedLocks.get(unloadedLeft).orElseThrow(), world.getName(), "CHEST", "41_65_0.json");
+        assertEquals(1, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
+        OwnedLocks.seen(OwnedLocks.get(unloadedLeft).orElseThrow(), world.getName(), "CHEST", "bad.json");
+        assertEquals(1, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
         // Partner owned by someone else -> only left half included (partner == null branch)
+        OwnedLocks.seen(OwnedLocks.get(unloadedLeft).orElseThrow(), world.getName(), "CHEST", "41_64_0.json");
         writeContainer(41, 64, 0, LockOwner.character(UUID.randomUUID()), LockState.PRIVATE, null);
         assertEquals(1, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
         Files.deleteIfExists(unloadedLeft);
