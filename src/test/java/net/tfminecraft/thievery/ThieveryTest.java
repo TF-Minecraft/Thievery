@@ -291,6 +291,8 @@ class ThieveryTest {
         verify(configs.constructed().getFirst()).loadConfig(new File(plugin.getDataFolder(), "config.yml"));
         verify(categories.constructed().getFirst()).load(new File(plugin.getDataFolder(), "categories.yml"));
         assertEquals("/<command>", plugin.getCommand("thievery").getUsage());
+        assertTrue(plugin.getCommand("storage").execute(ordinary, "storage", new String[] {"reload"}));
+        assertTrue(plugin.getCommand("storage").tabComplete(ordinary, "storage", new String[] {""}).isEmpty());
         assertInstanceOf(CommandManager.class, plugin.getCommand("thievery").getExecutor());
         assertSame(plugin.getCommand("thievery").getExecutor(), plugin.getCommand("thievery").getTabCompleter());
         assertInstanceOf(RobberyCommand.class, plugin.getCommand("robbery").getExecutor());

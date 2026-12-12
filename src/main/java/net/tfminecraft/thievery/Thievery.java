@@ -108,6 +108,9 @@ public class Thievery extends JavaPlugin {
                 riskSetService, clearCluesManager, lockAdminCommand);
         getCommand("thievery").setExecutor(commandManager);
         getCommand("thievery").setTabCompleter(commandManager);
+        getCommand("storage").setExecutor((sender, command, label, args) ->
+                commandManager.onCommand(sender, command, label, new String[] {"storage"}));
+        getCommand("storage").setTabCompleter((sender, command, alias, args) -> java.util.List.of());
         getCommand("robbery").setExecutor(new RobberyCommand(robberyManager));
         getCommand("robbery").setTabCompleter(new RobberyCommand(robberyManager));
         getCommand("pickpocket").setExecutor(new PickpocketCommand(pickpocketManager));

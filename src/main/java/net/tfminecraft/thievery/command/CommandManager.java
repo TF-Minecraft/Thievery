@@ -202,7 +202,7 @@ public class CommandManager implements CommandExecutor, TabCompleter {
                 msg(player, ThieveryTexts.WARN + "/thievery locks setowner <character|uuid|server> " + ThieveryTexts.MUTED
                         + "- Set the owner of the lock you look at");
             }
-            msg(player, ThieveryTexts.WARN + "/thievery storage - Public chest and barrel controls");
+            msg(player, ThieveryTexts.WARN + "/storage - Container locks and public storage controls");
             msg(player, ThieveryTexts.WARN + "/thievery loadout " + ThieveryTexts.MUTED + "- Open thievery category loadout");
             msg(player, ThieveryTexts.WARN + "/thievery clearclues " + ThieveryTexts.MUTED + "- Clear clues on a door or container");
             return true;
