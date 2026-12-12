@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.logging.Logger;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Player;
@@ -23,6 +24,7 @@ import org.mockbukkit.mockbukkit.MockBukkit;
 import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.testsupport.FactionFixture;
 import net.tfminecraft.thievery.testsupport.FakeGuilds;
+import net.tfminecraft.tlibs.character.CharacterStatus;
 
 class LockBulkUnlockerTest {
 
@@ -110,11 +112,15 @@ class LockBulkUnlockerTest {
     }
 
     @Test
-    void unlocksDisbandedAndLiveFactionLocksWithoutTouchingOtherFactions() throws Exception {
-        UUID member = UUID.randomUUID();
+    void unlocksDisbandedAndOrphanedFactionLocksWithoutTouchingActiveMembersOrOtherFactions() throws Exception {
+        UUID activeMember = UUID.randomUUID();
+        UUID deadMember = UUID.randomUUID();
         UUID formerMember = UUID.randomUUID();
         UUID outsider = UUID.randomUUID();
-        guilds.member(member, "g-iron", "ironclad");
+        identity.identity().when(() -> OwnerIdentity.info(deadMember))
+                .thenReturn(java.util.Optional.of(FactionFixture.info(deadMember, UUID.randomUUID(), CharacterStatus.DEAD)));
+        guilds.member(activeMember, "g-iron", "ironclad");
+        guilds.member(deadMember, "g-iron", "ironclad");
         guilds.member(outsider, "g-gold", "goldcrest");
 
         // Disbanded faction: no members in guilds, only stored lockGroup
@@ -131,18 +137,28 @@ class LockBulkUnlockerTest {
         assertFalse(Files.exists(disbandedDisplay));
         assertTrue(Files.exists(otherFactionChest));
 
-        // Live faction: unlocks member's private chest, keyed door, and faction chest, but not a chest bound to goldcrest
-        Path memberPrivate = writeContainer(30, 64, 30, LockOwner.character(member), LockState.PRIVATE, null);
-        Path memberDoor = writeDoor(31, 64, 30, LockOwner.character(member));
-        Path memberOtherBound = writeContainer(32, 64, 30, LockOwner.character(member), LockState.FACTION, "goldcrest");
+        // Live faction: unlocks FACTION-bound chest + dead member's private chest & door,
+        // while preserving active member's private chest, door, active guild chest, and other-faction chest.
+        Path factionBoundChest = writeContainer(29, 64, 30, LockOwner.character(activeMember), LockState.FACTION, "ironclad");
+        Path activePrivate = writeContainer(30, 64, 30, LockOwner.character(activeMember), LockState.PRIVATE, null);
+        Path activeDoor = writeDoor(31, 64, 30, LockOwner.character(activeMember));
+        Path deadPrivate = writeContainer(32, 64, 30, LockOwner.character(deadMember), LockState.PRIVATE, null);
+        Path deadDoor = writeDoor(33, 64, 30, LockOwner.character(deadMember));
+        Path deadActiveGuild = writeContainer(34, 64, 30, LockOwner.character(deadMember), LockState.GUILD, "g-iron");
+        Path memberOtherBound = writeContainer(35, 64, 30, LockOwner.character(deadMember), LockState.FACTION, "goldcrest");
 
         LockBulkUnlocker.Result liveRes = unlocker.run(
                 staff, LockBulkUnlocker.Target.faction("ironclad", "faction ironclad"), null, false);
         LockFileWriter.flush();
-        assertEquals(1, liveRes.containers());
+        assertEquals(2, liveRes.containers());
         assertEquals(1, liveRes.doors());
-        assertFalse(Files.exists(memberPrivate));
-        assertFalse(Files.exists(memberDoor));
+        assertEquals(1, liveRes.skippedActiveGroupLocks());
+        assertFalse(Files.exists(factionBoundChest));
+        assertFalse(Files.exists(deadPrivate));
+        assertFalse(Files.exists(deadDoor));
+        assertTrue(Files.exists(activePrivate), "Active member's PRIVATE chest must not be unlocked");
+        assertTrue(Files.exists(activeDoor), "Active member's keyed door must not be unlocked");
+        assertTrue(Files.exists(deadActiveGuild), "Active guild lock must be skipped");
         assertTrue(Files.exists(memberOtherBound), "Lock bound to another faction must not be unlocked");
     }
 
@@ -150,7 +166,11 @@ class LockBulkUnlockerTest {
     void radiusScopeFiltersByDistanceWorldAndLoadedDisplays() throws Exception {
         UUID owner = UUID.randomUUID();
 
+        // Place an actual chest at (5,64,5) in world; leave (7,64,5) as AIR (simulating unsighted lock in another world)
+        world.loadChunk(0, 0);
+        world.getBlockAt(5, 64, 5).setType(Material.CHEST);
         Path nearChest = writeContainer(5, 64, 5, LockOwner.character(owner), LockState.PRIVATE, null);
+        Path unsightedOtherWorldChest = writeContainer(7, 64, 5, LockOwner.character(owner), LockState.PRIVATE, null);
         Path farChest = writeContainer(200, 64, 200, LockOwner.character(owner), LockState.PRIVATE, null);
         Path otherWorldChest = writeContainer(6, 64, 5, LockOwner.character(owner), LockState.PRIVATE, null);
         OwnedLocks.put(LockStores.Store.CONTAINERS, otherWorldChest,
@@ -170,6 +190,7 @@ class LockBulkUnlockerTest {
         assertEquals(1, result.skippedUnloadedDisplays());
         assertFalse(Files.exists(nearChest));
         assertFalse(Files.exists(nearDisplay));
+        assertTrue(Files.exists(unsightedOtherWorldChest), "Unsighted lock where block is AIR in this world must not match");
         assertTrue(Files.exists(farChest));
         assertTrue(Files.exists(otherWorldChest));
         assertTrue(Files.exists(unloadedDisplay));

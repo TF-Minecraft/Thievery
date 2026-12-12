@@ -544,8 +544,21 @@ class LockAdminCommandTest {
         UUID deadChar = UUID.randomUUID();
         identity.identity().when(() -> OwnerIdentity.info(deadChar))
                 .thenReturn(Optional.of(FactionFixture.info(deadChar, UUID.randomUUID(), CharacterStatus.DEAD)));
+        world.loadChunk(0, 0);
+        world.getBlockAt(12, 64, 10).setType(Material.CHEST);
+        world.getBlockAt(13, 64, 10).setType(Material.OAK_DOOR);
         Path chest = writeIsolatedContainer(isolated, 12, 64, 10, LockOwner.character(deadChar), LockState.PRIVATE, null);
         Path door = writeIsolatedDoor(isolated, 13, 64, 10, LockOwner.character(deadChar));
+
+        // Helper cannot bulk-unlock an active living character or an active faction
+        UUID livingChar = UUID.randomUUID();
+        identity.guilds.member(livingChar, "inc-live", "active_realm");
+        bulkCmd.handle(helper, new String[] { "unlock", "owner", livingChar.toString() });
+        assertTrue(said.stream().anyMatch(s -> s.contains("active living character")));
+        said.clear();
+        bulkCmd.handle(helper, new String[] { "unlock", "faction", "active_realm" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("still active")));
+        said.clear();
 
         // Dry run by raw UUID + radius does not mutate or write audit log
         bulkCmd.handle(helper, new String[] { "unlock", "owner", deadChar.toString(), "radius", "20", "dryrun" });

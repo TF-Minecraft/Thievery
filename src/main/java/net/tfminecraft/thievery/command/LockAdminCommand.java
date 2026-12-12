@@ -284,6 +284,9 @@ public final class LockAdminCommand {
         LockBulkUnlocker.Result result;
         try {
             result = new LockBulkUnlocker(storesSupplier.get(), log).run(sender, target, scope, dryRun);
+        } catch (IllegalStateException e) {
+            msg(sender, ThieveryTexts.ERROR + e.getMessage());
+            return;
         } catch (IOException e) {
             log.warning("Bulk lock unlock failed: " + e.getMessage());
             msg(sender, ThieveryTexts.ERROR + "[Thievery] Could not scan lock files: " + e.getMessage());
@@ -334,24 +337,31 @@ public final class LockAdminCommand {
     }
 
     private LockBulkUnlocker.Target resolveBulkOwner(CommandSender sender, String spec) {
+        boolean isAdmin = sender.hasPermission("thievery.admin");
+        var guilds = LockGuildBridge.get();
         UUID id = parseUuid(spec);
         if (id != null) {
             Optional<CharacterInfo> info = OwnerIdentity.info(id);
             if (info.isPresent()) {
+                if (!isAdmin && !LockBulkUnlocker.isCharacterOrphaned(id, guilds)) {
+                    msg(sender, ThieveryTexts.ERROR + LockOwnerNames.staffLabel(LockOwner.character(id))
+                            + " is an active living character. Helpers can only bulk-unlock orphaned (dead, missing,"
+                            + " banned, or inactive) owners.");
+                    return null;
+                }
                 return LockBulkUnlocker.Target.owner(Set.of(id),
                         "owner " + LockOwnerNames.staffLabel(LockOwner.character(id)));
             }
             Optional<List<CharacterInfo>> accountChars = OwnerIdentity.accountCharacters(id);
             if (accountChars.isPresent() && !accountChars.get().isEmpty()) {
-                Set<UUID> ids = new LinkedHashSet<>();
-                ids.add(id);
-                for (CharacterInfo ch : accountChars.get()) {
-                    ids.add(ch.ref().characterId());
-                }
-                String name = Bukkit.getOfflinePlayer(id).getName();
-                String label = "account " + (name == null ? id : name + " (" + id + ")")
-                        + " (" + accountChars.get().size() + " character(s))";
-                return LockBulkUnlocker.Target.owner(ids, label);
+                return resolveAccountOwner(sender, id, Bukkit.getOfflinePlayer(id).getName(),
+                        accountChars.get(), isAdmin, guilds);
+            }
+            if (!isAdmin && !LockBulkUnlocker.isAccountOrphaned(id, guilds)
+                    && Bukkit.getOfflinePlayer(id).isOnline()) {
+                msg(sender, ThieveryTexts.ERROR + "Account " + id + " is currently online."
+                        + " Helpers can only bulk-unlock orphaned owners.");
+                return null;
             }
             return LockBulkUnlocker.Target.owner(Set.of(id), "owner UUID " + id);
         }
@@ -360,6 +370,12 @@ public final class LockAdminCommand {
             List<CharacterInfo> matches = CharacterNames.findAll(spec);
             if (matches.size() == 1) {
                 UUID charId = matches.getFirst().ref().characterId();
+                if (!isAdmin && !LockBulkUnlocker.isCharacterOrphaned(charId, guilds)) {
+                    msg(sender, ThieveryTexts.ERROR + LockOwnerNames.staffLabel(LockOwner.character(charId))
+                            + " is an active living character. Helpers can only bulk-unlock orphaned (dead, missing,"
+                            + " banned, or inactive) owners.");
+                    return null;
+                }
                 return LockBulkUnlocker.Target.owner(Set.of(charId),
                         "owner " + LockOwnerNames.staffLabel(LockOwner.character(charId)));
             }
@@ -378,33 +394,67 @@ public final class LockAdminCommand {
             }
         }
 
-        @SuppressWarnings("deprecation")
-        OfflinePlayer offline = Bukkit.getOfflinePlayer(spec);
-        UUID accountId = offline.getUniqueId();
-        Optional<List<CharacterInfo>> accountChars = OwnerIdentity.accountCharacters(accountId);
-        boolean hasChars = accountChars.isPresent() && !accountChars.get().isEmpty();
-        if (offline.isOnline() || offline.hasPlayedBefore() || hasChars) {
-            Set<UUID> ids = new LinkedHashSet<>();
-            ids.add(accountId);
-            if (hasChars) {
-                for (CharacterInfo ch : accountChars.get()) {
-                    ids.add(ch.ref().characterId());
-                }
-            }
+        // Avoid blocking Mojang HTTP lookup on the main thread: check online and cached players only.
+        OfflinePlayer offline = Bukkit.getPlayerExact(spec);
+        if (offline == null) {
+            offline = Bukkit.getOfflinePlayerIfCached(spec);
+        }
+        if (offline != null) {
+            UUID accountId = offline.getUniqueId();
+            Optional<List<CharacterInfo>> accountChars = OwnerIdentity.accountCharacters(accountId);
+            List<CharacterInfo> chars = accountChars.orElse(List.of());
             String name = offline.getName() == null ? spec : offline.getName();
-            String charNote = hasChars ? " (" + accountChars.get().size() + " character(s))" : "";
-            return LockBulkUnlocker.Target.owner(ids, "player " + name + charNote);
+            if (!chars.isEmpty()) {
+                return resolveAccountOwner(sender, accountId, name, chars, isAdmin, guilds);
+            }
+            if (!isAdmin && !LockBulkUnlocker.isAccountOrphaned(accountId, guilds)) {
+                msg(sender, ThieveryTexts.ERROR + "Player " + name
+                        + " is not banned or inactive. Helpers can only bulk-unlock orphaned owners.");
+                return null;
+            }
+            return LockBulkUnlocker.Target.owner(Set.of(accountId), "player " + name);
         }
 
-        msg(sender, ThieveryTexts.ERROR + "No character or known player named " + spec
+        msg(sender, ThieveryTexts.ERROR + "No character or cached player named " + spec
                 + ". Use a character or account UUID instead.");
         return null;
     }
 
+    private LockBulkUnlocker.Target resolveAccountOwner(CommandSender sender, UUID accountId, String accountName,
+            List<CharacterInfo> chars, boolean isAdmin, net.tfminecraft.thievery.owner.LockGuilds guilds) {
+        boolean accountOrphaned = LockBulkUnlocker.isAccountOrphaned(accountId, guilds);
+        Set<UUID> ids = new LinkedHashSet<>();
+        if (isAdmin || accountOrphaned) {
+            ids.add(accountId);
+        }
+        int matchedChars = 0;
+        for (CharacterInfo ch : chars) {
+            UUID cid = ch.ref().characterId();
+            if (isAdmin || accountOrphaned || !ch.alive()) {
+                ids.add(cid);
+                matchedChars++;
+            }
+        }
+        String display = accountName == null ? accountId.toString() : accountName;
+        if (ids.isEmpty()) {
+            msg(sender, ThieveryTexts.ERROR + "Player " + display
+                    + " has no orphaned (dead, missing, banned, or inactive) characters."
+                    + " Only admins can bulk-unlock active owners' locks.");
+            return null;
+        }
+        return LockBulkUnlocker.Target.owner(ids, "player " + display + " (" + matchedChars + " character(s))");
+    }
+
     private LockBulkUnlocker.Target resolveBulkFaction(CommandSender sender, String spec) {
+        boolean isAdmin = sender.hasPermission("thievery.admin");
         if (LockGuildBridge.get().ready()) {
             Optional<String> canonical = LockGuildBridge.get().findFactionId(spec);
             if (canonical.isPresent()) {
+                if (!isAdmin && LockGuildBridge.get().factionExists(canonical.get())) {
+                    msg(sender, ThieveryTexts.ERROR + "Faction '" + canonical.get()
+                            + "' is still active. Helpers can only bulk-unlock disbanded factions.");
+                    return null;
+                }
                 return LockBulkUnlocker.Target.faction(canonical.get(), "faction " + canonical.get());
             }
             msg(sender, ThieveryTexts.MUTED + "[Thievery] No active faction matches '" + spec

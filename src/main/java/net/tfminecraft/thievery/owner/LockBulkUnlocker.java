@@ -16,11 +16,13 @@ import java.util.logging.Logger;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.Chest;
 import org.bukkit.block.Container;
 import org.bukkit.block.DoubleChest;
+import org.bukkit.block.data.Openable;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.HumanEntity;
@@ -34,6 +36,7 @@ import net.tfminecraft.thievery.door.ContainerDataManager;
 import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.door.LockStateLog;
 import net.tfminecraft.thievery.steal.FurnitureLockHelper;
+import net.tfminecraft.tlibs.character.CharacterInfo;
 
 /**
  * Bulk-unlocks orphaned private, keyed, or faction locks across all four lock stores (containers, doors, display
@@ -42,6 +45,7 @@ import net.tfminecraft.thievery.steal.FurnitureLockHelper;
 public final class LockBulkUnlocker {
 
     public static final int MAX_SAMPLES = 8;
+    private static final long DAY_MS = 86_400_000L;
 
     public enum Mode {
         OWNER,
@@ -173,7 +177,7 @@ public final class LockBulkUnlocker {
                     }
                     MatchOutcome outcome = matchStateLock(target, record.owner(), record.state(), record.group(), guilds);
                     if (outcome == MatchOutcome.SKIP_ACTIVE_GROUP) {
-                        if (inBlockScope(file.path(), coords, scope)) {
+                        if (inBlockScope(LockStores.Store.CONTAINERS, file.path(), coords, scope)) {
                             skippedActiveGroup++;
                         }
                         continue;
@@ -185,7 +189,7 @@ public final class LockBulkUnlocker {
                     if (allMatchingContainers != null) {
                         allMatchingContainers.put(file.path().toAbsolutePath().normalize(), match);
                     }
-                    if (inBlockScope(file.path(), coords, scope)) {
+                    if (inBlockScope(LockStores.Store.CONTAINERS, file.path(), coords, scope)) {
                         matchedContainers.put(file.path().toAbsolutePath().normalize(), match);
                     }
                 }
@@ -204,7 +208,7 @@ public final class LockBulkUnlocker {
                     if (!matchDoorLock(target, record.owner(), guilds)) {
                         continue;
                     }
-                    if (inBlockScope(file.path(), coords, scope)) {
+                    if (inBlockScope(LockStores.Store.DOORS, file.path(), coords, scope)) {
                         matchedDoors.add(new DoorMatch(file.path(), coords));
                     }
                 }
@@ -340,20 +344,24 @@ public final class LockBulkUnlocker {
             return MatchOutcome.MATCH;
         }
 
-        // Mode.FACTION
+        // Mode.FACTION:
+        // 1. Always match FACTION-state locks explicitly bound to this faction ID (handles disbanded factions).
         if (state == LockState.FACTION && group != null && group.equalsIgnoreCase(target.factionId())) {
             return MatchOutcome.MATCH;
         }
-        // If bound to a different faction/guild, do not unlock it under this faction's bulk unlock.
+        // Never unlock a lock explicitly bound to another faction.
         if (state == LockState.FACTION && group != null) {
             return MatchOutcome.NO_MATCH;
         }
-        if (owner.marker() == LockOwner.Kind.CHARACTER && guilds.ready()) {
+        // 2. For PRIVATE/unbound-FACTION/disbanded-GUILD locks owned by members of this faction, only match
+        //    if the owner is orphaned (dead, missing, banned, or inactive) so active players' personal storage
+        //    and active guild chests are never exposed.
+        if (owner.marker() == LockOwner.Kind.CHARACTER && guilds.ready() && isCharacterOrphaned(owner.id(), guilds)) {
             Optional<LockGuilds.GuildInfo> info = guilds.lockGuild(owner.id());
             if (info.isPresent() && info.get().factionId() != null
                     && info.get().factionId().equalsIgnoreCase(target.factionId())) {
-                if (state == LockState.GUILD && group != null && !group.equals(info.get().incarnation())) {
-                    return MatchOutcome.NO_MATCH;
+                if (state == LockState.GUILD && isGroupActive(owner, state, group, guilds)) {
+                    return MatchOutcome.SKIP_ACTIVE_GROUP;
                 }
                 return MatchOutcome.MATCH;
             }
@@ -368,13 +376,50 @@ public final class LockBulkUnlocker {
         if (target.mode() == Mode.OWNER) {
             return target.ownerIds().contains(owner.id());
         }
-        if (owner.marker() == LockOwner.Kind.CHARACTER && guilds.ready()) {
+        // In faction mode, only unlock keyed doors of orphaned (dead/missing/banned/inactive) members.
+        if (owner.marker() == LockOwner.Kind.CHARACTER && guilds.ready() && isCharacterOrphaned(owner.id(), guilds)) {
             return guilds.lockGuild(owner.id())
                     .map(LockGuilds.GuildInfo::factionId)
                     .filter(id -> id != null && id.equalsIgnoreCase(target.factionId()))
                     .isPresent();
         }
         return false;
+    }
+
+    /** Whether a character is orphaned: dead, missing, unknown, or on a banned/inactive account. */
+    public static boolean isCharacterOrphaned(UUID characterId, LockGuilds guilds) {
+        if (characterId == null) {
+            return false;
+        }
+        Optional<CharacterInfo> info = OwnerIdentity.info(characterId);
+        if (info.isEmpty()) {
+            // Character record no longer exists (purged/unknown) — orphaned when identity provider is available.
+            return OwnerIdentity.available();
+        }
+        if (!info.get().alive()) {
+            return true;
+        }
+        return isAccountOrphaned(info.get().ref().ownerId(), guilds);
+    }
+
+    /** Whether a Minecraft account is orphaned: banned, or offline past SimpleFactions' inactivity threshold. */
+    public static boolean isAccountOrphaned(UUID accountId, LockGuilds guilds) {
+        if (accountId == null) {
+            return false;
+        }
+        OfflinePlayer account = Bukkit.getOfflinePlayer(accountId);
+        if (account.isBanned()) {
+            return true;
+        }
+        if (account.isOnline()) {
+            return false;
+        }
+        long lastSeen = account.getLastSeen();
+        if (lastSeen <= 0 || !guilds.ready()) {
+            return false;
+        }
+        long daysOffline = Math.max(0L, System.currentTimeMillis() - lastSeen) / DAY_MS;
+        return guilds.accountInactive((int) Math.min(Integer.MAX_VALUE, daysOffline));
     }
 
     private static boolean isGroupActive(OwnerCodec.Stored owner, LockState state, String group, LockGuilds guilds) {
@@ -398,16 +443,34 @@ public final class LockBulkUnlocker {
         return info.get().factionId() != null && guilds.factionExists(info.get().factionId());
     }
 
-    private static boolean inBlockScope(Path path, Coords coords, RadiusScope scope) {
+    private static boolean inBlockScope(LockStores.Store store, Path path, Coords coords, RadiusScope scope) {
         if (scope == null) {
             return true;
         }
-        Optional<OwnedLocks.Lock> indexed = OwnedLocks.get(path);
-        if (indexed.isPresent() && indexed.get().world() != null
-                && !indexed.get().world().equals(scope.world().getName())) {
+        if (!scope.containsBlock(coords.x(), coords.y(), coords.z())) {
             return false;
         }
-        return scope.containsBlock(coords.x(), coords.y(), coords.z());
+        Optional<OwnedLocks.Lock> indexed = OwnedLocks.get(path);
+        if (indexed.isPresent() && indexed.get().world() != null) {
+            return indexed.get().world().equals(scope.world().getName());
+        }
+        // Lock files store no world. When the chunk is loaded in the scope's world, require the block there to
+        // actually be a matching container/door so a same-coordinate lock from another world is not matched.
+        if (scope.world().isChunkLoaded(coords.x() >> 4, coords.z() >> 4)) {
+            return blockMatchesStore(scope.world(), coords, store);
+        }
+        return false;
+    }
+
+    private static boolean blockMatchesStore(World world, Coords c, LockStores.Store store) {
+        Block block = world.getBlockAt(c.x(), c.y(), c.z());
+        if (store == LockStores.Store.CONTAINERS) {
+            return block.getState() instanceof Container;
+        }
+        if (store == LockStores.Store.DOORS) {
+            return block.getBlockData() instanceof Openable;
+        }
+        return false;
     }
 
     private void includeLoadedDoubleChestPartners(World world, Map<Path, ContainerMatch> matched,
@@ -447,7 +510,7 @@ public final class LockBulkUnlocker {
 
     private void unlockContainer(Player playerActor, RadiusScope scope, ContainerMatch match) {
         Coords c = match.coords();
-        World world = resolveBlockWorld(match.path(), scope);
+        World world = resolveBlockWorld(LockStores.Store.CONTAINERS, match.path(), c, scope);
         String worldName = world == null ? null : world.getName();
         closeLoadedContainerViewers(world, c);
         ContainerDataManager.evictOwnerCache(c.x(), c.y(), c.z());
@@ -465,7 +528,7 @@ public final class LockBulkUnlocker {
 
     private void unlockDoor(RadiusScope scope, DoorMatch match) {
         Coords c = match.coords();
-        World world = resolveBlockWorld(match.path(), scope);
+        World world = resolveBlockWorld(LockStores.Store.DOORS, match.path(), c, scope);
         String worldName = world == null ? null : world.getName();
         LockFileWriter.delete(match.path(), "Failed to bulk-unlock door " + match.path() + ": ",
                 () -> OwnedLocks.refresh(LockStores.Store.DOORS, match.path(), worldName));
@@ -496,13 +559,15 @@ public final class LockBulkUnlocker {
         LockQuarantine.resolved(where, FurnitureLockHelper.quarantinePath(furniture));
     }
 
-    private static World resolveBlockWorld(Path path, RadiusScope scope) {
-        if (scope != null && scope.world() != null) {
-            return scope.world();
-        }
+    private static World resolveBlockWorld(LockStores.Store store, Path path, Coords coords, RadiusScope scope) {
         Optional<OwnedLocks.Lock> indexed = OwnedLocks.get(path);
         if (indexed.isPresent() && indexed.get().world() != null) {
             return Bukkit.getWorld(indexed.get().world());
+        }
+        if (scope != null && scope.world() != null
+                && scope.world().isChunkLoaded(coords.x() >> 4, coords.z() >> 4)
+                && blockMatchesStore(scope.world(), coords, store)) {
+            return scope.world();
         }
         return null;
     }
