@@ -544,10 +544,11 @@ class LockBulkUnlockerTest {
         OwnedLocks.put(LockStores.Store.CONTAINERS, unloadedRight,
                 OwnerCodec.store(LockOwner.character(dead)), LockState.PRIVATE, world.getName());
         assertEquals(2, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
-        // Partner indexed with null world -> still included
+        // Partner indexed with null world -> still included (re-sight left since remove clears neighbour partner)
         OwnedLocks.remove(unloadedRight);
         OwnedLocks.put(LockStores.Store.CONTAINERS, unloadedRight,
                 OwnerCodec.store(LockOwner.character(dead)), LockState.PRIVATE, null);
+        OwnedLocks.seen(OwnedLocks.get(unloadedLeft).orElseThrow(), world.getName(), "CHEST", "41_64_0.json");
         assertEquals(2, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
         // Partner indexed in another world -> excluded
         OwnedLocks.put(LockStores.Store.CONTAINERS, unloadedRight,
