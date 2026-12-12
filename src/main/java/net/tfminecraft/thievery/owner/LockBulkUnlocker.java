@@ -643,6 +643,9 @@ public final class LockBulkUnlocker {
     }
 
     static Coords parseBlockCoords(String fileName) {
+        if (!fileName.endsWith(".json")) {
+            return null;
+        }
         String stem = fileName.substring(0, fileName.length() - ".json".length());
         String[] parts = stem.split("_");
         if (parts.length != 3) {

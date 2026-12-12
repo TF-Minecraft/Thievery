@@ -561,6 +561,10 @@ class LockBulkUnlockerTest {
         assertEquals(1, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
         OwnedLocks.seen(OwnedLocks.get(unloadedLeft).orElseThrow(), world.getName(), "CHEST", "bad.json");
         assertEquals(1, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
+        OwnedLocks.seen(OwnedLocks.get(unloadedLeft).orElseThrow(), world.getName(), "CHEST", "bad");
+        assertEquals(1, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
+        OwnedLocks.seen(OwnedLocks.get(unloadedLeft).orElseThrow(), world.getName(), "CHEST", "41_64_0.fake");
+        assertEquals(1, unlocker.run(staff, LockBulkUnlocker.Target.owner(Set.of(dead), "dead"), unloadedTight, true).containers());
         // Partner owned by someone else -> only left half included (partner == null branch)
         OwnedLocks.seen(OwnedLocks.get(unloadedLeft).orElseThrow(), world.getName(), "CHEST", "41_64_0.json");
         writeContainer(41, 64, 0, LockOwner.character(UUID.randomUUID()), LockState.PRIVATE, null);
