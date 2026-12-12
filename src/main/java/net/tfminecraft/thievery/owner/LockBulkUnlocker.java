@@ -83,7 +83,7 @@ public final class LockBulkUnlocker {
         }
 
         boolean containsLocation(Location loc) {
-            if (loc == null || loc.getWorld() == null || !loc.getWorld().equals(world)) {
+            if (loc == null || !world.equals(loc.getWorld())) {
                 return false;
             }
             double dx = loc.getX() - x;
@@ -167,12 +167,8 @@ public final class LockBulkUnlocker {
         Map<Path, ContainerMatch> allMatchingContainers = scope != null ? new LinkedHashMap<>() : null;
 
         for (LockStores.StoreFile file : stores.files()) {
-            byte[] bytes = LockFileWriter.readIfExists(file.path());
-            if (bytes == null) {
-                continue;
-            }
-            switch (file.store()) {
-                case CONTAINERS -> {
+            byte[] bytes = LockFileWriter.read(file.path());
+            if (file.store() == LockStores.Store.CONTAINERS) {
                     Coords coords = parseBlockCoords(file.path().getFileName().toString());
                     if (coords == null) {
                         continue;
@@ -201,8 +197,7 @@ public final class LockBulkUnlocker {
                     if (inBlockScope(LockStores.Store.CONTAINERS, file.path(), coords, scope)) {
                         matchedContainers.put(file.path().toAbsolutePath().normalize(), match);
                     }
-                }
-                case DOORS -> {
+            } else if (file.store() == LockStores.Store.DOORS) {
                     Coords coords = parseBlockCoords(file.path().getFileName().toString());
                     if (coords == null) {
                         continue;
@@ -220,8 +215,7 @@ public final class LockBulkUnlocker {
                     if (inBlockScope(LockStores.Store.DOORS, file.path(), coords, scope)) {
                         matchedDoors.add(new DoorMatch(file.path(), coords));
                     }
-                }
-                case ENTITIES -> {
+            } else {
                     UUID entityId = parseEntityUuid(file.path().getFileName().toString());
                     if (entityId == null) {
                         continue;
@@ -254,9 +248,8 @@ public final class LockBulkUnlocker {
                             continue;
                         }
                     }
-                    matchedDisplays.add(new DisplayMatch(file.path(), entityId, record.state(),
-                            loaded == null ? null : loaded.getLocation()));
-                }
+                matchedDisplays.add(new DisplayMatch(file.path(), entityId, record.state(),
+                        loaded == null ? null : loaded.getLocation()));
             }
         }
 
@@ -335,7 +328,7 @@ public final class LockBulkUnlocker {
 
     private static MatchOutcome matchStateLock(Target target, OwnerCodec.Stored owner, LockState state, String group,
             LockGuilds guilds, Map<UUID, Boolean> orphanCache) {
-        if (state == null || state == LockState.PUBLIC || owner == null || !owner.owned()) {
+        if (state == LockState.PUBLIC || !owner.owned()) {
             return MatchOutcome.NO_MATCH;
         }
         if (target.mode() == Mode.OWNER) {
@@ -382,7 +375,7 @@ public final class LockBulkUnlocker {
 
     private static boolean matchDoorLock(Target target, OwnerCodec.Stored owner, LockGuilds guilds,
             Map<UUID, Boolean> orphanCache) {
-        if (owner == null || !owner.owned()) {
+        if (!owner.owned()) {
             return false;
         }
         if (target.mode() == Mode.OWNER) {
@@ -392,7 +385,7 @@ public final class LockBulkUnlocker {
         if (owner.marker() == LockOwner.Kind.CHARACTER && guilds.ready()) {
             boolean inFaction = guilds.lockGuild(owner.id())
                     .map(LockGuilds.GuildInfo::factionId)
-                    .filter(id -> id != null && id.equalsIgnoreCase(target.factionId()))
+                    .filter(id -> id.equalsIgnoreCase(target.factionId()))
                     .isPresent();
             return inFaction && orphanCache.computeIfAbsent(owner.id(), id -> isCharacterOrphaned(id, guilds));
         }
@@ -401,9 +394,6 @@ public final class LockBulkUnlocker {
 
     /** Whether a character is orphaned: dead, missing, unknown, or on a banned/inactive account. */
     public static boolean isCharacterOrphaned(UUID characterId, LockGuilds guilds) {
-        if (characterId == null) {
-            return false;
-        }
         Optional<CharacterInfo> info = OwnerIdentity.info(characterId);
         if (info.isEmpty()) {
             // Character record no longer exists (purged/unknown) — orphaned when identity provider is available.
@@ -417,9 +407,6 @@ public final class LockBulkUnlocker {
 
     /** Whether a Minecraft account is orphaned: banned, or offline past SimpleFactions' inactivity threshold. */
     public static boolean isAccountOrphaned(UUID accountId, LockGuilds guilds) {
-        if (accountId == null) {
-            return false;
-        }
         OfflinePlayer account = Bukkit.getOfflinePlayer(accountId);
         if (account.isBanned()) {
             return true;
@@ -451,9 +438,9 @@ public final class LockBulkUnlocker {
             return false;
         }
         if (state == LockState.GUILD) {
-            return info.get().incarnation() != null && guilds.guildExists(info.get().incarnation());
+            return guilds.guildExists(info.get().incarnation());
         }
-        return info.get().factionId() != null && guilds.factionExists(info.get().factionId());
+        return guilds.factionExists(info.get().factionId());
     }
 
     private static boolean inBlockScope(LockStores.Store store, Path path, Coords coords, RadiusScope scope) {
@@ -477,13 +464,9 @@ public final class LockBulkUnlocker {
 
     private static boolean blockMatchesStore(World world, Coords c, LockStores.Store store) {
         Block block = world.getBlockAt(c.x(), c.y(), c.z());
-        if (store == LockStores.Store.CONTAINERS) {
-            return block.getState() instanceof Container;
-        }
-        if (store == LockStores.Store.DOORS) {
-            return block.getBlockData() instanceof Openable;
-        }
-        return false;
+        return store == LockStores.Store.CONTAINERS
+                ? block.getState() instanceof Container
+                : block.getBlockData() instanceof Openable;
     }
 
     private void includeLoadedDoubleChestPartners(World world, Map<Path, ContainerMatch> matched,
@@ -500,9 +483,7 @@ public final class LockBulkUnlocker {
                     || !(container.getInventory() instanceof DoubleChestInventory dcInv)) {
                 continue;
             }
-            if (!(dcInv.getHolder(false) instanceof DoubleChest dc)) {
-                continue;
-            }
+            DoubleChest dc = (DoubleChest) dcInv.getHolder(false);
             for (Chest side : List.of((Chest) dc.getLeftSide(false), (Chest) dc.getRightSide(false))) {
                 Location sideLoc = side.getLocation();
                 Path sidePath = containerPath(sideLoc.getBlockX(), sideLoc.getBlockY(), sideLoc.getBlockZ())
@@ -567,9 +548,7 @@ public final class LockBulkUnlocker {
         Furniture furniture = match.furniture();
         FurnitureLockHelper.setOwner(furniture, null);
         FurnitureLockHelper.setLockState(furniture, LockState.PUBLIC);
-        Location loc = furniture.getLoc();
-        String where = loc != null && loc.getWorld() != null ? formatLocation(loc) : furniture.getId();
-        LockQuarantine.resolved(where, FurnitureLockHelper.quarantinePath(furniture));
+        LockQuarantine.resolved(formatLocation(furniture.getLoc()), FurnitureLockHelper.quarantinePath(furniture));
     }
 
     private static World resolveBlockWorld(LockStores.Store store, Path path, Coords coords, RadiusScope scope) {
@@ -577,9 +556,7 @@ public final class LockBulkUnlocker {
         if (indexed.isPresent() && indexed.get().world() != null) {
             return Bukkit.getWorld(indexed.get().world());
         }
-        if (scope != null && scope.world() != null
-                && scope.world().isChunkLoaded(coords.x() >> 4, coords.z() >> 4)
-                && blockMatchesStore(scope.world(), coords, store)) {
+        if (scope != null) {
             return scope.world();
         }
         return null;
@@ -594,8 +571,8 @@ public final class LockBulkUnlocker {
             return;
         }
         Set<HumanEntity> viewers = new LinkedHashSet<>(container.getInventory().getViewers());
-        if (container.getInventory() instanceof DoubleChestInventory dcInv
-                && dcInv.getHolder(false) instanceof DoubleChest dc) {
+        if (container.getInventory() instanceof DoubleChestInventory dcInv) {
+            DoubleChest dc = (DoubleChest) dcInv.getHolder(false);
             viewers.addAll(((Chest) dc.getLeftSide(false)).getBlockInventory().getViewers());
             viewers.addAll(((Chest) dc.getRightSide(false)).getBlockInventory().getViewers());
         }
@@ -606,11 +583,7 @@ public final class LockBulkUnlocker {
 
     private Collection<Furniture> placedFurniture() {
         try {
-            var plugin = InteractibleFurniture.getInstance();
-            if (plugin == null || plugin.getFurnitureManager() == null) {
-                return List.of();
-            }
-            return plugin.getFurnitureManager().getPlacedFurniture().values();
+            return InteractibleFurniture.getInstance().getFurnitureManager().getPlacedFurniture().values();
         } catch (RuntimeException | LinkageError e) {
             log.warning("Could not read InteractibleFurniture locks during bulk unlock: " + e.getMessage());
             return List.of();
@@ -621,27 +594,27 @@ public final class LockBulkUnlocker {
             List<DisplayMatch> displays, List<FurnitureMatch> furniture) {
         List<String> samples = new ArrayList<>();
         for (ContainerMatch match : containers) {
-            if (samples.size() >= MAX_SAMPLES) return samples;
-            samples.add("container " + match.coords().x() + " " + match.coords().y() + " " + match.coords().z()
+            addSample(samples, "container " + match.coords().x() + " " + match.coords().y() + " " + match.coords().z()
                     + " (" + match.state().name().toLowerCase(Locale.ROOT) + ")");
         }
         for (DoorMatch match : doors) {
-            if (samples.size() >= MAX_SAMPLES) return samples;
-            samples.add("door " + match.coords().x() + " " + match.coords().y() + " " + match.coords().z() + " (keyed)");
+            addSample(samples, "door " + match.coords().x() + " " + match.coords().y() + " " + match.coords().z() + " (keyed)");
         }
         for (DisplayMatch match : displays) {
-            if (samples.size() >= MAX_SAMPLES) return samples;
             String at = match.loadedLocation() != null ? " at " + formatLocation(match.loadedLocation()) : "";
-            samples.add("display " + match.entityId() + at + " (" + match.state().name().toLowerCase(Locale.ROOT) + ")");
+            addSample(samples, "display " + match.entityId() + at + " (" + match.state().name().toLowerCase(Locale.ROOT) + ")");
         }
         for (FurnitureMatch match : furniture) {
-            if (samples.size() >= MAX_SAMPLES) return samples;
-            Location loc = match.furniture().getLoc();
-            String at = loc != null && loc.getWorld() != null ? " at " + formatLocation(loc) : "";
-            samples.add("furniture " + match.furniture().getId() + at
+            addSample(samples, "furniture " + match.furniture().getId() + " at " + formatLocation(match.furniture().getLoc())
                     + " (" + match.state().name().toLowerCase(Locale.ROOT) + ")");
         }
         return samples;
+    }
+
+    private static void addSample(List<String> samples, String entry) {
+        if (samples.size() < MAX_SAMPLES) {
+            samples.add(entry);
+        }
     }
 
     private static String formatLocation(Location loc) {
@@ -649,9 +622,6 @@ public final class LockBulkUnlocker {
     }
 
     static Coords parseBlockCoords(String fileName) {
-        if (!fileName.endsWith(".json")) {
-            return null;
-        }
         String stem = fileName.substring(0, fileName.length() - ".json".length());
         String[] parts = stem.split("_");
         if (parts.length != 3) {
@@ -665,9 +635,6 @@ public final class LockBulkUnlocker {
     }
 
     static UUID parseEntityUuid(String fileName) {
-        if (!fileName.endsWith(".json")) {
-            return null;
-        }
         String stem = fileName.substring(0, fileName.length() - ".json".length());
         try {
             return UUID.fromString(stem);

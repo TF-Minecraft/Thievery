@@ -628,6 +628,281 @@ class LockAdminCommandTest {
                 LockAdminCommand.complete(staff, new String[] { "unlock", "faction", "ironclad", "radius", "" }));
         assertEquals(List.of("dryrun"),
                 LockAdminCommand.complete(staff, new String[] { "unlock", "faction", "ironclad", "radius", "32", "" }));
+        assertEquals(List.of(), LockAdminCommand.complete(staff, new String[] { "unlock", "bogus", "" }));
+        assertEquals(List.of("radius"),
+                LockAdminCommand.complete(staff, new String[] { "unlock", "faction", "ironclad", "--dry-run", "" }));
+        assertEquals(List.of(),
+                LockAdminCommand.complete(staff, new String[] { "unlock", "faction", "ironclad", "radius", "10", "preview", "" }));
+        identity.guilds.ready = false;
+        assertEquals(List.of(), LockAdminCommand.complete(staff, new String[] { "unlock", "faction", "" }));
+        identity.guilds.ready = true;
+
+        Player online = MockBukkit.getMock().addPlayer("Alice");
+        UUID charId = UUID.randomUUID();
+        identity.plays(online, charId);
+        identity.identity().when(() -> OwnerIdentity.info(charId))
+                .thenReturn(Optional.of(new net.tfminecraft.tlibs.character.CharacterInfo(
+                        new net.tfminecraft.tlibs.character.CharacterRef(online.getUniqueId(), charId),
+                        "Lyra", CharacterStatus.ALIVE, null, java.util.Set.of(), 0, java.time.Instant.EPOCH)));
+        List<String> ownerComp = LockAdminCommand.complete(staff, new String[] { "unlock", "owner", "" });
+        assertTrue(ownerComp.contains("Alice"));
+        assertTrue(ownerComp.contains("Lyra"));
+
+        // Non-staff completion & edge character names (blank / whitespace / unavailable identity)
+        Player nobody = mock(Player.class);
+        when(nobody.hasPermission(anyString())).thenReturn(false);
+        assertEquals(List.of(), LockAdminCommand.complete(nobody, new String[] { "" }));
+        assertEquals(List.of(), LockAdminCommand.complete(nobody, new String[] { "setowner", "" }));
+        assertEquals(List.of(), LockAdminCommand.complete(nobody, new String[] { "unlock", "" }));
+        identity.identity().when(() -> OwnerIdentity.info(charId))
+                .thenReturn(Optional.of(new net.tfminecraft.tlibs.character.CharacterInfo(
+                        new net.tfminecraft.tlibs.character.CharacterRef(online.getUniqueId(), charId),
+                        "Two Words", CharacterStatus.ALIVE, null, java.util.Set.of(), 0, java.time.Instant.EPOCH)));
+        assertFalse(LockAdminCommand.complete(staff, new String[] { "unlock", "owner", "" }).contains("Two Words"));
+        identity.identity().when(() -> OwnerIdentity.info(charId))
+                .thenReturn(Optional.of(new net.tfminecraft.tlibs.character.CharacterInfo(
+                        new net.tfminecraft.tlibs.character.CharacterRef(online.getUniqueId(), charId),
+                        "   ", CharacterStatus.ALIVE, null, java.util.Set.of(), 0, java.time.Instant.EPOCH)));
+        assertFalse(LockAdminCommand.complete(staff, new String[] { "unlock", "owner", "" }).contains("   "));
+        identity.identity().when(OwnerIdentity::available).thenReturn(false);
+        assertTrue(LockAdminCommand.complete(staff, new String[] { "unlock", "owner", "" }).contains("Alice"));
+        identity.identity().when(OwnerIdentity::available).thenReturn(true);
+    }
+
+    @Test
+    void bulkUnlockCoversValidationErrorsNamesAccountsGuardAndSummaryNotes() throws Exception {
+        LockStores isolated = new LockStores(
+                temp.resolve("bulk3/data"), temp.resolve("bulk3/door-data"),
+                temp.resolve("bulk3/entities"), temp.resolve("bulk3/migrations"));
+        Path audit = temp.resolve("logs/bulk3-audit.log");
+        LockAdminCommand bulkCmd = new LockAdminCommand(audit, log, () -> isolated);
+
+        // No permission
+        Player nobody = mock(Player.class);
+        when(nobody.hasPermission(anyString())).thenReturn(false);
+        doAnswer(call -> said.add(call.getArgument(0))).when(nobody).sendMessage(anyString());
+        bulkCmd.handle(nobody, new String[] { "unlock", "owner", "abc" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("don't have permission")));
+        said.clear();
+
+        // Usage and option parsing errors
+        bulkCmd.handle(staff, new String[] { "unlock" });
+        bulkCmd.handle(staff, new String[] { "unlock", "bogus", "x" });
+        bulkCmd.handle(staff, new String[] { "unlock", "owner", "x", "radius" });
+        bulkCmd.handle(staff, new String[] { "unlock", "owner", "x", "radius", "abc" });
+        bulkCmd.handle(staff, new String[] { "unlock", "owner", "x", "radius", "-5" });
+        bulkCmd.handle(staff, new String[] { "unlock", "owner", "x", "radius", "NaN" });
+        bulkCmd.handle(staff, new String[] { "unlock", "owner", "x", "radius", "10", "radius", "20" });
+        bulkCmd.handle(staff, new String[] { "unlock", "owner", "x", "wat" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("Invalid radius")));
+        assertTrue(said.stream().anyMatch(s -> s.contains("positive number")));
+        assertTrue(said.stream().anyMatch(s -> s.contains("Unknown option")));
+        said.clear();
+
+        // Guarded mode rejects live run
+        LockGuard.enter("booting");
+        bulkCmd.handle(staff, new String[] { "unlock", "faction", "old" });
+        assertTrue(said.stream().anyMatch(s -> s.contains(LockGuard.STARTING)));
+        LockGuard.lift(() -> {});
+        said.clear();
+
+        // Empty dry-run & live-run + >8 samples + skipped notes (active group, unloaded display, unreadable)
+        UUID dead = UUID.randomUUID();
+        identity.identity().when(() -> OwnerIdentity.info(dead))
+                .thenReturn(Optional.of(FactionFixture.info(dead, UUID.randomUUID(), CharacterStatus.DEAD)));
+        when(staff.getLocation()).thenReturn(new Location(world, 0, 64, 0));
+        bulkCmd.handle(staff, new String[] { "unlock", "owner", dead.toString(), "dryrun" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("[Dry Run] No matching locks")));
+        said.clear();
+        bulkCmd.handle(staff, new String[] { "unlock", "owner", dead.toString() });
+        assertTrue(said.stream().anyMatch(s -> s.contains("No matching locks")));
+        said.clear();
+
+        UUID activeOther = UUID.randomUUID();
+        identity.guilds.member(activeOther, "inc-a", "fac-a");
+        world.loadChunk(0, 0);
+        for (int i = 0; i < 10; i++) {
+            world.getBlockAt(i, 64, 0).setType(Material.CHEST);
+            writeIsolatedContainer(isolated, i, 64, 0, LockOwner.character(dead), LockState.PRIVATE, null);
+        }
+        world.getBlockAt(11, 64, 0).setType(Material.CHEST);
+        writeIsolatedContainer(isolated, 11, 64, 0, LockOwner.character(dead), LockState.FACTION, "fac-a");
+        Path entityDir = isolated.root(LockStores.Store.ENTITIES);
+        Files.createDirectories(entityDir);
+        Files.write(entityDir.resolve(UUID.randomUUID() + ".json"),
+                LockRecords.encodeEntity(new LockRecords.Entity(OwnerCodec.store(LockOwner.character(dead)), LockState.PRIVATE, null)));
+        Files.writeString(entityDir.resolve(UUID.randomUUID() + ".json"), "{corrupt");
+
+        bulkCmd.handle(staff, new String[] { "unlock", "owner", dead.toString(), "radius", "50", "preview" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("...and 2 more.")));
+        assertTrue(said.stream().anyMatch(s -> s.contains("Skipped 1 active guild/faction")));
+        assertTrue(said.stream().anyMatch(s -> s.contains("Skipped 1 unloaded display")));
+        assertTrue(said.stream().anyMatch(s -> s.contains("Skipped 1 unreadable")));
+        said.clear();
+
+        // Character name resolution: 1 dead match, 1 living match refused for helper, >5 ambiguous matches
+        Player helper = mock(Player.class);
+        when(helper.getName()).thenReturn("Helper");
+        when(helper.hasPermission("thievery.admin")).thenReturn(false);
+        when(helper.hasPermission(LockAdminCommand.BULK_UNLOCK_PERMISSION)).thenReturn(true);
+        doAnswer(call -> said.add(call.getArgument(0))).when(helper).sendMessage(anyString());
+
+        UUID living = UUID.randomUUID();
+        try (var names = mockStatic(CharacterNames.class)) {
+            names.when(CharacterNames::available).thenReturn(true);
+            names.when(() -> CharacterNames.findAll("DeadHero"))
+                    .thenReturn(List.of(FactionFixture.info(dead, UUID.randomUUID(), CharacterStatus.DEAD)));
+            bulkCmd.handle(helper, new String[] { "unlock", "owner", "DeadHero", "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("Would unlock")));
+            said.clear();
+
+            names.when(() -> CharacterNames.findAll("LiveHero"))
+                    .thenReturn(List.of(FactionFixture.info(living, UUID.randomUUID(), CharacterStatus.ALIVE)));
+            bulkCmd.handle(helper, new String[] { "unlock", "owner", "LiveHero", "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("active living character")));
+            said.clear();
+            bulkCmd.handle(staff, new String[] { "unlock", "owner", "LiveHero", "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("No matching locks")));
+            said.clear();
+
+            names.when(() -> CharacterNames.findAll("Pair"))
+                    .thenReturn(List.of(
+                            FactionFixture.info(UUID.randomUUID(), UUID.randomUUID(), CharacterStatus.DEAD),
+                            FactionFixture.info(UUID.randomUUID(), UUID.randomUUID(), CharacterStatus.DEAD)));
+            bulkCmd.handle(helper, new String[] { "unlock", "owner", "Pair", "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("Multiple characters")));
+            said.clear();
+
+            List<net.tfminecraft.tlibs.character.CharacterInfo> many = new ArrayList<>();
+            for (int i = 0; i < 6; i++) {
+                many.add(FactionFixture.info(UUID.randomUUID(), UUID.randomUUID(), CharacterStatus.DEAD));
+            }
+            names.when(() -> CharacterNames.findAll("Common")).thenReturn(many);
+            bulkCmd.handle(helper, new String[] { "unlock", "owner", "Common", "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("Multiple characters")));
+            assertTrue(said.stream().anyMatch(s -> s.contains("...and 1 more.")));
+            said.clear();
+
+            names.when(() -> CharacterNames.findAll(anyString())).thenReturn(List.of());
+            // Unknown player name
+            bulkCmd.handle(helper, new String[] { "unlock", "owner", "NobodyAtAll", "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("No character or cached player")));
+            said.clear();
+
+            // Online player with only living character -> refused for helper, allowed for admin
+            Player livePlayer = MockBukkit.getMock().addPlayer("LiveAcct");
+            identity.identity().when(() -> OwnerIdentity.accountCharacters(livePlayer.getUniqueId()))
+                    .thenReturn(Optional.of(List.of(FactionFixture.info(living, livePlayer.getUniqueId(), CharacterStatus.ALIVE))));
+            bulkCmd.handle(helper, new String[] { "unlock", "owner", "LiveAcct", "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("no orphaned")));
+            said.clear();
+            bulkCmd.handle(staff, new String[] { "unlock", "owner", "LiveAcct", "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("player LiveAcct")));
+            said.clear();
+
+            // Account UUID with dead character -> helper allowed
+            UUID acctId = UUID.randomUUID();
+            identity.identity().when(() -> OwnerIdentity.info(acctId)).thenReturn(Optional.empty());
+            identity.identity().when(() -> OwnerIdentity.accountCharacters(acctId))
+                    .thenReturn(Optional.of(List.of(FactionFixture.info(dead, acctId, CharacterStatus.DEAD))));
+            bulkCmd.handle(helper, new String[] { "unlock", "owner", acctId.toString(), "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("Would unlock")));
+            said.clear();
+
+            // Active offline player UUID -> helper refused
+            UUID activeAcct = livePlayer.getUniqueId();
+            identity.identity().when(() -> OwnerIdentity.info(activeAcct)).thenReturn(Optional.empty());
+            identity.identity().when(() -> OwnerIdentity.accountCharacters(activeAcct)).thenReturn(Optional.empty());
+            bulkCmd.handle(helper, new String[] { "unlock", "owner", activeAcct.toString(), "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("is active")));
+            said.clear();
+
+            // Online player without characters -> helper refused, admin allowed
+            bulkCmd.handle(helper, new String[] { "unlock", "owner", "LiveAcct", "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("not banned or inactive")));
+            said.clear();
+            bulkCmd.handle(staff, new String[] { "unlock", "owner", "LiveAcct", "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("player LiveAcct")));
+            said.clear();
+        }
+
+        // Admin targeting active faction and unavailable SimpleFactions
+        bulkCmd.handle(staff, new String[] { "unlock", "faction", "fac-a", "dryrun" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("faction fac-a")));
+        said.clear();
+        identity.guilds.ready = false;
+        bulkCmd.handle(staff, new String[] { "unlock", "faction", "fac-a", "dryrun" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("SimpleFactions is unavailable")));
+        identity.guilds.ready = true;
+        said.clear();
+
+        // Default constructor storesSupplier lambda + non-staff non-unlock rejection
+        command.handle(staff, new String[] { "unlock", "faction", "nonexistent_x", "dryrun" });
+        bulkCmd.handle(nobody, new String[] { "quarantine" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("don't have permission")));
+        said.clear();
+
+        // Helper with unknown UUID (never played), CharacterNames unavailable, cached offline player,
+        // GuardedException race, IOException on scan, and account with empty char list / null name
+        UUID neverPlayed = UUID.randomUUID();
+        identity.identity().when(() -> OwnerIdentity.info(neverPlayed)).thenReturn(Optional.empty());
+        identity.identity().when(() -> OwnerIdentity.accountCharacters(neverPlayed)).thenReturn(Optional.of(List.of()));
+        bulkCmd.handle(helper, new String[] { "unlock", "owner", neverPlayed.toString(), "dryrun" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("owner UUID " + neverPlayed)));
+        said.clear();
+        bulkCmd.handle(staff, new String[] { "unlock", "owner", neverPlayed.toString(), "dryrun" });
+        assertTrue(said.stream().anyMatch(s -> s.contains("owner UUID " + neverPlayed)));
+        said.clear();
+
+        // Helper with banned known offline player UUID
+        UUID bannedId = UUID.randomUUID();
+        identity.identity().when(() -> OwnerIdentity.info(bannedId)).thenReturn(Optional.empty());
+        identity.identity().when(() -> OwnerIdentity.accountCharacters(bannedId)).thenReturn(Optional.empty());
+        try (var bukkit = mockStatic(org.bukkit.Bukkit.class)) {
+            org.bukkit.OfflinePlayer bannedOffline = mock(org.bukkit.OfflinePlayer.class);
+            when(bannedOffline.isOnline()).thenReturn(false);
+            when(bannedOffline.hasPlayedBefore()).thenReturn(true);
+            when(bannedOffline.isBanned()).thenReturn(true);
+            when(bannedOffline.getUniqueId()).thenReturn(bannedId);
+            when(bannedOffline.getName()).thenReturn(null);
+            bukkit.when(() -> org.bukkit.Bukkit.getOfflinePlayer(bannedId)).thenReturn(bannedOffline);
+            bukkit.when(() -> org.bukkit.Bukkit.getPlayerExact("BannedGuy")).thenReturn(null);
+            bukkit.when(() -> org.bukkit.Bukkit.getOfflinePlayerIfCached("BannedGuy")).thenReturn(bannedOffline);
+            bulkCmd.handle(helper, new String[] { "unlock", "owner", bannedId.toString(), "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("owner UUID " + bannedId)));
+            said.clear();
+
+            try (var names = mockStatic(CharacterNames.class)) {
+                names.when(CharacterNames::available).thenReturn(false);
+                bulkCmd.handle(helper, new String[] { "unlock", "owner", "BannedGuy", "dryrun" });
+                assertTrue(said.stream().anyMatch(s -> s.contains("player BannedGuy")));
+                said.clear();
+            }
+
+            // Account with characters and null accountName
+            identity.identity().when(() -> OwnerIdentity.accountCharacters(bannedId))
+                    .thenReturn(Optional.of(List.of(FactionFixture.info(dead, bannedId, CharacterStatus.DEAD))));
+            bulkCmd.handle(helper, new String[] { "unlock", "owner", bannedId.toString(), "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("player " + bannedId)));
+            said.clear();
+        }
+
+        // GuardedException caught cleanly if guard flips between check and run
+        LockAdminCommand racingGuardCmd = new LockAdminCommand(audit, log, () -> {
+            LockGuard.enter("race");
+            return isolated;
+        });
+        racingGuardCmd.handle(staff, new String[] { "unlock", "faction", "old_x" });
+        assertTrue(said.stream().anyMatch(s -> s.contains(LockGuard.STARTING)));
+        LockGuard.lift(() -> {});
+        said.clear();
+
+        // IOException during scan caught cleanly
+        try (var writer = mockStatic(LockFileWriter.class)) {
+            writer.when(() -> LockFileWriter.read(any())).thenThrow(new java.io.IOException("disk error"));
+            bulkCmd.handle(staff, new String[] { "unlock", "owner", dead.toString(), "dryrun" });
+            assertTrue(said.stream().anyMatch(s -> s.contains("Could not scan lock files: disk error")));
+        }
     }
 
     private static Path writeIsolatedContainer(LockStores stores, int x, int y, int z, LockOwner owner,

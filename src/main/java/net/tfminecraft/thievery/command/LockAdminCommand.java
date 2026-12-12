@@ -158,7 +158,7 @@ public final class LockAdminCommand {
             }
             return filter(new ArrayList<>(options), args[1]);
         }
-        if (args.length >= 2 && args[0].equalsIgnoreCase("unlock") && unlock) {
+        if (args[0].equalsIgnoreCase("unlock") && unlock) {
             return completeUnlock(Arrays.copyOfRange(args, 1, args.length));
         }
         return List.of();
@@ -176,7 +176,7 @@ public final class LockAdminCommand {
                     if (OwnerIdentity.available()) {
                         OwnerIdentity.currentCharacter(online).flatMap(OwnerIdentity::info).ifPresent(info -> {
                             String name = info.name();
-                            if (name != null && !name.isBlank() && name.chars().noneMatch(Character::isWhitespace)) {
+                            if (!name.isBlank() && name.chars().noneMatch(Character::isWhitespace)) {
                                 options.add(name);
                             }
                         });
@@ -192,26 +192,23 @@ public final class LockAdminCommand {
             }
             return List.of();
         }
-        if (args.length >= 3) {
-            String prev = args[args.length - 2];
-            if (prev.equalsIgnoreCase("radius")) {
-                return filter(List.of("16", "32", "64", "100"), args[args.length - 1]);
-            }
-            boolean hasRadius = false;
-            boolean hasDryRun = false;
-            for (int i = 2; i < args.length - 1; i++) {
-                if (args[i].equalsIgnoreCase("radius")) {
-                    hasRadius = true;
-                } else if (isDryRunFlag(args[i])) {
-                    hasDryRun = true;
-                }
-            }
-            List<String> options = new ArrayList<>();
-            if (!hasRadius) options.add("radius");
-            if (!hasDryRun) options.add("dryrun");
-            return filter(options, args[args.length - 1]);
+        String prev = args[args.length - 2];
+        if (prev.equalsIgnoreCase("radius")) {
+            return filter(List.of("16", "32", "64", "100"), args[args.length - 1]);
         }
-        return List.of();
+        boolean hasRadius = false;
+        boolean hasDryRun = false;
+        for (int i = 2; i < args.length - 1; i++) {
+            if (args[i].equalsIgnoreCase("radius")) {
+                hasRadius = true;
+            } else if (isDryRunFlag(args[i])) {
+                hasDryRun = true;
+            }
+        }
+        List<String> options = new ArrayList<>();
+        if (!hasRadius) options.add("radius");
+        if (!hasDryRun) options.add("dryrun");
+        return filter(options, args[args.length - 1]);
     }
 
     private static boolean isDryRunFlag(String token) {
@@ -458,7 +455,7 @@ public final class LockAdminCommand {
         if (LockGuildBridge.get().ready()) {
             Optional<String> canonical = LockGuildBridge.get().findFactionId(spec);
             if (canonical.isPresent()) {
-                if (!isAdmin && LockGuildBridge.get().factionExists(canonical.get())) {
+                if (!isAdmin) {
                     msg(sender, ThieveryTexts.ERROR + "Faction '" + canonical.get()
                             + "' is still active. Helpers can only bulk-unlock disbanded factions.");
                     return null;

@@ -63,12 +63,12 @@ final class SimpleFactionsLockGuilds implements LockGuilds {
             return Optional.empty();
         }
         for (Faction faction : FactionManager.factions) {
-            if (faction != null && faction.getId() != null && faction.getId().equalsIgnoreCase(nameOrId)) {
+            if (nameOrId.equalsIgnoreCase(faction.getId())) {
                 return Optional.of(faction.getId());
             }
         }
         for (Faction faction : FactionManager.factions) {
-            if (faction != null && faction.getName() != null && faction.getName().equalsIgnoreCase(nameOrId)) {
+            if (nameOrId.equalsIgnoreCase(faction.getName())) {
                 return Optional.of(faction.getId());
             }
         }
@@ -78,8 +78,8 @@ final class SimpleFactionsLockGuilds implements LockGuilds {
     @Override
     public List<String> factionIds() {
         return FactionManager.factions.stream()
-                .filter(faction -> faction != null && faction.getId() != null)
                 .map(Faction::getId)
+                .filter(java.util.Objects::nonNull)
                 .sorted(String.CASE_INSENSITIVE_ORDER)
                 .toList();
     }

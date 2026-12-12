@@ -51,11 +51,11 @@ public final class FakeGuilds implements LockGuilds {
 
     // A guild or faction exists while any character is in it, so the last member leaving disbands it.
     @Override public boolean guildExists(String incarnation) {
-        return guilds.values().stream().anyMatch(info -> info.incarnation().equals(incarnation));
+        return incarnation != null && guilds.values().stream().anyMatch(info -> incarnation.equals(info.incarnation()));
     }
 
     @Override public boolean factionExists(String factionId) {
-        return guilds.values().stream().anyMatch(info -> factionId.equals(info.factionId()));
+        return factionId != null && guilds.values().stream().anyMatch(info -> factionId.equals(info.factionId()));
     }
 
     @Override public Optional<String> findFactionId(String nameOrId) {
