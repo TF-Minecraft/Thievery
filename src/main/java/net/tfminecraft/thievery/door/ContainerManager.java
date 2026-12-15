@@ -26,6 +26,7 @@ import org.bukkit.block.Container;
 import org.bukkit.block.DoubleChest;
 import org.bukkit.block.Hopper;
 import org.bukkit.entity.minecart.HopperMinecart;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.EventHandler;
@@ -354,7 +355,12 @@ public class ContainerManager implements Listener {
         if (inv == null || inv == hopperInventory) {
             return true;
         }
-        List<Lock> halves = locksOf(inv.getHolder(false));
+        InventoryHolder holder = inv.getHolder(false);
+        // A chest minecart or boat has no lock, so anyone could wheel a group's goods away in one.
+        if (!pulls && hopper.communal() && holder instanceof Entity) {
+            return false;
+        }
+        List<Lock> halves = locksOf(holder);
         boolean matched = halves.isEmpty();
         for (Lock half : halves) {
             if (!half.owned()) {

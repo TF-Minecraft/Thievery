@@ -145,6 +145,17 @@ class LockMenuTest {
     }
 
     @Test
+    void confirmingAfterMovingToAnotherGuildHandsItToNobody() {
+        factions.guilds.member(me, "inc", null);
+        Inventory menu = open();
+        click(player, menu, GUILD);
+        factions.guilds.member(me, "other", null);
+        click(player, menu, LockMenu.CONFIRM);
+        assertTrue(written.isEmpty());
+        verify(player).sendMessage("§cThis lock has changed. Try again.");
+    }
+
+    @Test
     void personalChangesNeedNoConfirmation() {
         Inventory menu = open();
         click(player, menu, PUBLIC);

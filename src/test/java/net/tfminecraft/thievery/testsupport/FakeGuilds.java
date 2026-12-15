@@ -80,7 +80,7 @@ public final class FakeGuilds implements LockGuilds {
     @Override public Optional<String> factionGroup(String group) {
         return guilds.values().stream().map(GuildInfo::factionGroup).filter(Objects::nonNull)
                 .filter(full -> full.equals(group) || LockGroups.factionId(full).equals(group)
-                        && LockGroups.foundedAt(full) < Instant.parse("2026-12-11T00:00:00Z").getEpochSecond())
+                        && LockGroups.foundedAt(full) < Instant.parse("2026-12-16T12:00:00Z").getEpochSecond())
                 .findFirst();
     }
 

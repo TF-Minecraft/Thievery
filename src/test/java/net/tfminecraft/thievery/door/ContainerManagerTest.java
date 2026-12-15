@@ -1015,6 +1015,8 @@ class ContainerManagerTest {
         assertTrue(moves(chest,hopper,hopper)); assertTrue(moves(hopper,chest,hopper));
         bind(under,LockState.GUILD,"inc"); assertFalse(moves(chest,hopper,hopper),"a guild's hopper under the faction's chest"); assertFalse(moves(hopper,chest,hopper));
         bind(under,LockState.PUBLIC,null); assertFalse(moves(chest,hopper,hopper),"a member's own hopper under another's chest");
+        var cart=holderOf(mock(org.bukkit.entity.minecart.StorageMinecart.class)); assertTrue(moves(hopper,cart,hopper)); assertTrue(moves(cart,hopper,hopper));
+        bind(under,LockState.FACTION,"realm"); assertFalse(moves(hopper,cart,hopper),"a group's goods never leave in a cart"); assertTrue(moves(cart,hopper,hopper)); bind(under,LockState.PUBLIC,null);
         // The same character on record for both: works while they are a member.
         above.setOwner(co(me)); assertTrue(moves(chest,hopper,hopper)); assertTrue(moves(hopper,chest,hopper));
         manager=new ContainerManager(); storage=construction.constructed().getLast();

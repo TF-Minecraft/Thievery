@@ -12,10 +12,10 @@ import net.tfminecraft.thievery.door.LockState;
 public final class LockGroups {
 
     /**
-     * Locks carry a group only since this release went live (Thievery 1.11.0), so a bare faction ID written since
-     * then can only mean a faction that already existed: one founded later merely reuses the name.
+     * Every version that stored bare faction IDs is replaced by this one by then, and no faction's ID was reused
+     * while they ran. So a bare ID means a faction that already existed; one founded later merely reuses the name.
      */
-    static final long BOUND_SINCE = Instant.parse("2026-12-11T00:00:00Z").getEpochSecond();
+    static final long BOUND_SINCE = Instant.parse("2026-12-16T12:00:00Z").getEpochSecond();
 
     private static final char SEPARATOR = '@';
 

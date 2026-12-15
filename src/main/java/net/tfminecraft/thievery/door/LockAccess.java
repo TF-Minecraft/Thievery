@@ -68,12 +68,12 @@ public final class LockAccess {
 
     /**
      * Whether the recorded character's own hoppers may still draw from this lock: always for a personal lock, and
-     * for a guild's or faction's while they are a member, as for {@link #canAccess} on opening it by hand.
+     * for a guild's or faction's while they are a confirmed member or the group is confirmed gone.
      */
     static boolean ownerMayDraw(LockOwner owner, LockState lockState, String group) {
         LockGuilds guilds = LockGuildBridge.get();
-        return !LockGroups.communal(lockState, group) || !owner.isCharacter() || !guilds.ready()
-                || inGroup(guilds, owner.id(), lockState, group) || groupGone(guilds, lockState, group);
+        return !LockGroups.communal(lockState, group) || !owner.isCharacter() || guilds.ready()
+                && (inGroup(guilds, owner.id(), lockState, group) || groupGone(guilds, lockState, group));
     }
 
     /**

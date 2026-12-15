@@ -263,7 +263,8 @@ class LockAccessTest {
         assertTrue(LockAccess.ownerMayDraw(LockOwner.character(stranger), LockState.GUILD, "inc"));
         assertTrue(LockAccess.ownerMayDraw(kiraLock, LockState.GUILD, "disbanded"));
         identity.guilds.ready = false;
-        assertTrue(LockAccess.ownerMayDraw(kiraLock, LockState.GUILD, "inc"));
+        assertFalse(LockAccess.ownerMayDraw(LockOwner.character(stranger), LockState.GUILD, "inc"),
+                "an unknown membership draws nothing");
     }
 
     @Test

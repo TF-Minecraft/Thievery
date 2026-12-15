@@ -73,6 +73,7 @@ public final class LockMenu implements Listener {
         private final Role role;
         private final Inventory inventory;
         private LockState pending;
+        private Lock offered;
         private boolean done;
 
         View(Target target, Reading reading, Role role) {
@@ -197,8 +198,15 @@ public final class LockMenu implements Listener {
             say(player, ThieveryTexts.ERROR + choice.refusal());
             return;
         }
+        if (confirmed && !choice.result().equals(view.offered)) {
+            // The player's guild or faction is another one than when they chose it.
+            say(player, ThieveryTexts.ERROR + CHANGED);
+            close(player, view);
+            return;
+        }
         if (choice.confirm() && !confirmed) {
             view.pending = state;
+            view.offered = choice.result();
             render(player, view);
             return;
         }
