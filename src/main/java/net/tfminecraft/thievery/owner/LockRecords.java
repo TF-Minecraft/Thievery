@@ -29,8 +29,8 @@ public final class LockRecords {
     private static final Gson GSON = new Gson();
 
     /**
-     * A container record. {@code group} is the guild incarnation (GUILD) or faction ID (FACTION) the lock was set
-     * to; null means the lock follows the owner's current lock guild, as records written before groups do.
+     * A container record. {@code group} is the {@link LockGroups group} the lock was set to; null means the lock
+     * follows the owner's current lock guild, as records written before groups do.
      */
     public record Container(OwnerCodec.Stored owner, LockState state, Map<UUID, String> accessMap, String group) {}
 
@@ -39,8 +39,10 @@ public final class LockRecords {
     /** An entity record; {@code group} as for {@link Container}. */
     public record Entity(OwnerCodec.Stored owner, LockState state, String group) {}
 
-    /** The key of the stored lock group. */
+    /** The key of the stored lock group: a guild incarnation or a faction ID. */
     public static final String LOCK_GROUP = "lockGroup";
+    /** The key of a faction group's founding time. Older jars ignore it and keep reading the bare ID. */
+    public static final String LOCK_GROUP_FOUNDED = "lockGroupFounded";
 
     private LockRecords() {}
 
@@ -127,15 +129,14 @@ public final class LockRecords {
 
     /**
      * The migration's rewrite: the original record with only its owner replaced and the marker added, so fields
-     * this jar does not know about survive.
+     * this jar does not know about survive. A lock bound to a guild or faction stays bound to it: only the recorded
+     * character changes, so no estate moves communal storage to the heir's group.
      */
     public static byte[] rewriteOwner(byte[] original, String ownerField, LockOwner owner) {
         JsonObject json = object(original);
         OwnerCodec.Stored stored = OwnerCodec.store(owner);
         json.addProperty(ownerField, stored.id().toString());
         json.addProperty(OWNER_KIND, stored.marker().name());
-        // The group was the old owner's; the fill pass that follows binds the lock to the new owner's group.
-        json.remove(LOCK_GROUP);
         return bytes(json);
     }
 
@@ -201,12 +202,12 @@ public final class LockRecords {
     }
 
     /**
-     * The fill pass's rewrite: the original record with only its lock group added, so fields this jar does not know
-     * about survive.
+     * The group pass's rewrite: the original record with only its lock group replaced, so fields this jar does not
+     * know about survive.
      */
     public static byte[] withGroup(byte[] original, String group) {
         JsonObject json = object(original);
-        json.addProperty(LOCK_GROUP, group);
+        putGroup(json, group);
         return bytes(json);
     }
 
@@ -220,12 +221,22 @@ public final class LockRecords {
             throw new IllegalArgumentException("lockGroup is not text: " + element);
         }
         String group = element.getAsString();
-        return group.isBlank() ? null : group;
+        if (group.isBlank()) {
+            return null;
+        }
+        JsonElement founded = json.get(LOCK_GROUP_FOUNDED);
+        return founded == null || founded.isJsonNull() ? group
+                : LockGroups.faction(group, number(founded).longValue());
     }
 
     private static void putGroup(JsonObject json, String group) {
         if (group != null) {
-            json.addProperty(LOCK_GROUP, group);
+            json.addProperty(LOCK_GROUP, LockGroups.factionId(group));
+            json.remove(LOCK_GROUP_FOUNDED);
+            Long founded = LockGroups.foundedAt(group);
+            if (founded != null) {
+                json.addProperty(LOCK_GROUP_FOUNDED, founded);
+            }
         }
     }
 

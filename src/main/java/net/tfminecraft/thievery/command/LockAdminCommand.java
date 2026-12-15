@@ -37,12 +37,16 @@ import net.tfminecraft.thievery.door.DoorData;
 import net.tfminecraft.thievery.door.DoorDataManager;
 import net.tfminecraft.thievery.door.EntityLockData;
 import net.tfminecraft.thievery.door.EntityLockDataManager;
+import net.tfminecraft.thievery.door.Lock;
 import net.tfminecraft.thievery.door.LockAccess;
 import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.owner.CharacterNames;
 import net.tfminecraft.thievery.owner.LockAudit;
 import net.tfminecraft.thievery.owner.LockBulkUnlocker;
 import net.tfminecraft.thievery.owner.LockGuard;
+import net.tfminecraft.thievery.owner.LockFileWriter;
+import net.tfminecraft.thievery.owner.LockGroupPass;
+import net.tfminecraft.thievery.owner.LockGroups;
 import net.tfminecraft.thievery.owner.LockGuildBridge;
 import net.tfminecraft.thievery.owner.LockOwner;
 import net.tfminecraft.thievery.owner.LockOwnerNames;
@@ -63,7 +67,7 @@ public final class LockAdminCommand {
 
     public static final String BULK_UNLOCK_PERMISSION = "thievery.locks.unlock";
     static final String UNLOCK_USAGE = "Usage: /thievery locks unlock <owner|faction> <target> [radius <blocks>] [dryrun]";
-    static final String USAGE = "Usage: /thievery locks quarantine | /thievery locks setowner <character|uuid|server>"
+    static final String USAGE = "Usage: /thievery locks quarantine | /thievery locks groups | /thievery locks setowner <character|uuid|server>"
             + " | /thievery locks unlock <owner|faction> <target> [radius <blocks>] [dryrun]";
     private static final int SHOWN = 8;
     private static final int MAX_AMBIGUOUS = 5;
@@ -110,6 +114,10 @@ public final class LockAdminCommand {
             quarantine(sender);
             return;
         }
+        if (args.length >= 1 && args[0].equalsIgnoreCase("groups")) {
+            groups(sender);
+            return;
+        }
         if (args.length >= 2 && args[0].equalsIgnoreCase("setowner")) {
             setOwner(sender, args[1]);
             return;
@@ -129,6 +137,7 @@ public final class LockAdminCommand {
         if (args.length == 1) {
             List<String> options = new ArrayList<>();
             if (admin) {
+                options.add("groups");
                 options.add("quarantine");
                 options.add("setowner");
             }
@@ -479,6 +488,21 @@ public final class LockAdminCommand {
         return options.stream().filter(option -> option.toLowerCase(Locale.ROOT).startsWith(lower)).toList();
     }
 
+    // Checks every guild and faction lock against its group and changes nothing.
+    private void groups(CommandSender sender) {
+        if (!LockGuildBridge.get().ready()) {
+            msg(sender, ThieveryTexts.ERROR + "SimpleFactions is unavailable, so lock groups cannot be checked now.");
+            return;
+        }
+        LockFileWriter.flush();
+        LockGroupPass.Outcome outcome = LockGroupPass.preview(storesSupplier.get(), log);
+        audit(sender, "checked the lock groups");
+        msg(sender, ThieveryTexts.ACCENT + "[Thievery] Lock groups (nothing changed): " + ThieveryTexts.WARN
+                + outcome.describe() + ".");
+        msg(sender, ThieveryTexts.MUTED + "The full list is in plugins/Thievery/migrations/" + LockGroupPass.REPORT
+                + ".");
+    }
+
     private void quarantine(CommandSender sender) {
         LockQuarantine.Snapshot snapshot = LockQuarantine.snapshot();
         audit(sender, "listed the lock quarantine");
@@ -624,7 +648,7 @@ public final class LockAdminCommand {
                 data.setLockState(LockState.PRIVATE);
             }
             // A guild or faction lock is bound again to the new owner's group.
-            data.setLockGroup(LockAccess.groupFor(owner, data.getLockState()));
+            data.setLockGroup(regroup(owner, data.getLockState(), data.getLockGroup()));
             containers.saveContainerData(data);
             LockQuarantine.resolved(where(half), containers.getFileForLocation(half).toPath());
             done(player, "container at " + where(half), before, owner, true);
@@ -633,6 +657,12 @@ public final class LockAdminCommand {
         for (HumanEntity viewer : viewers) {
             viewer.closeInventory();
         }
+    }
+
+    // The new owner's group. While SimpleFactions cannot name it, a lock keeps the group it has.
+    private static String regroup(LockOwner owner, LockState state, String group) {
+        return LockGroups.communal(state, group) && !LockGuildBridge.get().ready() ? group
+                : LockAccess.groupFor(owner, state);
     }
 
     private void setDoorOwner(Player player, Location canonical, LockOwner owner) {
@@ -661,7 +691,7 @@ public final class LockAdminCommand {
         if (owner.isServer()) {
             data.setLockState(LockState.PRIVATE);
         }
-        data.setLockGroup(LockAccess.groupFor(owner, data.getLockState()));
+        data.setLockGroup(regroup(owner, data.getLockState(), data.getLockGroup()));
         entities.save(data);
         LockQuarantine.resolved(where(entity.getLocation()), entities.getFile(entity.getUniqueId()).toPath());
         done(player, "display " + entity.getUniqueId(), before, owner, true);
@@ -671,8 +701,8 @@ public final class LockAdminCommand {
     private void setFurnitureOwner(Player player, Furniture furniture, LockOwner owner) {
         FurnitureLockHelper.FurnitureLock lock = FurnitureLockHelper.read(furniture);
         String before = LockOwnerNames.staffLabel(lock.owner());
-        FurnitureLockHelper.setOwner(furniture, owner);
-        FurnitureLockHelper.setLockState(furniture, owner.isServer() ? LockState.PRIVATE : lock.state());
+        LockState state = owner.isServer() ? LockState.PRIVATE : lock.state();
+        FurnitureLockHelper.write(furniture, new Lock(owner, state, regroup(owner, state, lock.lock().group())));
         LockQuarantine.resolved(where(furniture.getLoc()), FurnitureLockHelper.quarantinePath(furniture));
         done(player, "furniture at " + where(furniture.getLoc()), before, owner, true);
     }

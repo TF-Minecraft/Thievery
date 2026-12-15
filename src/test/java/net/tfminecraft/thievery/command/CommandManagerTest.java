@@ -249,7 +249,7 @@ class CommandManagerTest {
         assertEquals(List.of("reload", "resetcooldowns"), complete(player, "re"));
         assertEquals(List.of("setrisk"), complete(player, "SET"));
         assertTrue(complete(player, "nonsense").isEmpty());
-        assertEquals(List.of("quarantine", "setowner", "unlock"), complete(player, "locks", ""));
+        assertEquals(List.of("groups", "quarantine", "setowner", "unlock"), complete(player, "locks", ""));
         assertEquals(List.of("server"), complete(player, "locks", "setowner", "S"));
         assertEquals(List.of("pocket"), complete(player, "testpick", ""));
         assertEquals(List.of("pocket"), complete(player, "TESTPICK", "P"));

@@ -53,17 +53,17 @@ public final class LockStartup {
         }
         LockGuard.lift(ContainerDataManager::clearOwnerCache);
         report(outcome.estates(), log);
-        bindGroups(stores, log);
+        checkGroups(stores, log);
         return true;
     }
 
-    // Binds guild and faction locks written before lock groups; a failure here never holds the locks back.
-    private static void bindGroups(LockStores stores, Logger log) {
+    // Checks guild and faction locks against their groups; a failure here never holds the locks back.
+    private static void checkGroups(LockStores stores, Logger log) {
         try {
-            LockGroupFill.run(stores, log);
+            LockGroupPass.run(stores, log);
         } catch (LinkageError e) {
-            log.warning("Lock groups: SimpleFactions did not answer (" + e + "). Guild and faction locks without a"
-                    + " group keep following their owner.");
+            log.warning("Lock groups: SimpleFactions did not answer (" + e + "). Guild and faction locks keep"
+                    + " their group as stored.");
         }
     }
 

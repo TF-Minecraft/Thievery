@@ -120,6 +120,7 @@ public class Thievery extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new GraveStealListener(), this);
         getServer().getPluginManager().registerEvents(clearCluesManager, this);
         getServer().getPluginManager().registerEvents(containerManager, this);
+        getServer().getPluginManager().registerEvents(new net.tfminecraft.thievery.door.LockMenu(), this);
         getServer().getPluginManager().registerEvents(lockMinigameManager, this);
         getServer().getPluginManager().registerEvents(doorManager, this);
         getServer().getPluginManager().registerEvents(robberyManager, this);

@@ -103,7 +103,7 @@ class ContainerDataManagerTest {
             manager.saveContainerData(data);
             durable.verify(() -> DurableFiles.write(eq(file), any(), eq(false)));
             durable.clearInvocations();
-            data.rotateLockState();
+            data.setLockState(LockState.PRIVATE);
             manager.saveContainerData(data);
             durable.verify(() -> DurableFiles.write(eq(file), any(), eq(true)));
             durable.clearInvocations();
@@ -259,7 +259,7 @@ class ContainerDataManagerTest {
         manager.saveContainerData(data);
         String before = Files.readString(file);
         LockGuard.enter("test");
-        data.rotateLockState();
+        data.setLockState(LockState.PRIVATE);
         manager.saveContainerData(data);
         manager.clearAllAccessMaps();
         manager.removePlayerFromAllAccessMaps(UUID.randomUUID());

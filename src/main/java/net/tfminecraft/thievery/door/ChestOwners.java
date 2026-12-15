@@ -5,16 +5,19 @@ import net.tfminecraft.thievery.owner.LockOwner;
 /** The owner of a double chest, read from both halves. */
 public record ChestOwners(LockOwner owner, boolean diverged) {
 
-    /** Both halves unowned gives no owner; halves with two different owners are diverged and act for nobody. */
-    public static ChestOwners of(ContainerData left, ContainerData right) {
-        return of(left.getOwner(), right.getOwner());
-    }
-
-    public static ChestOwners of(LockOwner left, LockOwner right) {
-        if (left != null && right != null && !left.equals(right)) {
+    /**
+     * Both halves unowned gives no owner. Halves with two different owners are diverged and act for nobody, unless
+     * the same guild or faction owns both; the left one is then on record for the chest.
+     */
+    public static ChestOwners of(Lock left, Lock right) {
+        if (left.owned() && right.owned() && !left.owner().equals(right.owner()) && !left.sharesGroup(right)) {
             return new ChestOwners(null, true);
         }
-        return new ChestOwners(left != null ? left : right, false);
+        return new ChestOwners(left.owned() ? left.owner() : right.owner(), false);
+    }
+
+    public static ChestOwners of(ContainerData left, ContainerData right) {
+        return of(left.lock(), right.lock());
     }
 
     /** The owner picks and clues are keyed to: diverged halves count as an unresolved, unpickable owner. */

@@ -81,7 +81,8 @@ class QueuedLockWritesTest {
         ContainerData placed = containers.loadContainerData(location);
         assertEquals(LockOwner.character(owner), placed.getOwner());
         assertEquals(LockState.DEFAULT, placed.getLockState());
-        LockState rotated = placed.rotateLockState();
+        LockState rotated = LockState.PRIVATE;
+        placed.setLockState(rotated);
         containers.saveContainerData(placed);
 
         // Another manager instance (each listener has its own) reads the queued rotation, as do the cache and index.
@@ -109,7 +110,8 @@ class QueuedLockWritesTest {
         UUID heir = UUID.randomUUID();
         containers.saveContainerData(new ContainerData(location, LockOwner.character(owner)));
         ContainerData loaded = containers.loadContainerData(location);
-        LockState rotated = loaded.rotateLockState();
+        LockState rotated = LockState.PRIVATE;
+        loaded.setLockState(rotated);
         // Edited behind the writer's back: a save that read the file again would see nothing to write.
         editState(file, LockState.DEFAULT, rotated);
         disk.done.clear();
@@ -133,7 +135,8 @@ class QueuedLockWritesTest {
         containers.saveContainerData(new ContainerData(right, LockOwner.character(owner)));
         ContainerData left = containers.loadContainerData(location);
         ContainerData half = containers.loadContainerData(right);
-        LockState both = left.rotateLockState();
+        LockState both = LockState.GUILD;
+        left.setLockState(both);
         half.setLockState(both);
         editState(rightFile, LockState.DEFAULT, both);
         containers.saveContainerData(left);
@@ -155,7 +158,8 @@ class QueuedLockWritesTest {
         net.tfminecraft.thievery.owner.LockGuard.enter("test");
         ContainerData loaded = containers.loadContainerData(location);
         net.tfminecraft.thievery.owner.LockGuard.forceFull();
-        LockState rotated = loaded.rotateLockState();
+        LockState rotated = LockState.PRIVATE;
+        loaded.setLockState(rotated);
         editState(file, LockState.DEFAULT, rotated);
         disk.done.clear();
         containers.saveContainerData(loaded);

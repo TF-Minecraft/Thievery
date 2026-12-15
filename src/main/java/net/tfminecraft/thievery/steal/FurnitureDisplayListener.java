@@ -23,6 +23,8 @@ import net.tfminecraft.interactiblefurniture.events.FurnitureSlotItemTakeEvent;
 import net.tfminecraft.interactiblefurniture.furniture.Furniture;
 import net.tfminecraft.interactiblefurniture.furniture.PlacedSlot;
 import net.tfminecraft.interactiblefurniture.furniture.SlotDefinition;
+import net.tfminecraft.thievery.door.Lock;
+import net.tfminecraft.thievery.door.LockMenu;
 import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.door.LockWriters;
 import net.tfminecraft.thievery.owner.LockGuard;
@@ -60,7 +62,7 @@ public class FurnitureDisplayListener implements Listener {
         }
         FurnitureLockHelper.setOwner(furniture, owner);
         FurnitureLockHelper.setLockState(furniture, LockWriters.initialState(owner));
-        DisplayStealManager.notifyLockStateChange(player, LockWriters.initialState(owner));
+        LockMenu.announce(player, LockWriters.initialState(owner));
     }
 
     // Upgrades a bare owner and applies a decided estate on first interaction, then reads the lock afresh.
@@ -100,13 +102,10 @@ public class FurnitureDisplayListener implements Listener {
         FurnitureLockHelper.FurnitureLock lock = lockOf(furniture);
         if (player.isSneaking()) {
             event.setCancelled(true);
-            DisplayStealManager.applyToggle(player, () -> supportLocation(furniture), lock.owner(), owner -> {
-                FurnitureLockHelper.setOwner(furniture, owner);
-                FurnitureLockHelper.setLockState(furniture, LockState.DEFAULT);
-            }, () -> FurnitureLockHelper.rotateLockState(furniture));
+            DisplayStealManager.changeLock(player, new FurnitureTarget(furniture));
             return;
         }
-        if (!DisplayStealManager.canUse(player, lock.owner(), lock.state(), true)) {
+        if (!DisplayStealManager.canUse(player, lock.lock(), true)) {
             event.setCancelled(true);
             DisplayStealManager.denyAccess(player, lock.state(), false);
         }
@@ -127,7 +126,7 @@ public class FurnitureDisplayListener implements Listener {
         if (ToolResolver.isLockpick(player.getInventory().getItemInMainHand())) {
             event.setCancelled(true);
             Entity entity = Bukkit.getEntity(furniture.getEntityId());
-            displayStealManager.handleLockpick(player, entity, lock.owner(), lock.state(), slotsFor(furniture, player));
+            displayStealManager.handleLockpick(player, entity, lock.lock(), slotsFor(furniture, player));
             return;
         }
         checkUse(event, player, lock, false, true);
@@ -162,9 +161,29 @@ public class FurnitureDisplayListener implements Listener {
             player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
             return;
         }
-        if (!DisplayStealManager.canUse(player, lock.owner(), lock.state(), notifyBypass)) {
+        if (!DisplayStealManager.canUse(player, lock.lock(), notifyBypass)) {
             event.setCancelled(true);
             DisplayStealManager.denyAccess(player, lock.state(), pickable);
+        }
+    }
+
+    /** A furniture piece as the lock menu changes it. */
+    private record FurnitureTarget(Furniture furniture) implements LockMenu.Target {
+
+        @Override
+        public LockMenu.Reading read() {
+            return FurnitureLockHelper.isPlaced(furniture)
+                    ? DisplayStealManager.reading(FurnitureLockHelper.read(furniture).lock()) : null;
+        }
+
+        @Override
+        public void write(Lock lock) {
+            FurnitureLockHelper.write(furniture, lock);
+        }
+
+        @Override
+        public Location location() {
+            return supportLocation(furniture);
         }
     }
 

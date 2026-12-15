@@ -7,9 +7,4 @@ public enum LockState {
     PUBLIC;
 
     public static final LockState DEFAULT = PUBLIC;
-
-    public LockState next() {
-        LockState[] values = values();
-        return values[(ordinal() + 1) % values.length];
-    }
 }

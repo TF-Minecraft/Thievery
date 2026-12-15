@@ -125,7 +125,7 @@ class LockAdminCommandTest {
 
     @Test
     void completionOffersTheSubcommandsAndServer() {
-        assertEquals(List.of("quarantine", "setowner", "unlock"), LockAdminCommand.complete(new String[] { "" }));
+        assertEquals(List.of("groups", "quarantine", "setowner", "unlock"), LockAdminCommand.complete(new String[] { "" }));
         assertEquals(List.of("setowner"), LockAdminCommand.complete(new String[] { "SET" }));
         assertEquals(List.of("server"), LockAdminCommand.complete(new String[] { "setowner", "s" }));
         assertEquals(List.of(), LockAdminCommand.complete(new String[] { "quarantine", "s" }));
@@ -513,6 +513,12 @@ class LockAdminCommandTest {
             assertEquals("inc", new EntityLockDataManager().load(id).getLockGroup());
             command.handle(staff, new String[] { "setowner", "server" });
             assertNull(new EntityLockDataManager().load(id).getLockGroup());
+            // While SimpleFactions cannot name the new owner's group, a group's lock stays with the group.
+            display.setLockGroup("old-inc");
+            new EntityLockDataManager().save(display);
+            identity.guilds.ready = false;
+            command.handle(staff, new String[] { "setowner", kira.toString() });
+            assertEquals("old-inc", new EntityLockDataManager().load(id).getLockGroup());
         } finally {
             Parameters.lockableEntityTypes = saved;
         }
@@ -930,5 +936,25 @@ class LockAdminCommandTest {
         Files.write(file, LockRecords.encodeDoor(
                 new LockRecords.Door(UUID.randomUUID().toString(), 40.0, OwnerCodec.store(owner), null)));
         return file;
+    }
+
+    @Test
+    void groupsReportsEveryGroupLockAndChangesNothing() throws Exception {
+        identity.guilds.ready = false;
+        command.handle(console, new String[] { "groups" });
+        assertEquals("§cSimpleFactions is unavailable, so lock groups cannot be checked now.", last());
+        identity.guilds.ready = true;
+        UUID kira = UUID.randomUUID();
+        identity.guilds.founded("realm", 1_700_000_000L).member(kira, "inc", "realm");
+        ContainerData chest = new ContainerData(at, LockOwner.character(kira));
+        chest.setLockState(LockState.FACTION);
+        chest.setLockGroup("realm");
+        containers.saveContainerData(chest);
+        said.clear();
+        command.handle(console, new String[] { "groups" });
+        assertTrue(said.getFirst().contains("(nothing changed): §e1 completed with their faction's founding time"), said.getFirst());
+        assertEquals("§7The full list is in plugins/Thievery/migrations/lock-groups.csv.", last());
+        assertEquals("realm", containers.loadContainerData(at).getLockGroup());
+        assertTrue(audit().getLast().endsWith("CONSOLE checked the lock groups"));
     }
 }

@@ -17,6 +17,7 @@ import net.tfminecraft.thievery.owner.LockQuarantine;
 import net.tfminecraft.thievery.owner.OwnerIdentity;
 import net.tfminecraft.thievery.testsupport.FactionFixture;
 import org.bukkit.Bukkit;
+import net.tfminecraft.thievery.door.Lock;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.junit.jupiter.api.*;
@@ -43,7 +44,6 @@ class FurnitureLockHelperTest {
         FurnitureLockHelper.setLockState(furniture, LockState.PRIVATE);
         assertEquals(LockOwner.character(owner), FurnitureLockHelper.getOwner(furniture));
         assertEquals(LockState.PRIVATE, FurnitureLockHelper.getLockState(furniture));
-        assertEquals(LockState.GUILD, FurnitureLockHelper.rotateLockState(furniture));
         FurnitureLockHelper.setLockState(furniture, null);
         assertEquals(LockState.DEFAULT, FurnitureLockHelper.getLockState(furniture));
         FurnitureLockHelper.setOwner(furniture, LockOwner.server());
@@ -54,7 +54,7 @@ class FurnitureLockHelperTest {
         assertNull(FurnitureLockHelper.getOwner(furniture));
         assertFalse(variables.containsKey(FurnitureLockHelper.OWNER_KIND_KEY));
         assertEquals("blue", variables.get("decoration"));
-        verify(plugin.getFurnitureManager(), times(7)).persistFurniture(furniture);
+        verify(plugin.getFurnitureManager(), times(6)).persistFurniture(furniture);
         assertNull(FurnitureLockHelper.getOwner(null));
         assertEquals(LockState.DEFAULT, FurnitureLockHelper.getLockState(null));
         FurnitureLockHelper.setOwner(null, LockOwner.server());
@@ -63,7 +63,7 @@ class FurnitureLockHelperTest {
 
     @Test void garbageVariablesLoadLockedWithAnUnresolvedOwner() {
         UUID owner = UUID.randomUUID();
-        assertEquals(new FurnitureLockHelper.FurnitureLock(null, LockState.DEFAULT, false), FurnitureLockHelper.read(furniture));
+        assertEquals(new FurnitureLockHelper.FurnitureLock(new Lock(null, LockState.DEFAULT, null), false), FurnitureLockHelper.read(furniture));
         String[][] broken = { {"deleted owner", "PRIVATE", null}, {owner.toString(), null, null}, {owner.toString(), "unknown", null},
             {owner.toString(), "PRIVATE", "ALIEN"}, {null, "PRIVATE", "CHARACTER"}, {null, "sideways", null} };
         for (String[] values : broken) {
@@ -223,5 +223,26 @@ class FurnitureLockHelperTest {
 
     private void put(String key, String value) {
         if (value == null) variables.remove(key); else variables.put(key, value);
+    }
+
+    @Test void aWholeLockIsStoredWithItsGroupAndKeptThroughOwnerMoves() {
+        UUID owner = UUID.randomUUID(), heir = UUID.randomUUID();
+        Lock bound = new Lock(LockOwner.character(owner), LockState.FACTION, "realm@17");
+        FurnitureLockHelper.write(furniture, bound);
+        assertEquals(bound, FurnitureLockHelper.read(furniture).lock());
+        FurnitureLockHelper.setOwner(furniture, LockOwner.character(heir));
+        assertEquals(new Lock(LockOwner.character(heir), LockState.FACTION, "realm@17"), FurnitureLockHelper.read(furniture).lock());
+        FurnitureLockHelper.write(furniture, new Lock(null, LockState.PUBLIC, null));
+        assertEquals(Map.of("decoration", "blue", FurnitureLockHelper.LOCK_STATE_KEY, "PUBLIC"), variables);
+        verify(plugin.getFurnitureManager(), times(3)).persistFurniture(furniture);
+        LockGuard.enter("test");
+        FurnitureLockHelper.write(furniture, bound);
+        assertEquals("PUBLIC", variables.get(FurnitureLockHelper.LOCK_STATE_KEY));
+    }
+
+    @Test void onlyFurnitureStillInTheWorldIsPlaced() {
+        when(plugin.getFurnitureManager().getPlacedFurniture()).thenReturn(Map.of(UUID.randomUUID(), furniture));
+        assertTrue(FurnitureLockHelper.isPlaced(furniture));
+        assertFalse(FurnitureLockHelper.isPlaced(mock(Furniture.class)));
     }
 }

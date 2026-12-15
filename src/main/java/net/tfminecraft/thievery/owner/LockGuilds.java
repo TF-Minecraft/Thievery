@@ -10,8 +10,11 @@ import java.util.UUID;
  */
 public interface LockGuilds {
 
-    /** The guild's incarnation and its faction's ID (null when the guild has no faction). */
-    record GuildInfo(String incarnation, String factionId) {}
+    /**
+     * The guild's incarnation, its faction's ID and its faction's group ({@link LockGroups}); the last two are null
+     * when the guild has no faction.
+     */
+    record GuildInfo(String incarnation, String factionId, String factionGroup) {}
 
     /** Whether lookups can answer now. While false, guild and faction locks deny and nothing is persisted. */
     boolean ready();
@@ -30,9 +33,17 @@ public interface LockGuilds {
         return true;
     }
 
-    /** Whether a faction with this ID still exists. Only a ready source can say no. */
-    default boolean factionExists(String factionId) {
+    /** Whether the faction this group names still exists. Only a ready source can say no. */
+    default boolean factionExists(String group) {
         return true;
+    }
+
+    /**
+     * The full group of the faction a stored group names, adding the founding time to a bare ID. Empty when no such
+     * faction exists, when a newer faction merely reuses its ID, and while nothing can answer.
+     */
+    default Optional<String> factionGroup(String group) {
+        return Optional.empty();
     }
 
     /** Resolves an active faction by ID or display name (case-insensitive) to its canonical ID. */
@@ -45,8 +56,13 @@ public interface LockGuilds {
         return List.of();
     }
 
-    /** Whether this character leads the faction with this ID. */
-    default boolean leadsFaction(UUID characterId, String factionId) {
+    /** Whether this character leads the faction this group names. */
+    default boolean leadsFaction(UUID characterId, String group) {
+        return false;
+    }
+
+    /** Whether this character leads the guild with this incarnation. */
+    default boolean leadsGuild(UUID characterId, String incarnation) {
         return false;
     }
 

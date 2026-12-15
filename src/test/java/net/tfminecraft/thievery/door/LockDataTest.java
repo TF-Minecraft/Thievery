@@ -81,8 +81,6 @@ class LockDataTest {
         }
         lock.setLockState(null);
         assertEquals(LockState.DEFAULT, lock.getLockState());
-        assertEquals(LockState.PRIVATE, lock.rotateLockState());
-        assertEquals(LockState.PRIVATE, lock.getLockState());
     }
 
     @Test
@@ -128,8 +126,6 @@ class LockDataTest {
         }
         container.setLockState(null);
         assertEquals(LockState.DEFAULT, container.getLockState());
-        assertEquals(LockState.PRIVATE, container.rotateLockState());
-        assertEquals(LockState.PRIVATE, container.getLockState());
     }
 
     @Test
@@ -152,15 +148,6 @@ class LockDataTest {
     }
 
     @Test
-    void lockStateRotationVisitsEveryStateAndWraps() {
-        assertEquals(LockState.PUBLIC, LockState.DEFAULT);
-        assertEquals(LockState.GUILD, LockState.PRIVATE.next());
-        assertEquals(LockState.FACTION, LockState.GUILD.next());
-        assertEquals(LockState.PUBLIC, LockState.FACTION.next());
-        assertEquals(LockState.PRIVATE, LockState.PUBLIC.next());
-    }
-
-    @Test
     void lockProfilesKeepIdentityAndClampNegativeMultipliersIndependently() {
         LockTypeProfile identity = LockTypeProfile.IDENTITY;
         assertEquals(1, identity.budgetMultiplier());
@@ -179,7 +166,7 @@ class LockDataTest {
         assertEquals(0, clamped.breakChanceMultiplier());
     }
     @Test
-    void groupLocksAskWithTheirStoredGroupAndRotationBindsTheOwnersCurrentOne() {
+    void groupLocksAskWithTheirStoredGroupAndTakeAWholeLockAtOnce() {
         Player player = mock(Player.class);
         UUID owner = UUID.randomUUID();
         ContainerData container = new ContainerData(new Location(null, 0, 0, 0), co(owner));
@@ -193,25 +180,36 @@ class LockDataTest {
         try (MockedStatic<LockAccess> access = mockStatic(LockAccess.class)) {
             access.when(() -> LockAccess.canAccess(player, co(owner), LockState.FACTION, "realm")).thenReturn(true);
             access.when(() -> LockAccess.controls(player, co(owner), LockState.FACTION, "realm")).thenReturn(true);
-            access.when(() -> LockAccess.leadsGroup(player, co(owner), LockState.FACTION, "realm")).thenReturn(true);
-            access.when(() -> LockAccess.groupFor(co(owner), LockState.PUBLIC)).thenReturn(null);
-            access.when(() -> LockAccess.groupFor(co(owner), LockState.GUILD)).thenReturn("inc");
             for (var lock : new Object[] { container, entity }) {
                 boolean isContainer = lock instanceof ContainerData;
                 assertTrue(isContainer ? container.canAccess(player) : entity.canAccess(player));
                 assertTrue(isContainer ? container.isControlledBy(player) : entity.isControlledBy(player));
-                assertTrue(isContainer ? container.isLedBy(player) : entity.isLedBy(player));
             }
-            assertEquals(LockState.PUBLIC, container.rotateLockState());
-            assertEquals(LockState.PUBLIC, entity.rotateLockState());
-            assertNull(container.getLockGroup());
-            assertNull(entity.getLockGroup());
-            container.setLockState(LockState.PRIVATE);
-            entity.setLockState(LockState.PRIVATE);
-            assertEquals(LockState.GUILD, container.rotateLockState());
-            assertEquals(LockState.GUILD, entity.rotateLockState());
-            assertEquals("inc", container.getLockGroup());
-            assertEquals("inc", entity.getLockGroup());
+            Lock held = new Lock(co(owner), LockState.FACTION, "realm");
+            assertEquals(held, container.lock());
+            assertEquals(held, entity.lock());
+            assertTrue(held.canAccess(player));
+            assertTrue(held.isControlledBy(player));
         }
+        Lock next = new Lock(LockOwner.server(), LockState.GUILD, "inc");
+        container.apply(next);
+        entity.apply(next);
+        assertEquals(next, container.lock());
+        assertEquals(next, entity.lock());
+        assertFalse(new Lock(null, LockState.PUBLIC, null).owned());
+        assertTrue(next.owned());
+    }
+
+    @Test
+    void locksShareAGroupOnlyWhenTheSameGroupOwnsBothAtTheSameSetting() {
+        Lock ours = new Lock(co(UUID.randomUUID()), LockState.FACTION, "realm");
+        assertTrue(ours.communal());
+        assertTrue(ours.sharesGroup(new Lock(co(UUID.randomUUID()), LockState.FACTION, "realm")));
+        assertFalse(ours.sharesGroup(new Lock(ours.owner(), LockState.FACTION, "other")));
+        assertFalse(ours.sharesGroup(new Lock(ours.owner(), LockState.GUILD, "realm")));
+        assertFalse(ours.sharesGroup(new Lock(ours.owner(), LockState.FACTION, null)));
+        Lock unbound = new Lock(ours.owner(), LockState.FACTION, null);
+        assertFalse(unbound.communal());
+        assertFalse(unbound.sharesGroup(unbound));
     }
 }

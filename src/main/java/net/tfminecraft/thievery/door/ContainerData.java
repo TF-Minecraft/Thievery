@@ -16,7 +16,7 @@ public class ContainerData {
     private LockOwner owner;
     private LockState lockState = LockState.DEFAULT;
     private Map<UUID, String> accessMap = new HashMap<>();
-    // The guild incarnation or faction ID a GUILD or FACTION lock was set to; null follows the owner's lock guild.
+    // The LockGroups group a GUILD or FACTION lock was set to; null follows the owner's lock guild.
     private String lockGroup;
     // Unreadable records load locked and are never written back; only staff can replace them.
     private boolean unreadable;
@@ -59,14 +59,14 @@ public class ContainerData {
         return LockAccess.canAccess(p, owner, lockState, lockGroup);
     }
 
-    /** Whether the player may rotate or hand on this lock: the owner while it still lets them in. */
+    /** Whether the player may choose another setting for this lock; see {@link LockAccess#controls}. */
     public boolean isControlledBy(Player p) {
         return LockAccess.controls(p, owner, lockState, lockGroup);
     }
 
-    /** Whether the player may take this lock over as the leader of the faction it is bound to. */
-    public boolean isLedBy(Player p) {
-        return LockAccess.leadsGroup(p, owner, lockState, lockGroup);
+    /** The lock as it stands. */
+    public Lock lock() {
+        return new Lock(owner, lockState, lockGroup);
     }
 
     public String getLockGroup() {
@@ -116,11 +116,11 @@ public class ContainerData {
         this.lockState = lockState == null ? LockState.DEFAULT : lockState;
     }
 
-    /** Moves to the next state and binds a GUILD or FACTION lock to the owner's current group. */
-    public LockState rotateLockState() {
-        lockState = lockState.next();
-        lockGroup = LockAccess.groupFor(owner, lockState);
-        return lockState;
+    /** Replaces owner, state and group together. */
+    public void apply(Lock lock) {
+        setOwner(lock.owner());
+        setLockState(lock.state());
+        setLockGroup(lock.group());
     }
 
     public void updateAccess(UUID playerUUID, String date) {

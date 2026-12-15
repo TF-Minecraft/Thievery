@@ -13,6 +13,7 @@ import org.bukkit.Location;
 import net.tfminecraft.interactiblefurniture.InteractibleFurniture;
 import net.tfminecraft.interactiblefurniture.furniture.Furniture;
 import net.tfminecraft.thievery.cache.Parameters;
+import net.tfminecraft.thievery.door.Lock;
 import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.estate.EstateBridge;
 import net.tfminecraft.thievery.owner.LockGuard;
@@ -32,8 +33,20 @@ public final class FurnitureLockHelper {
     public static final String OWNER_KIND_KEY = "thievery.ownerKind";
     public static final String LOCK_STATE_KEY = "thievery.lockState";
 
-    /** A furniture lock as read: owner (null if unowned), state, and whether the variables were unreadable. */
-    public record FurnitureLock(LockOwner owner, LockState state, boolean unreadable) {}
+    public static final String LOCK_GROUP_KEY = "thievery.lockGroup";
+
+    /** A furniture lock as read, and whether the variables were unreadable. */
+    public record FurnitureLock(Lock lock, boolean unreadable) {
+
+        /** The owner, or null if unowned. */
+        public LockOwner owner() {
+            return lock.owner();
+        }
+
+        public LockState state() {
+            return lock.state();
+        }
+    }
 
     private FurnitureLockHelper() {}
 
@@ -50,10 +63,11 @@ public final class FurnitureLockHelper {
                 throw new IllegalArgumentException("owned furniture without a lock state");
             }
             LockState state = rawState == null ? LockState.DEFAULT : LockState.valueOf(rawState.toUpperCase(Locale.ROOT));
-            return new FurnitureLock(OwnerCodec.resolve(stored).owner(), state, false);
+            return new FurnitureLock(new Lock(OwnerCodec.resolve(stored).owner(), state,
+                    text(variables.get(LOCK_GROUP_KEY))), false);
         } catch (IllegalArgumentException e) {
             LockQuarantine.noteUnreadable(quarantinePath(furniture));
-            return new FurnitureLock(LockOwner.unreadable(), LockState.PRIVATE, true);
+            return new FurnitureLock(new Lock(LockOwner.unreadable(), LockState.PRIVATE, null), true);
         }
     }
 
@@ -184,7 +198,32 @@ public final class FurnitureLockHelper {
         if (furniture == null || LockGuard.guarded()) {
             return;
         }
+        putOwner(furniture.getVariables(), owner);
+        persist(furniture);
+    }
+
+    /** Whether this piece still stands in the world. */
+    static boolean isPlaced(Furniture furniture) {
+        return InteractibleFurniture.getInstance().getFurnitureManager().getPlacedFurniture().containsValue(furniture);
+    }
+
+    /** Replaces owner, state and group together. */
+    public static void write(Furniture furniture, Lock lock) {
+        if (LockGuard.guarded()) {
+            return;
+        }
         Map<String, Object> variables = furniture.getVariables();
+        putOwner(variables, lock.owner());
+        variables.put(LOCK_STATE_KEY, lock.state().name());
+        if (lock.group() == null) {
+            variables.remove(LOCK_GROUP_KEY);
+        } else {
+            variables.put(LOCK_GROUP_KEY, lock.group());
+        }
+        persist(furniture);
+    }
+
+    private static void putOwner(Map<String, Object> variables, LockOwner owner) {
         OwnerCodec.Stored stored = OwnerCodec.store(owner);
         if (!stored.owned()) {
             variables.remove(OWNER_KEY);
@@ -197,7 +236,6 @@ public final class FurnitureLockHelper {
                 variables.put(OWNER_KIND_KEY, stored.marker().name());
             }
         }
-        persist(furniture);
     }
 
     public static void setLockState(Furniture furniture, LockState lockState) {
@@ -207,12 +245,6 @@ public final class FurnitureLockHelper {
         LockState state = lockState == null ? LockState.DEFAULT : lockState;
         furniture.getVariables().put(LOCK_STATE_KEY, state.name());
         persist(furniture);
-    }
-
-    public static LockState rotateLockState(Furniture furniture) {
-        LockState next = getLockState(furniture).next();
-        setLockState(furniture, next);
-        return next;
     }
 
     private static void persist(Furniture furniture) {

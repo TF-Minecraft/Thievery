@@ -25,11 +25,8 @@ import net.tfminecraft.thievery.owner.OwnerCodec;
 
 public class ContainerDataManager {
 
-    /** Owner and state cached for hot paths such as hopper transfers. */
-    public record CachedLock(LockOwner owner, LockState state) {}
-
     // Shared across instances; container files are keyed by block coordinates only.
-    private static final Map<BlockKey, CachedLock> OWNER_CACHE = new ConcurrentHashMap<>();
+    private static final Map<BlockKey, Lock> OWNER_CACHE = new ConcurrentHashMap<>();
 
     private final File dataFolder;
 
@@ -61,15 +58,15 @@ public class ContainerDataManager {
         return getLock(location).owner();
     }
 
-    /** Cached owner and state; unreadable records come back as locked with an unresolved owner. */
-    public CachedLock getLock(Location location) {
+    /** The cached lock; unreadable records come back as locked with an unresolved owner. */
+    public Lock getLock(Location location) {
         BlockKey key = BlockKey.of(location);
-        CachedLock cached = OWNER_CACHE.get(key);
+        Lock cached = OWNER_CACHE.get(key);
         if (cached != null) {
             return cached;
         }
         ContainerData data = loadContainerData(location);
-        CachedLock lock = new CachedLock(data.getOwner(), data.getLockState());
+        Lock lock = data.lock();
         if (!data.isProvisional()) {
             OWNER_CACHE.put(key, lock);
         }
@@ -171,7 +168,7 @@ public class ContainerDataManager {
             if (data.isProvisional()) {
                 OWNER_CACHE.remove(key);
             } else {
-                OWNER_CACHE.put(key, new CachedLock(data.getOwner(), data.getLockState()));
+                OWNER_CACHE.put(key, data.lock());
             }
             long stamp = LockFileWriter.write(path, bytes, ownership,
                     "Failed to save container data for " + location + ": ", () -> forget(key, path, world));
