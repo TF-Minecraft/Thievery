@@ -112,6 +112,7 @@ class LockGuildBridgeTest {
             assertFalse(bridge.factionExists("realm@1600000000"), "an earlier faction of that name");
             assertEquals(Optional.of("realm@1700000000"), bridge.factionGroup("realm"));
             assertTrue(bridge.factionGroup("gone").isEmpty());
+            assertTrue(bridge.factionGroup(null).isEmpty());
             when(faction.getFoundedAt()).thenReturn(LockGroups.BOUND_SINCE);
             assertTrue(bridge.factionGroup("realm").isEmpty(), "a bare ID is never a faction founded since");
             assertTrue(bridge.factionExists("realm"), "but it does not prove the faction meant is gone");
