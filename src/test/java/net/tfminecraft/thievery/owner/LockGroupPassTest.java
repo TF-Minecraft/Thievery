@@ -86,7 +86,7 @@ class LockGroupPassTest {
         LockGroupPass.Outcome expected = new LockGroupPass.Outcome(2, 1, 1, 3, 0, 1);
 
         // The preview writes the report and nothing else.
-        assertEquals(expected, LockGroupPass.preview(stores, log));
+        assertEquals(expected, LockGroupPass.preview(stores, log).orElseThrow());
         assertEquals(bareJson, Files.readString(bare));
         assertTrue(report().contains("would complete as realm@" + BEFORE), report());
         assertFalse(Files.exists(temp.resolve("migrations/backup")));
@@ -106,6 +106,7 @@ class LockGroupPassTest {
         assertTrue(report.contains("data/0_0/1_64_2.json,GUILD," + guilded + ",,unbound: follows its owner"), report);
         assertTrue(report.contains("old-realm,gone: this group no longer exists"), report);
         assertTrue(report.contains(",gone,gone: this group no longer exists"), report);
+        assertTrue(report.contains("entities/broken.json,,,,unreadable"), report);
         assertTrue(report.contains("realm@5,gone: another faction now uses this ID"), report);
 
         Path archive = temp.resolve("migrations/backup/lock-groups-20261210-123005.zip");
@@ -151,6 +152,7 @@ class LockGroupPassTest {
             pair(7, record(guilded, "CHARACTER", "GUILD", inc), record(guilded, "CHARACTER", "GUILD", ""));
             put("data/0_0/1_64_9.json", record(guilded, "CHARACTER", "GUILD", inc));
             assertEquals(4, run(true).conflicting());
+            verify(log).info(contains("0 unreadable, 4 double chests with mismatched halves"));
             String report = report();
             assertEquals(4, report.lines().filter(line -> line.contains("halves do not match")).count(), report);
             assertTrue(report.contains("1_64_2.json,GUILD," + guilded + ",inc,halves do not match: 2_64_2.json is PUBLIC "
@@ -192,9 +194,11 @@ class LockGroupPassTest {
     }
 
     @Test
-    void anEmptyStoreLogsNothing() {
+    void anEmptyStoreLogsNothingAtStartupAndAPreviewStillRefreshesTheReport() throws Exception {
         assertEquals(LockGroupPass.Outcome.NONE, run(true));
         verifyNoInteractions(log);
+        assertEquals(LockGroupPass.Outcome.NONE, run(false));
+        assertEquals("file,state,owner,group,finding\n", report());
     }
 
     @Test
@@ -211,13 +215,13 @@ class LockGroupPassTest {
         String json = record(guilded, "CHARACTER", "FACTION", ",\"lockGroup\":\"realm\"");
         Path faction = put("data/0_0/1_64_1.json", json);
         Files.writeString(temp.resolve("migrations"), "a file where the directory should be");
-        assertEquals(LockGroupPass.Outcome.NONE, run(true));
+        assertNull(run(true));
         assertEquals(json, Files.readString(faction), "no backup, no change");
         verify(log).warning(contains("the pass stopped"));
 
         LockStores broken = mock(LockStores.class);
         when(broken.files()).thenThrow(new IllegalStateException("disk gone"));
-        assertEquals(LockGroupPass.Outcome.NONE, LockGroupPass.run(broken, log, clock, true));
+        assertTrue(LockGroupPass.preview(broken, log).isEmpty());
         verify(log, times(2)).warning(contains("the pass stopped"));
         verify(log, never()).info(anyString());
     }

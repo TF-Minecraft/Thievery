@@ -29,7 +29,8 @@ import net.tfminecraft.thievery.door.LockState;
  * <li>unbound locks (written before locks carried a group) keep following their owner. Their owner's guild today
  * says nothing about the group they were meant for, so only the owner or staff bind them;</li>
  * <li>locks whose group is gone, or whose faction ID a newer faction reuses, stay bound to the old group;</li>
- * <li>double chests whose halves belong to different groups are left as they are.</li>
+ * <li>double chests whose halves belong to different groups are only listed. Chests are paired from what the running
+ * server has seen, so the command finds them and the startup pass does not.</li>
  * </ul>
  *
  * <p>Every finding and every change goes to {@code migrations/lock-groups.csv}, and the original bytes of each
@@ -45,7 +46,8 @@ public final class LockGroupPass {
         public String describe() {
             return completed + " completed with their faction's founding time, " + bound + " already bound, " + unbound
                     + " unbound (they follow their owner), " + orphaned + " bound to a group that is gone, "
-                    + conflicting + " double chests with mismatched halves, " + unreadable + " unreadable";
+                    + unreadable + " unreadable"
+                    + (conflicting == 0 ? "" : ", " + conflicting + " double chests with mismatched halves");
         }
     }
 
@@ -73,11 +75,12 @@ public final class LockGroupPass {
         return run(stores, log, Clock.systemUTC(), true);
     }
 
-    /** The same checks and report without changing any lock. */
-    public static Outcome preview(LockStores stores, Logger log) {
-        return run(stores, log, Clock.systemUTC(), false);
+    /** The same checks and report without changing any lock; empty when the checks failed. */
+    public static Optional<Outcome> preview(LockStores stores, Logger log) {
+        return Optional.ofNullable(run(stores, log, Clock.systemUTC(), false));
     }
 
+    // Null when the pass failed.
     static Outcome run(LockStores stores, Logger log, Clock clock, boolean apply) {
         LockGuilds guilds = LockGuildBridge.get();
         if (!guilds.ready()) {
@@ -106,6 +109,7 @@ public final class LockGroupPass {
                     entry = decode(file.store(), bytes);
                 } catch (IllegalArgumentException e) {
                     unreadable++;
+                    report.append(file.name()).append(",,,,unreadable\n");
                     continue;
                 }
                 if (entry.owner().marker() != LockOwner.Kind.CHARACTER) {
@@ -147,7 +151,7 @@ public final class LockGroupPass {
                 }
                 log.info("Lock groups: originals of " + pending.size() + " locks are in " + archive.getFileName() + ".");
             }
-            if (!outcome.equals(Outcome.NONE)) {
+            if (!apply || !outcome.equals(Outcome.NONE)) {
                 Files.createDirectories(stores.migrations());
                 DurableFiles.write(stores.migrations().resolve(REPORT),
                         report.toString().getBytes(StandardCharsets.UTF_8), true);
@@ -158,7 +162,7 @@ public final class LockGroupPass {
         } catch (IOException | RuntimeException e) {
             log.warning("Lock groups: the pass stopped (" + e + "). Locks it did not reach keep their group as stored"
                     + " and are checked again at the next restart.");
-            return Outcome.NONE;
+            return null;
         }
     }
 

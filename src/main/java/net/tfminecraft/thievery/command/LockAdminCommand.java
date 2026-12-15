@@ -495,10 +495,14 @@ public final class LockAdminCommand {
             return;
         }
         LockFileWriter.flush();
-        LockGroupPass.Outcome outcome = LockGroupPass.preview(storesSupplier.get(), log);
+        Optional<LockGroupPass.Outcome> outcome = LockGroupPass.preview(storesSupplier.get(), log);
+        if (outcome.isEmpty()) {
+            msg(sender, ThieveryTexts.ERROR + "The check failed. The server log says why.");
+            return;
+        }
         audit(sender, "checked the lock groups");
         msg(sender, ThieveryTexts.ACCENT + "[Thievery] Lock groups (nothing changed): " + ThieveryTexts.WARN
-                + outcome.describe() + ".");
+                + outcome.get().describe() + ".");
         msg(sender, ThieveryTexts.MUTED + "The full list is in plugins/Thievery/migrations/" + LockGroupPass.REPORT
                 + ".");
     }

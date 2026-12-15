@@ -256,7 +256,7 @@ class LockBulkUnlockerTest {
         Path unownedContainer = writeContainer(50, 64, 0, null, LockState.PRIVATE, null);
         Path unownedDoor = writeDoor(51, 64, 0, null);
         // Active guild-bound display (skipped in owner mode) + out-of-radius loaded display
-        guilds.member(owner, "g-live", "f-live");
+        guilds.founded("f-live", LockGroups.BOUND_SINCE + 1).member(owner, "g-live", "f-live");
         ArmorStand activeDisp = world.spawn(new Location(world, 2, 64, 2), ArmorStand.class);
         ArmorStand farDisp = world.spawn(new Location(world, 500, 64, 500), ArmorStand.class);
         writeEntity(activeDisp.getUniqueId(), LockOwner.character(owner), LockState.GUILD, "g-live");

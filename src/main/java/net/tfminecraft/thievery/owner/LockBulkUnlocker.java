@@ -442,7 +442,7 @@ public final class LockBulkUnlocker {
         if (state == LockState.GUILD) {
             return guilds.guildExists(info.get().incarnation());
         }
-        return guilds.factionExists(info.get().factionId());
+        return guilds.factionExists(info.get().factionGroup());
     }
 
     private static boolean inBlockScope(LockStores.Store store, Path path, Coords coords, RadiusScope scope) {

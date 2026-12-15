@@ -956,5 +956,12 @@ class LockAdminCommandTest {
         assertEquals("§7The full list is in plugins/Thievery/migrations/lock-groups.csv.", last());
         assertEquals("realm", containers.loadContainerData(at).getLockGroup());
         assertTrue(audit().getLast().endsWith("CONSOLE checked the lock groups"));
+        try (var pass = mockStatic(net.tfminecraft.thievery.owner.LockGroupPass.class)) {
+            pass.when(() -> net.tfminecraft.thievery.owner.LockGroupPass.preview(any(), any()))
+                    .thenReturn(java.util.Optional.empty());
+            command.handle(console, new String[] { "groups" });
+        }
+        assertEquals("§cThe check failed. The server log says why.", last());
+        assertEquals(1, audit().size());
     }
 }
