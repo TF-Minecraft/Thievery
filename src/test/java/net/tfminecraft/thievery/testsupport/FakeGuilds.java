@@ -1,14 +1,17 @@
 package net.tfminecraft.thievery.testsupport;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 import net.tfminecraft.thievery.owner.LockGuildBridge;
+import net.tfminecraft.thievery.owner.LockGroups;
 import net.tfminecraft.thievery.owner.LockGuilds;
 
 /** An in-memory lockGuild source: character -> guild incarnation and faction. */
@@ -19,6 +22,8 @@ public final class FakeGuilds implements LockGuilds {
     private final Map<UUID, GuildInfo> guilds = new HashMap<>();
     private final Set<String> online = new HashSet<>();
     private final Map<UUID, String> leaders = new HashMap<>();
+    private final Map<UUID, String> guildLeaders = new HashMap<>();
+    private final Map<String, String> groups = new HashMap<>();
 
     public static FakeGuilds install() {
         FakeGuilds fake = new FakeGuilds();
@@ -27,7 +32,8 @@ public final class FakeGuilds implements LockGuilds {
     }
 
     public FakeGuilds member(UUID characterId, String incarnation, String factionId) {
-        guilds.put(characterId, new GuildInfo(incarnation, factionId));
+        guilds.put(characterId, new GuildInfo(incarnation, factionId,
+                factionId == null ? null : groups.getOrDefault(factionId, factionId)));
         return this;
     }
 
@@ -47,6 +53,18 @@ public final class FakeGuilds implements LockGuilds {
         return this;
     }
 
+    /** Gives a faction a founding time, for members added after this; without one its group is its bare ID. */
+    public FakeGuilds founded(String factionId, long foundedAt) {
+        groups.put(factionId, LockGroups.faction(factionId, foundedAt));
+        return this;
+    }
+
+    /** Make a character the leader of a guild (null: leads none). */
+    public FakeGuilds heads(UUID characterId, String incarnation) {
+        if (incarnation == null) guildLeaders.remove(characterId); else guildLeaders.put(characterId, incarnation);
+        return this;
+    }
+
     @Override public boolean ready() { return ready; }
 
     // A guild or faction exists while any character is in it, so the last member leaving disbands it.
@@ -54,8 +72,16 @@ public final class FakeGuilds implements LockGuilds {
         return incarnation != null && guilds.values().stream().anyMatch(info -> incarnation.equals(info.incarnation()));
     }
 
-    @Override public boolean factionExists(String factionId) {
-        return factionId != null && guilds.values().stream().anyMatch(info -> factionId.equals(info.factionId()));
+    @Override public boolean factionExists(String group) {
+        return factionGroup(group).isPresent() || findFactionId(group).filter(id -> id.equals(group)).isPresent();
+    }
+
+    // A bare ID names a faction founded before locks carried groups, as in LockGroups.
+    @Override public Optional<String> factionGroup(String group) {
+        return guilds.values().stream().map(GuildInfo::factionGroup).filter(Objects::nonNull)
+                .filter(full -> full.equals(group) || LockGroups.factionId(full).equals(group)
+                        && LockGroups.foundedAt(full) < Instant.parse("2026-12-16T12:00:00Z").getEpochSecond())
+                .findFirst();
     }
 
     @Override public Optional<String> findFactionId(String nameOrId) {
@@ -81,8 +107,12 @@ public final class FakeGuilds implements LockGuilds {
         return daysOffline >= inactiveAfterDays;
     }
 
-    @Override public boolean leadsFaction(UUID characterId, String factionId) {
-        return factionId.equals(leaders.get(characterId));
+    @Override public boolean leadsFaction(UUID characterId, String group) {
+        return LockGroups.factionId(group).equals(leaders.get(characterId));
+    }
+
+    @Override public boolean leadsGuild(UUID characterId, String incarnation) {
+        return incarnation.equals(guildLeaders.get(characterId));
     }
 
     @Override public Optional<GuildInfo> lockGuild(UUID characterId) {

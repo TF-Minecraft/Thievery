@@ -53,6 +53,7 @@ class LockGuildBridgeTest {
         Faction faction = mock(Faction.class);
         when(guild.getIncarnation()).thenReturn("inc-7");
         when(faction.getId()).thenReturn("realm");
+        when(faction.getFoundedAt()).thenReturn(1_700_000_000L);
         when(guild.getMembers()).thenReturn(List.of("away", "here"));
         var bridge = new SimpleFactionsLockGuilds();
         try (var api = mockStatic(SimpleFactionsApi.class); var members = mockStatic(Members.class)) {
@@ -62,9 +63,9 @@ class LockGuildBridgeTest {
             assertTrue(bridge.lockGuild(character).isEmpty());
             assertFalse(bridge.anyMemberOnline(character));
             api.when(() -> SimpleFactionsApi.lockGuild(character)).thenReturn(Optional.of(guild));
-            assertEquals(Optional.of(new LockGuilds.GuildInfo("inc-7", null)), bridge.lockGuild(character));
+            assertEquals(Optional.of(new LockGuilds.GuildInfo("inc-7", null, null)), bridge.lockGuild(character));
             when(guild.getFaction()).thenReturn(faction);
-            assertEquals(Optional.of(new LockGuilds.GuildInfo("inc-7", "realm")), bridge.lockGuild(character));
+            assertEquals(Optional.of(new LockGuilds.GuildInfo("inc-7", "realm", "realm@1700000000")), bridge.lockGuild(character));
             members.when(() -> Members.online(anyString())).thenReturn(Optional.empty());
             assertFalse(bridge.anyMemberOnline(character));
             members.when(() -> Members.online("here")).thenReturn(Optional.of(mock(Player.class)));
@@ -83,6 +84,7 @@ class LockGuildBridgeTest {
         when(sworn.getIncarnation()).thenReturn("inc-7");
         when(sworn.getFaction()).thenReturn(faction);
         when(faction.getId()).thenReturn("realm");
+        when(faction.getFoundedAt()).thenReturn(1_700_000_000L);
         when(faction.getName()).thenReturn("The Realm");
         Faction empty = mock(Faction.class);
         when(empty.getId()).thenReturn("emptied");
@@ -106,12 +108,31 @@ class LockGuildBridgeTest {
             assertTrue(bridge.factionExists("realm"));
             assertFalse(bridge.factionExists("gone"));
             assertFalse(bridge.factionExists(null));
+            assertTrue(bridge.factionExists("realm@1700000000"));
+            assertFalse(bridge.factionExists("realm@1600000000"), "an earlier faction of that name");
+            assertEquals(Optional.of("realm@1700000000"), bridge.factionGroup("realm"));
+            assertTrue(bridge.factionGroup("gone").isEmpty());
+            assertTrue(bridge.factionGroup(null).isEmpty());
+            when(faction.getFoundedAt()).thenReturn(LockGroups.BOUND_SINCE);
+            assertTrue(bridge.factionGroup("realm").isEmpty(), "a bare ID is never a faction founded since");
+            assertTrue(bridge.factionExists("realm"), "but it does not prove the faction meant is gone");
+            assertFalse(bridge.factionExists("realm@1700000000"));
+            when(faction.getFoundedAt()).thenReturn(1_700_000_000L);
+            api.when(() -> SimpleFactionsApi.getGuildByLeader(character)).thenReturn(Optional.empty());
+            assertFalse(bridge.leadsGuild(character, "inc-7"));
+            api.when(() -> SimpleFactionsApi.getGuildByLeader(character)).thenReturn(Optional.of(sworn));
+            assertTrue(bridge.leadsGuild(character, "inc-7"));
+            assertFalse(bridge.leadsGuild(character, "inc-8"));
+            assertFalse(bridge.leadsGuild(null, "inc-7"));
+            assertFalse(bridge.leadsGuild(character, null));
             api.when(() -> SimpleFactionsApi.getByLeader(character)).thenReturn(Optional.empty());
             assertFalse(bridge.leadsFaction(character, "realm"));
             api.when(() -> SimpleFactionsApi.getByLeader(character)).thenReturn(Optional.of(unnamed));
             assertFalse(bridge.leadsFaction(character, "realm"));
             api.when(() -> SimpleFactionsApi.getByLeader(character)).thenReturn(Optional.of(faction));
             assertTrue(bridge.leadsFaction(character, "realm"));
+            assertTrue(bridge.leadsFaction(character, "realm@1700000000"));
+            assertFalse(bridge.leadsFaction(character, "realm@1600000000"));
             assertFalse(bridge.leadsFaction(null, "realm"));
             assertFalse(bridge.leadsFaction(character, null));
         } finally {

@@ -24,8 +24,19 @@ final class SimpleFactionsLockGuilds implements LockGuilds {
         if (characterId == null) {
             return Optional.empty();
         }
-        return SimpleFactionsApi.lockGuild(characterId).map(guild -> new GuildInfo(guild.getIncarnation(),
-                guild.getFaction() == null ? null : guild.getFaction().getId()));
+        return SimpleFactionsApi.lockGuild(characterId).map(guild -> {
+            Faction faction = guild.getFaction();
+            return faction == null ? new GuildInfo(guild.getIncarnation(), null, null)
+                    : new GuildInfo(guild.getIncarnation(), faction.getId(), groupOf(faction));
+        });
+    }
+
+    private static String groupOf(Faction faction) {
+        return LockGroups.faction(faction.getId(), faction.getFoundedAt());
+    }
+
+    private static boolean names(String group, Faction faction) {
+        return LockGroups.isFaction(group, faction.getId(), faction.getFoundedAt());
     }
 
     @Override
@@ -52,9 +63,16 @@ final class SimpleFactionsLockGuilds implements LockGuilds {
     }
 
     @Override
-    public boolean factionExists(String factionId) {
-        // A faction with no guilds left still exists.
-        return factionId != null && FactionManager.factions.stream().anyMatch(faction -> factionId.equals(faction.getId()));
+    public boolean factionExists(String group) {
+        return group != null && FactionManager.factions.stream().anyMatch(
+                faction -> LockGroups.mayBeFaction(group, faction.getId(), faction.getFoundedAt()));
+    }
+
+    // A faction with no guilds left still exists.
+    @Override
+    public Optional<String> factionGroup(String group) {
+        return group == null ? Optional.empty() : FactionManager.factions.stream()
+                .filter(faction -> names(group, faction)).findFirst().map(SimpleFactionsLockGuilds::groupOf);
     }
 
     @Override
@@ -85,10 +103,15 @@ final class SimpleFactionsLockGuilds implements LockGuilds {
     }
 
     @Override
-    public boolean leadsFaction(UUID characterId, String factionId) {
-        return characterId != null && factionId != null
-                && SimpleFactionsApi.getByLeader(characterId).filter(faction -> factionId.equals(faction.getId()))
-                        .isPresent();
+    public boolean leadsFaction(UUID characterId, String group) {
+        return characterId != null && group != null
+                && SimpleFactionsApi.getByLeader(characterId).filter(faction -> names(group, faction)).isPresent();
+    }
+
+    @Override
+    public boolean leadsGuild(UUID characterId, String incarnation) {
+        return characterId != null && incarnation != null && SimpleFactionsApi.getGuildByLeader(characterId)
+                .filter(guild -> incarnation.equals(guild.getIncarnation())).isPresent();
     }
 
     // The limit is read at runtime: DAYS_UNTIL_INACTIVE is a compile-time constant and differs between versions.

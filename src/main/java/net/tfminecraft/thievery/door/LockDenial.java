@@ -1,5 +1,6 @@
 package net.tfminecraft.thievery.door;
 
+import java.util.List;
 import java.util.Map;
 
 import org.bukkit.Material;
@@ -16,6 +17,8 @@ public final class LockDenial {
     static final String GUILD = "It's sealed for members of its guild alone.";
     static final String FACTION = "It's barred to all outside its faction.";
     static final String NOT_OWNER = "Only the owner can change this lock.";
+    static final String GUILD_OWNED = "This belongs to a guild. Only the guild's leader can change its lock.";
+    static final String FACTION_OWNED = "This belongs to a faction. Only the faction's leader can change its lock.";
     static final String ALREADY_OPEN = "No need for picks, it's already open to you.";
 
     private static final Map<LockState, String> LINES = Map.of(
@@ -39,6 +42,13 @@ public final class LockDenial {
 
     public static void sendNotOwner(Player player) {
         player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + NOT_OWNER));
+    }
+
+    /** Why a player who may not change this lock cannot: it belongs to a guild or faction, or to someone else. */
+    static void sendNotController(Player player, List<Lock> locks) {
+        String line = locks.stream().filter(Lock::communal).findFirst()
+                .map(lock -> lock.state() == LockState.GUILD ? GUILD_OWNED : FACTION_OWNED).orElse(NOT_OWNER);
+        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + line));
     }
 
     public static void sendAlreadyOpen(Player player) {

@@ -1,13 +1,21 @@
 package net.tfminecraft.thievery.door;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import java.util.UUID;
 
 import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.type.Chest;
+import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
 import net.tfminecraft.thievery.owner.LockOwner;
+import net.tfminecraft.thievery.testsupport.FactionFixture;
 
 class ChestOwnersTest {
     final LockOwner kira = LockOwner.character(UUID.randomUUID());
@@ -24,19 +32,65 @@ class ChestOwnersTest {
         assertEquals(new ChestOwners(kira, false), ChestOwners.of(half(kira), half(kira)));
         assertEquals(new ChestOwners(null, true), ChestOwners.of(half(kira), half(rook)));
         assertTrue(ChestOwners.of(half(LockOwner.server()), half(kira)).diverged());
-        assertEquals(kira, ChestOwners.of(kira, null).effective());
-        assertNull(ChestOwners.of((LockOwner) null, null).effective());
-        assertEquals(LockOwner.unreadable(), ChestOwners.of(kira, rook).effective(), "diverged halves act for nobody");
+        assertEquals(kira, ChestOwners.of(half(kira), half(null)).effective());
+        assertNull(ChestOwners.of(half(null), half(null)).effective());
+        assertEquals(LockOwner.unreadable(), ChestOwners.of(half(kira), half(rook)).effective(), "diverged halves act for nobody");
     }
 
-    @Test void mergingNeedsAnUnownedNeighbourOrExactlyTheSameOwner() {
-        assertTrue(ChestMergeRules.personallyOwns(kira, null));
-        assertTrue(ChestMergeRules.personallyOwns(null, null));
-        assertTrue(ChestMergeRules.personallyOwns(kira, LockOwner.character(kira.id())));
-        assertFalse(ChestMergeRules.personallyOwns(kira, rook));
-        assertFalse(ChestMergeRules.personallyOwns(null, kira), "without a character, only unowned chests merge");
-        assertFalse(ChestMergeRules.personallyOwns(LockOwner.server(), kira));
-        assertTrue(ChestMergeRules.personallyOwns(LockOwner.server(), LockOwner.server()));
+    @Test void halvesOfOneGroupGoTogetherWhoeverIsOnRecord() {
+        Lock ours = new Lock(kira, LockState.FACTION, "realm");
+        assertEquals(new ChestOwners(kira, false), ChestOwners.of(ours, new Lock(rook, LockState.FACTION, "realm")));
+        assertTrue(ChestOwners.of(ours, new Lock(rook, LockState.FACTION, "other")).diverged());
+        assertTrue(ChestOwners.of(ours, new Lock(rook, LockState.PUBLIC, null)).diverged());
+    }
+
+    @Test void attachingNeedsTheSameOwnerAPublicChestOfTheFactionOrMembershipOfTheOwningGroup() {
+        try (var identity = new FactionFixture()) {
+            Player player = mock(Player.class);
+            identity.plays(player, kira.id());
+            assertTrue(ChestMergeRules.mayAttach(player, kira, new Lock(null, LockState.PUBLIC, null)));
+            assertTrue(ChestMergeRules.mayAttach(player, kira, new Lock(kira, LockState.PRIVATE, null)));
+            assertTrue(ChestMergeRules.mayAttach(player, LockOwner.server(),
+                    new Lock(LockOwner.server(), LockState.PRIVATE, null)));
+            assertFalse(ChestMergeRules.mayAttach(player, LockOwner.server(), new Lock(kira, LockState.PRIVATE, null)));
+            Lock theirs = new Lock(rook, LockState.PUBLIC, null);
+            assertFalse(ChestMergeRules.mayAttach(player, kira, theirs), "a stranger's public chest");
+            assertFalse(ChestMergeRules.mayAttach(player, kira, new Lock(LockOwner.server(), LockState.PUBLIC, null)));
+            identity.guilds.member(kira.id(), "a", "realm").member(rook.id(), "b", "realm");
+            assertTrue(ChestMergeRules.mayAttach(player, kira, theirs), "a faction mate's public chest");
+            assertFalse(ChestMergeRules.mayAttach(player, kira, new Lock(rook, LockState.PRIVATE, null)));
+            assertTrue(ChestMergeRules.mayAttach(player, kira, new Lock(rook, LockState.FACTION, "realm")));
+            // Being on record for a group's chest gives no say once outside the group.
+            identity.guilds.member(kira.id(), "c", "elsewhere");
+            assertFalse(ChestMergeRules.mayAttach(player, kira, new Lock(kira, LockState.FACTION, "realm")));
+        }
+    }
+
+    @Test void aPlacedChestKnowsWhichBlockItJoins() {
+        World world = mock(World.class);
+        for (Object[] shape : new Object[][] {
+                { BlockFace.NORTH, BlockFace.EAST }, { BlockFace.EAST, BlockFace.SOUTH },
+                { BlockFace.SOUTH, BlockFace.WEST }, { BlockFace.WEST, BlockFace.NORTH } }) {
+            BlockFace partner = (BlockFace) shape[1];
+            for (Chest.Type type : new Chest.Type[] { Chest.Type.LEFT, Chest.Type.RIGHT }) {
+                BlockFace expected = type == Chest.Type.LEFT ? partner : partner.getOppositeFace();
+                Block placed = mock(Block.class);
+                Block joined = mock(Block.class);
+                Location at = new Location(world, 1, 2, 3);
+                when(joined.getLocation()).thenReturn(at);
+                Chest data = mock(Chest.class);
+                when(data.getType()).thenReturn(type);
+                when(data.getFacing()).thenReturn((BlockFace) shape[0]);
+                when(placed.getBlockData()).thenReturn(data);
+                when(placed.getRelative(expected)).thenReturn(joined);
+                assertEquals(at, ChestMergeRules.joinedHalf(placed), shape[0] + " " + type);
+                when(data.getType()).thenReturn(Chest.Type.SINGLE);
+                assertNull(ChestMergeRules.joinedHalf(placed));
+            }
+        }
+        Block barrel = mock(Block.class);
+        when(barrel.getBlockData()).thenReturn(mock(BlockData.class));
+        assertNull(ChestMergeRules.joinedHalf(barrel));
     }
 
     @Test void newLocksBelongToTheCurrentCharacterOrTheServerForSessionlessStaff() {

@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -18,9 +17,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
@@ -29,7 +26,9 @@ import org.bukkit.block.Container;
 import org.bukkit.block.DoubleChest;
 import org.bukkit.block.Hopper;
 import org.bukkit.entity.minecart.HopperMinecart;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
@@ -37,7 +36,6 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
@@ -48,8 +46,6 @@ import org.bukkit.inventory.DoubleChestInventory;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataType;
 
 import net.tfminecraft.thievery.player.TraitChecker;
 import net.tfminecraft.thievery.Thievery;
@@ -59,9 +55,6 @@ import net.tfminecraft.thievery.door.ChestLockpickSession;
 import net.tfminecraft.thievery.door.ContainerData;
 import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.player.LockpickDefinition;
-import net.tfminecraft.thievery.player.RiskSource;
-import net.tfminecraft.thievery.database.Database;
-import net.tfminecraft.thievery.steal.StealGuiHolder;
 import net.tfminecraft.rpcharacters.grave.GraveManager;
 import net.tfminecraft.thievery.steal.ChestStealReference;
 import net.tfminecraft.thievery.steal.StealManager;
@@ -77,7 +70,6 @@ import net.tfminecraft.thievery.utils.GuildChecker;
 import net.tfminecraft.thievery.owner.LockGuard;
 import net.tfminecraft.thievery.owner.LockOwner;
 import net.tfminecraft.thievery.publictake.PublicTakes;
-import net.tfminecraft.thievery.owner.LockOwnerNames;
 import net.tfminecraft.thievery.owner.LockQuarantine;
 
 public class ContainerManager implements Listener {
@@ -87,6 +79,8 @@ public class ContainerManager implements Listener {
     private final Map<UUID, Boolean> feedbackMap = new HashMap<>();
     private final FeedbackPreferences feedbackPreferences;
     private final Map<UUID, Long> lastAlertTimestamps = new HashMap<>();
+
+    private final HopperDraws draws = new HopperDraws(System::currentTimeMillis);
 
     private final Map<UUID, ChestLockpickSession> lockpickingSessions = new HashMap<>();
 
@@ -327,13 +321,13 @@ public class ContainerManager implements Listener {
         if (!(initiatorHolder instanceof Hopper hopper)) {
             return;
         }
-        LockOwner hopperOwner = containerDataManager.getOwner(hopper.getLocation());
-        if (hopperOwner == null || hopperOwner.id() == null || LockGuard.guarded()) {
+        Lock lock = containerDataManager.getLock(hopper.getLocation());
+        if (!lock.owned() || lock.owner().id() == null || LockGuard.guarded()) {
             event.setCancelled(true);
             return;
         }
-        if (!isHopperTargetAllowed(event.getSource(), initiator, hopperOwner)
-                || !isHopperTargetAllowed(event.getDestination(), initiator, hopperOwner)) {
+        if (!mayMove(event.getSource(), initiator, lock, true)
+                || !mayMove(event.getDestination(), initiator, lock, false)) {
             event.setCancelled(true);
         }
     }
@@ -343,7 +337,7 @@ public class ContainerManager implements Listener {
         if (inv == null || inv == minecartInventory) {
             return false;
         }
-        for (ContainerDataManager.CachedLock half : locksOf(inv.getHolder(false))) {
+        for (Lock half : locksOf(inv.getHolder(false))) {
             if (half.owner() != null && (anyOwned || LockGuard.guarded() || half.state() != LockState.PUBLIC)) {
                 return true;
             }
@@ -351,19 +345,29 @@ public class ContainerManager implements Listener {
         return false;
     }
 
-    // A block hopper may only move items to or from containers with exactly its owner; double chests check both
-    // halves, and an unowned half of an owned chest goes with it.
-    private boolean isHopperTargetAllowed(Inventory inv, Inventory hopperInventory, LockOwner hopperOwner) {
+    /**
+     * Whether a block hopper may move items between itself and a container. Both may belong to the same guild or
+     * faction at the same setting, whoever placed them, or to the same character. Out of a guild's or faction's
+     * storage, a character's own hopper draws only while that character is a member. Double chests check both
+     * halves, and an unowned half of an owned chest goes with it.
+     */
+    private boolean mayMove(Inventory inv, Inventory hopperInventory, Lock hopper, boolean pulls) {
         if (inv == null || inv == hopperInventory) {
             return true;
         }
-        List<ContainerDataManager.CachedLock> halves = locksOf(inv.getHolder(false));
+        InventoryHolder holder = inv.getHolder(false);
+        // A chest minecart or boat has no lock, so anyone could wheel a group's goods away in one.
+        if (!pulls && hopper.communal() && holder instanceof Entity) {
+            return false;
+        }
+        List<Lock> halves = locksOf(holder);
         boolean matched = halves.isEmpty();
-        for (ContainerDataManager.CachedLock half : halves) {
-            if (half.owner() == null) {
+        for (Lock half : halves) {
+            if (!half.owned()) {
                 continue;
             }
-            if (!hopperOwner.equals(half.owner())) {
+            if (!hopper.sharesGroup(half)
+                    && !(hopper.owner().equals(half.owner()) && draws.allows(pulls ? half : hopper))) {
                 return false;
             }
             matched = true;
@@ -373,11 +377,11 @@ public class ContainerManager implements Listener {
 
     // The locks of a container inventory's holder: one for a container, both halves for a double chest, none for
     // anything else (entity containers and plugin menus).
-    private List<ContainerDataManager.CachedLock> locksOf(InventoryHolder holder) {
+    private List<Lock> locksOf(InventoryHolder holder) {
         if (holder instanceof DoubleChest doubleChest) {
             if (!(doubleChest.getLeftSide(false) instanceof Chest leftChest)
                     || !(doubleChest.getRightSide(false) instanceof Chest rightChest)) {
-                return List.of(new ContainerDataManager.CachedLock(LockOwner.unreadable(), LockState.PRIVATE));
+                return List.of(new Lock(LockOwner.unreadable(), LockState.PRIVATE, null));
             }
             return List.of(containerDataManager.getLock(leftChest.getLocation()),
                     containerDataManager.getLock(rightChest.getLocation()));
@@ -390,9 +394,9 @@ public class ContainerManager implements Listener {
 
     // The owner a pick or clue is keyed to, read from both halves of a double chest.
     private LockOwner pickOwner(Inventory inv) {
-        List<ContainerDataManager.CachedLock> locks = locksOf(inv.getHolder(false));
+        List<Lock> locks = locksOf(inv.getHolder(false));
         if (locks.size() == 2) {
-            return ChestOwners.of(locks.get(0).owner(), locks.get(1).owner()).effective();
+            return ChestOwners.of(locks.get(0), locks.get(1)).effective();
         }
         return locks.getFirst().owner();
     }
@@ -423,6 +427,10 @@ public class ContainerManager implements Listener {
             return;
         }
 
+        if (evicted(event, player, holder)) {
+            return;
+        }
+
         // Only care if they're taking items out
         if (event.getClick() == ClickType.LEFT || event.getClick() == ClickType.SHIFT_LEFT) {
             if (event.getCurrentItem() == null || event.getCurrentItem().getType().isAir()) return;
@@ -446,9 +454,25 @@ public class ContainerManager implements Listener {
 
     @EventHandler
     public void onInventoryDrag(InventoryDragEvent event) {
-        if (event.getInventory().getHolder(false) instanceof GuardView) {
+        InventoryHolder holder = event.getInventory().getHolder(false);
+        if (holder instanceof GuardView) {
             event.setCancelled(true);
+        } else {
+            evicted(event, (Player) event.getWhoClicked(), holder);
         }
+    }
+
+    // Someone who left or was removed from a group while its chest was open takes nothing more from that view.
+    private boolean evicted(Cancellable event, Player player, InventoryHolder holder) {
+        for (Lock half : locksOf(holder)) {
+            if (half.communal() && !half.canAccess(player) && !player.hasPermission(LockWriters.STAFF)) {
+                event.setCancelled(true);
+                LockDenial.send(player, half.state(), false);
+                Bukkit.getScheduler().runTask(Thievery.getInstance(), () -> player.closeInventory());
+                return true;
+            }
+        }
+        return false;
     }
 
 
@@ -593,7 +617,8 @@ public class ContainerManager implements Listener {
         }
 
         LockOwner owner = LockWriters.placementOwner(player);
-        if (wouldMergeWithUnownedSingleChest(block, owner)) {
+        List<ContainerData> neighbours = singleChestsBeside(block);
+        if (!neighbours.stream().allMatch(neighbour -> ChestMergeRules.mayAttach(player, owner, neighbour.lock()))) {
             event.setCancelled(true);
             player.sendMessage(ThieveryTexts.msg(
                     ThieveryTexts.ERROR + "You cannot connect this to a chest you do not own."));
@@ -606,162 +631,96 @@ public class ContainerManager implements Listener {
             return;
         }
 
-        ContainerData data = new ContainerData(block.getLocation(), owner);
-        data.setLockState(LockWriters.initialState(owner));
+        // A chest placed onto another becomes its second half, so it takes that half's lock: whoever extends a
+        // guild's chest adds to the guild's storage, and never gets a say of their own over it.
+        Location joined = ChestMergeRules.joinedHalf(block);
+        Lock lock = neighbours.stream().filter(neighbour -> neighbour.getLocation().equals(joined))
+                .map(ContainerData::lock).filter(Lock::owned).findFirst()
+                .orElseGet(() -> new Lock(owner, LockWriters.initialState(owner), null));
+        ContainerData data = new ContainerData(block.getLocation());
+        data.apply(lock);
         containerDataManager.saveContainerData(data);
-        String displayState = formatLockState(data.getLockState());
         player.sendTitle(
                 ThieveryTexts.msg(ThieveryTexts.ACCENT + "Lock State"),
-                ThieveryTexts.msg(ThieveryTexts.WARN + displayState), 5, 30, 10);
+                ThieveryTexts.msg(ThieveryTexts.WARN + LockMenu.title(lock.state())), 5, 30, 10);
     }
 
-    private boolean wouldMergeWithUnownedSingleChest(Block placed, LockOwner placer) {
+    // The single chests of the same kind that a placed chest could join.
+    private List<ContainerData> singleChestsBeside(Block placed) {
+        List<ContainerData> neighbours = new ArrayList<>();
         if (!(placed.getState() instanceof Chest)) {
-            return false;
+            return neighbours;
         }
         Material type = placed.getType();
         for (BlockFace face : new BlockFace[] { BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST }) {
             Block neighbor = placed.getRelative(face);
-            if (neighbor.getType() != type) {
-                continue;
-            }
-            Chest chest = (Chest) neighbor.getState();
-            if (chest.getInventory() instanceof DoubleChestInventory) {
-                continue;
-            }
-            ContainerData neighborData = containerDataManager.loadContainerData(neighbor.getLocation());
-            if (!ChestMergeRules.personallyOwns(placer, neighborData.getOwner())) {
-                return true;
+            if (neighbor.getType() == type
+                    && !(((Chest) neighbor.getState()).getInventory() instanceof DoubleChestInventory)) {
+                neighbours.add(containerDataManager.loadContainerData(neighbor.getLocation()));
             }
         }
-        return false;
+        return neighbours;
     }
 
     @EventHandler
     public void onShiftLeftClickContainer(PlayerInteractEvent event) {
-        LockGuard.failClosed(event, "a lock rotation", () -> handleRotate(event));
+        LockGuard.failClosed(event, "a lock change", () -> handleLockMenu(event));
     }
 
-    private void handleRotate(PlayerInteractEvent event) {
+    private void handleLockMenu(PlayerInteractEvent event) {
         if (event.getAction() != Action.LEFT_CLICK_BLOCK) return;
         if (!event.getPlayer().isSneaking()) return;
         if (event.getClickedBlock() == null) return;
         if (GraveManager.get().isGrave(event.getClickedBlock())) return;
-        if (!(event.getClickedBlock().getState() instanceof Container container)) return;
+        if (!(event.getClickedBlock().getState() instanceof Container)) return;
 
-        Player player = event.getPlayer();
         event.setCancelled(true);
-        if (LockGuard.guarded()) {
-            sendStarting(player);
-            return;
-        }
-
-        Inventory inventory = container.getInventory();
-
-        if (inventory instanceof DoubleChestInventory doubleChestInventory) {
-            DoubleChest doubleChest = (DoubleChest) doubleChestInventory.getHolder(false);
-
-            Location leftLoc = ((Chest) doubleChest.getLeftSide(false)).getLocation();
-            Location rightLoc = ((Chest) doubleChest.getRightSide(false)).getLocation();
-
-            ContainerData leftData = containerDataManager.loadContainerData(leftLoc);
-            ContainerData rightData = containerDataManager.loadContainerData(rightLoc);
-
-            ChestOwners owners = ChestOwners.of(leftData, rightData);
-            if (owners.diverged()) {
-                LockQuarantine.noteDiverged(describe(leftLoc) + " / " + describe(rightLoc));
-                player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + (player.hasPermission("thievery.admin")
-                        ? "The halves of this chest have different owners. Use /thievery locks setowner first."
-                        : LockDenial.NOT_OWNER)));
-                return;
-            }
-            LockOwner owner = owners.owner();
-            // The owned half speaks for the chest; an unowned half follows it.
-            ContainerData lead = leftData.isOwned() ? leftData : rightData;
-            ContainerData other = lead == leftData ? rightData : leftData;
-            boolean ownsDoubleChest = lead.isControlledBy(player);
-            // An unreadable half has no group, and beside an owned half it diverges, so it never reaches a takeover.
-            if (!ownsDoubleChest && lead.isLedBy(player)) {
-                takeOver(player, event.getClickedBlock().getLocation(), leftData, rightData);
-                return;
-            }
-            boolean staffOverride = !ownsDoubleChest && owner != null && player.hasPermission("thievery.admin");
-            if (!ownsDoubleChest && !staffOverride) {
-                LockDenial.sendNotOwner(player);
-                return;
-            }
-            if (leftData.isUnreadable() || rightData.isUnreadable()) {
-                sendUnreadable(player);
-                return;
-            }
-
-            LockState nextState = lead.rotateLockState();
-            other.setLockState(nextState);
-            other.setLockGroup(lead.getLockGroup());
-
-            containerDataManager.saveContainerData(leftData);
-            containerDataManager.saveContainerData(rightData);
-            closeViewers(inventory);
-            LockStateLog.record(player, event.getClickedBlock().getLocation(), nextState, staffOverride);
-
-            if (staffOverride) {
-                notifyStaffLockStateChange(player, owner, nextState);
-            } else {
-                notifyLockStateChange(player, nextState);
-            }
-            return;
-        }
-
-        Location location = container.getBlock().getLocation();
-        ContainerData data = containerDataManager.loadContainerData(location);
-
-        boolean owns = data.isControlledBy(player);
-        if (!owns && data.isLedBy(player)) {
-            takeOver(player, location, data);
-            return;
-        }
-        boolean staffOverride = !owns && data.isOwned() && player.hasPermission("thievery.admin");
-        if (!owns && !staffOverride) {
-            LockDenial.sendNotOwner(player);
-            return;
-        }
-        if (data.isUnreadable()) {
-            sendUnreadable(player);
-            return;
-        }
-
-        LockState nextState = data.rotateLockState();
-        containerDataManager.saveContainerData(data);
-        closeViewers(inventory);
-        LockStateLog.record(player, location, nextState, staffOverride);
-        if (staffOverride) {
-            notifyStaffLockStateChange(player, data.getOwner(), nextState);
-        } else {
-            notifyLockStateChange(player, nextState);
-        }
+        LockMenu.open(event.getPlayer(), new ContainerTarget(event.getClickedBlock()));
     }
 
-    // A faction leader takes over a lock bound to their faction: only the owner changes, the state and group stay.
-    // An unowned half of a double chest stays unowned and keeps following its partner.
-    private void takeOver(Player player, Location location, ContainerData... halves) {
-        LockOwner leader = LockWriters.claimOwner(player);
-        for (ContainerData half : halves) {
-            if (!half.isOwned()) {
-                continue;
-            }
-            half.setOwner(leader);
-            containerDataManager.saveContainerData(half);
+    /** A container as the lock menu changes it: both halves of a double chest always get the same lock. */
+    private final class ContainerTarget implements LockMenu.Target {
+
+        private final Block block;
+
+        ContainerTarget(Block block) {
+            this.block = block;
         }
-        Bukkit.getLogger().info("[Thievery] " + player.getName() + " took over the faction lock at "
-                + describe(location) + " as faction leader.");
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.INFO + TAKEN_OVER));
-    }
 
-    static final String TAKEN_OVER = "You take charge of this lock for your faction.";
+        @Override
+        public LockMenu.Reading read() {
+            if (!(block.getState() instanceof Container container)) {
+                return null;
+            }
+            List<Location> parts = partsOf(container);
+            return new LockMenu.Reading(parts, parts.stream().map(containerDataManager::loadContainerData)
+                    .map(ContainerData::lock).filter(Lock::owned).toList());
+        }
 
-    static void sendUnreadable(Player player) {
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR
-                + "This lock's record is unreadable. Use /thievery locks setowner to replace it."));
+        @Override
+        public void write(Lock lock) {
+            Container container = (Container) block.getState();
+            for (Location part : partsOf(container)) {
+                ContainerData data = containerDataManager.loadContainerData(part);
+                data.apply(lock);
+                containerDataManager.saveContainerData(data);
+            }
+            closeViewers(container.getInventory());
+        }
+
+        @Override
+        public Location location() {
+            return block.getLocation();
+        }
+
+        private static List<Location> partsOf(Container container) {
+            if (container.getInventory() instanceof DoubleChestInventory inventory) {
+                DoubleChest chest = (DoubleChest) inventory.getHolder(false);
+                return List.of(((Chest) chest.getLeftSide(false)).getLocation(),
+                        ((Chest) chest.getRightSide(false)).getLocation());
+            }
+            return List.of(container.getLocation());
+        }
     }
 
     @EventHandler
@@ -819,35 +778,6 @@ public class ContainerManager implements Listener {
             event.setCancelled(true);
             sendStarting(player);
         }
-    }
-
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
-    private void notifyLockStateChange(Player player, LockState lockState) {
-        String displayState = formatLockState(lockState);
-        player.sendTitle(
-                ThieveryTexts.msg(ThieveryTexts.ACCENT + "Lock State"),
-                ThieveryTexts.msg(ThieveryTexts.WARN + displayState), 5, 30, 10);
-        player.playSound(player.getLocation(), Sound.BLOCK_IRON_TRAPDOOR_OPEN, 1.0f, 1.0f);
-        FactionLockTutorial.onLockState(player, lockState);
-    }
-
-    // Staff keep the placer as owner, so guild and faction locks still follow the placer's
-    // membership. Skip the faction tutorial because it describes the staff member's own faction.
-    @SuppressWarnings("deprecation")
-    private void notifyStaffLockStateChange(Player player, LockOwner owner, LockState lockState) {
-        String displayState = formatLockState(lockState);
-        player.sendTitle(
-                ThieveryTexts.msg(ThieveryTexts.ACCENT + "Lock State"),
-                ThieveryTexts.msg(ThieveryTexts.WARN + displayState), 5, 30, 10);
-        player.playSound(player.getLocation(), Sound.BLOCK_IRON_TRAPDOOR_OPEN, 1.0f, 1.0f);
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Staff override: lock owned by "
-                + LockOwnerNames.staffLabel(owner) + " is now " + displayState + "."));
-    }
-
-    private String formatLockState(LockState lockState) {
-        String value = lockState.name().toLowerCase(Locale.ROOT);
-        return Character.toUpperCase(value.charAt(0)) + value.substring(1);
     }
 
     private void showParticleOutline(Player p, Location loc, Particle particle) {

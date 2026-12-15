@@ -1,5 +1,6 @@
 package net.tfminecraft.thievery.steal;
 
+import static net.tfminecraft.thievery.door.LockMenuClicks.pick;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -14,6 +15,8 @@ import net.tfminecraft.interactiblefurniture.furniture.Furniture;
 import net.tfminecraft.interactiblefurniture.furniture.PlacedSlot;
 import net.tfminecraft.interactiblefurniture.furniture.SlotDefinition;
 import net.tfminecraft.thievery.door.FactionLockTutorial;
+import net.tfminecraft.thievery.Thievery;
+import net.tfminecraft.thievery.door.Lock;
 import net.tfminecraft.thievery.door.LockAccess;
 import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.door.LockStateLog;
@@ -49,6 +52,7 @@ class FurnitureDisplayListenerTest {
     private final AtomicReference<LockState> state = new AtomicReference<>(LockState.PRIVATE);
     private MockedStatic<FurnitureLockHelper> locks;
     private MockedStatic<LockAccess> access;
+    private MockedStatic<Thievery> plugin;
     private MockedStatic<FactionLockTutorial> tutorial;
     private MockedStatic<ToolResolver> tools;
     private MockedStatic<DisplayLoot> loot;
@@ -69,18 +73,30 @@ class FurnitureDisplayListenerTest {
         furniture = mock(Furniture.class);
         when(furniture.getEntityId()).thenReturn(UUID.randomUUID());
         when(furniture.getActiveSlots()).thenReturn(Map.of());
+        Location origin = new Location(server.getWorld("furniture"), 1, 64, 0);
+        when(furniture.getOriginBlockLocation()).thenReturn(Optional.of(origin));
         entity = mock(Entity.class);
         displays = mock(DisplayStealManager.class);
         listener = new FurnitureDisplayListener(displays);
         owner.set(LockOwner.character(UUID.randomUUID()));
         locks = mockStatic(FurnitureLockHelper.class);
-        locks.when(() -> FurnitureLockHelper.read(furniture)).thenAnswer(i -> new FurnitureLockHelper.FurnitureLock(owner.get(), state.get(), false));
+        locks.when(() -> FurnitureLockHelper.read(furniture)).thenAnswer(i -> new FurnitureLockHelper.FurnitureLock(new Lock(owner.get(), state.get(), null), false));
         locks.when(() -> FurnitureLockHelper.isLockable(furniture)).thenReturn(true);
         locks.when(() -> FurnitureLockHelper.getOwner(furniture)).thenAnswer(i -> owner.get());
         locks.when(() -> FurnitureLockHelper.getLockState(furniture)).thenAnswer(i -> state.get());
         locks.when(() -> FurnitureLockHelper.setOwner(eq(furniture), any())).thenAnswer(i -> { owner.set(i.getArgument(1)); return null; });
         locks.when(() -> FurnitureLockHelper.setLockState(eq(furniture), any())).thenAnswer(i -> { state.set(i.getArgument(1)); return null; });
-        locks.when(() -> FurnitureLockHelper.rotateLockState(furniture)).thenAnswer(i -> state.updateAndGet(LockState::next));
+        locks.when(() -> FurnitureLockHelper.isPlaced(furniture)).thenReturn(true);
+        locks.when(() -> FurnitureLockHelper.write(eq(furniture), any())).thenAnswer(i -> {
+            Lock lock = i.getArgument(1);
+            owner.set(lock.owner());
+            state.set(lock.state());
+            return null;
+        });
+        plugin = mockStatic(Thievery.class);
+        Thievery instance = mock(Thievery.class);
+        when(instance.isEnabled()).thenReturn(true);
+        plugin.when(Thievery::getInstance).thenReturn(instance);
         access = mockStatic(LockAccess.class, CALLS_REAL_METHODS);
         tutorial = mockStatic(FactionLockTutorial.class);
         tools = mockStatic(ToolResolver.class);
@@ -92,7 +108,7 @@ class FurnitureDisplayListenerTest {
 
     @AfterEach
     void tearDown() {
-        bukkit.close(); furniturePlugin.close(); loot.close(); tools.close(); tutorial.close(); access.close(); locks.close();
+        bukkit.close(); furniturePlugin.close(); loot.close(); tools.close(); tutorial.close(); access.close(); plugin.close(); locks.close();
         identity.close();
         MockBukkit.unmock();
     }
@@ -117,7 +133,7 @@ class FurnitureDisplayListenerTest {
     }
 
     @Test
-    void aDeadOwnersPieceIsInheritedOnFirstInteractionSoTheRecipientCanRotateIt() {
+    void aDeadOwnersPieceIsInheritedOnFirstInteractionSoTheRecipientCanSetIt() {
         when(player.isSneaking()).thenReturn(true);
         // The first interaction applies the estate before the lock is read.
         locks.when(() -> FurnitureLockHelper.inherit(furniture)).thenAnswer(i -> {
@@ -127,12 +143,13 @@ class FurnitureDisplayListenerTest {
         FurnitureBreakEvent event = new FurnitureBreakEvent(furniture, player);
         listener.onFurnitureBreak(event);
         assertTrue(event.isCancelled());
-        assertEquals(LockState.GUILD, state.get(), "the recipient rotated the inherited lock");
+        pick(player, LockState.PUBLIC);
+        assertEquals(LockState.PUBLIC, state.get(), "the recipient set the inherited lock");
         locks.verify(() -> FurnitureLockHelper.inherit(furniture));
     }
 
     @Test
-    void sneakingBreakClaimsUnownedFurnitureRotatesOwnersLockAndRejectsOtherPlayers() {
+    void sneakingBreakClaimsUnownedFurnitureOpensTheOwnersMenuAndRejectsOtherPlayers() {
         when(player.isSneaking()).thenReturn(true);
         FurnitureBreakEvent event = new FurnitureBreakEvent(furniture, player);
         listener.onFurnitureBreak(event);
@@ -143,21 +160,26 @@ class FurnitureDisplayListenerTest {
         assertEquals(LockOwner.character(player.getUniqueId()), owner.get());
         locks.verify(() -> FurnitureLockHelper.upgrade(furniture), atLeastOnce());
         assertEquals(LockState.DEFAULT, state.get());
-        Location origin = new Location(null, 3, 63, 5);
-        Location below = new Location(null, 3, 62, 5);
+        Location origin = new Location(player.getLocation().getWorld(), 3, 63, 5);
+        Location below = new Location(player.getLocation().getWorld(), 3, 62, 5);
         Location furnitureLocation = mock(Location.class, RETURNS_DEEP_STUBS);
         when(furnitureLocation.getBlock().getRelative(BlockFace.DOWN).getLocation()).thenReturn(below);
         when(furniture.getLoc()).thenReturn(furnitureLocation);
         when(furniture.getOriginBlockLocation()).thenReturn(Optional.of(origin));
         try (MockedStatic<LockStateLog> log = mockStatic(LockStateLog.class)) {
             listener.onFurnitureBreak(new FurnitureBreakEvent(furniture, player));
+            pick(player, LockState.PRIVATE);
             log.verify(() -> LockStateLog.record(player, origin, LockState.PRIVATE, false));
             when(furniture.getOriginBlockLocation()).thenReturn(Optional.empty());
             listener.onFurnitureBreak(new FurnitureBreakEvent(furniture, player));
-            log.verify(() -> LockStateLog.record(player, below, LockState.GUILD, false));
+            pick(player, LockState.PUBLIC);
+            log.verify(() -> LockStateLog.record(player, below, LockState.PUBLIC, false));
         }
-        assertEquals(LockState.GUILD, state.get());
-        locks.verify(() -> FurnitureLockHelper.rotateLockState(furniture), times(2));
+        assertEquals(LockState.PUBLIC, state.get());
+        listener.onFurnitureBreak(new FurnitureBreakEvent(furniture, player));
+        locks.when(() -> FurnitureLockHelper.isPlaced(furniture)).thenReturn(false);
+        pick(player, LockState.PRIVATE);
+        assertEquals(LockState.PUBLIC, state.get(), "a piece picked up meanwhile is not written");
     }
 
     @Test
@@ -176,7 +198,7 @@ class FurnitureDisplayListenerTest {
     }
 
     @Test
-    void aClaimNeedsACharacterAndAnAltCannotRotateItsMainsLock() {
+    void aClaimNeedsACharacterAndAnAltCannotSetItsMainsLock() {
         when(player.isSneaking()).thenReturn(true);
         owner.set(null);
         identity.plays(player, null);
@@ -191,14 +213,14 @@ class FurnitureDisplayListenerTest {
         assertEquals(LockState.PRIVATE, state.get());
         identity.plays(player, main);
         try (MockedStatic<LockStateLog> log = mockStatic(LockStateLog.class)) {
-            when(furniture.getOriginBlockLocation()).thenReturn(Optional.of(new Location(null, 0, 0, 0)));
             listener.onFurnitureBreak(new FurnitureBreakEvent(furniture, player));
+            pick(player, LockState.PUBLIC);
         }
-        assertEquals(LockState.GUILD, state.get());
+        assertEquals(LockState.PUBLIC, state.get());
         owner.set(LockOwner.unreadable());
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         listener.onFurnitureBreak(new FurnitureBreakEvent(furniture, player));
-        assertEquals(LockState.GUILD, state.get());
+        assertEquals(LockState.PUBLIC, state.get());
         verify(player).sendMessage(contains("unreadable"));
     }
 
@@ -383,7 +405,7 @@ class FurnitureDisplayListenerTest {
         listener.onFurnitureInteract(event);
         verify(event).setCancelled(true);
         ArgumentCaptor<List<DisplayLoot.DisplaySlot>> slots = ArgumentCaptor.forClass(List.class);
-        verify(displays).handleLockpick(eq(player), eq(entity), eq(owner.get()), eq(state.get()), slots.capture());
+        verify(displays).handleLockpick(eq(player), eq(entity), eq(new Lock(owner.get(), state.get(), null)), slots.capture());
         assertEquals(1, slots.getValue().size());
         return slots.getValue().getFirst();
     }

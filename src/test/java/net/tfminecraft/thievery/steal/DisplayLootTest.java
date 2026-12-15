@@ -104,12 +104,12 @@ class DisplayLootTest {
             }
         },MockBukkit.createMockPlugin());
         try(var locks=mockStatic(FurnitureLockHelper.class);var tools=mockStatic(net.tfminecraft.thievery.utils.ToolResolver.class);var bukkit=mockStatic(org.bukkit.Bukkit.class,CALLS_REAL_METHODS)) {
-            locks.when(()->FurnitureLockHelper.isLockable(furniture)).thenReturn(true);locks.when(()->FurnitureLockHelper.read(furniture)).thenReturn(new FurnitureLockHelper.FurnitureLock(null,net.tfminecraft.thievery.door.LockState.PRIVATE,false));tools.when(()->net.tfminecraft.thievery.utils.ToolResolver.isLockpick(any())).thenReturn(true);
+            locks.when(()->FurnitureLockHelper.isLockable(furniture)).thenReturn(true);locks.when(()->FurnitureLockHelper.read(furniture)).thenReturn(new FurnitureLockHelper.FurnitureLock(new net.tfminecraft.thievery.door.Lock(null,net.tfminecraft.thievery.door.LockState.PRIVATE,null),false));tools.when(()->net.tfminecraft.thievery.utils.ToolResolver.isLockpick(any())).thenReturn(true);
             bukkit.when(()->org.bukkit.Bukkit.getEntity(entityId)).thenReturn(entity);
             var interaction=mock(net.tfminecraft.interactiblefurniture.events.FurnitureInteractEvent.class);when(interaction.getFurniture()).thenReturn(furniture);when(interaction.getPlayer()).thenReturn(player);
             listener.onFurnitureInteract(interaction);
             org.mockito.ArgumentCaptor<List<DisplayLoot.DisplaySlot>> slots=org.mockito.ArgumentCaptor.forClass(List.class);
-            verify(displays).handleLockpick(eq(player),eq(entity),isNull(),eq(net.tfminecraft.thievery.door.LockState.PRIVATE),slots.capture());
+            verify(displays).handleLockpick(eq(player),eq(entity),eq(new net.tfminecraft.thievery.door.Lock(null,net.tfminecraft.thievery.door.LockState.PRIVATE,null)),slots.capture());
             DisplayLoot.dump(player,slots.getValue(),budget,data);
         }
         // The listener removed the provisional diamonds, so the thief keeps exactly their own two.

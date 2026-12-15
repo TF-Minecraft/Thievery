@@ -37,7 +37,6 @@ import net.tfminecraft.thievery.door.ContainerData;
 import net.tfminecraft.thievery.door.LockAccess;
 import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.owner.LockGuildBridge;
-import net.tfminecraft.thievery.owner.LockGuilds;
 import net.tfminecraft.thievery.owner.LockOwner;
 import net.tfminecraft.thievery.owner.OwnerIdentity;
 import net.tfminecraft.thievery.player.GuildAccessCooldown;
@@ -164,7 +163,7 @@ public final class PublicTakes implements Listener {
      * staff, the view is watched until it closes; it is guarded while the player takes under the allowance.
      */
     public void watch(Player player, Inventory top, Material type, ContainerData... halves) {
-        if (halves[0].isControlledBy(player)) {
+        if (halves[0].isControlledBy(player) || halves[0].lock().communal()) {
             hint(player, "Container access: " + halves[0].getLockState().name().toLowerCase(java.util.Locale.ROOT));
         }
         if (!Cache.publicTakesEnabled) {
@@ -176,7 +175,7 @@ public final class PublicTakes implements Listener {
             }
         }
         ChestOwners owners = halves.length == 2 ? ChestOwners.of(halves[0], halves[1])
-                : ChestOwners.of(halves[0].getOwner(), null);
+                : new ChestOwners(halves[0].getOwner(), false);
         if (player.hasPermission("thievery.admin")) {
             return;
         }
@@ -207,8 +206,11 @@ public final class PublicTakes implements Listener {
 
     public static void showControls(Player player) {
         say(player, ThieveryTexts.WARN + "Container locks " + ThieveryTexts.MUTED
-                + "Sneak and left-click your container to cycle through Private (you), Guild (your guild), "
-                + "Faction (your faction) and Public (anyone). New containers start public.");
+                + "Sneak and left-click your container to choose Private (you), Guild (your guild), "
+                + "Faction (your faction) or Public (anyone). New containers start public.");
+        say(player, ThieveryTexts.WARN + "Guild and faction storage " + ThieveryTexts.MUTED
+                + "Belongs to the group, whoever placed it. Every member can sort, extend and break it. "
+                + "Only the group's leader can take it back as their own.");
         say(player, ThieveryTexts.WARN + "Public storage " + ThieveryTexts.MUTED
                 + "Others can take your belongings. Outsiders share a limit across the same owner's stores. "
                 + "Contributing goods can let you take more from that owner's public stores.");
@@ -228,7 +230,7 @@ public final class PublicTakes implements Listener {
         if (taker.isEmpty()) {
             return Standing.BLOCKED;
         }
-        if (sameGroup(taker.get(), owner)) {
+        if (LockAccess.sameFaction(taker.get(), owner)) {
             // A faction-mate's earlier deposits came back into their own faction's hands.
             ledger.wipeCredit(owner, taker.get());
             return Standing.FREE;
@@ -238,22 +240,6 @@ public final class PublicTakes implements Listener {
             return Standing.FREE;
         }
         return broken ? Standing.BLOCKED : new Standing(Kind.OUTSIDER, taker.get());
-    }
-
-    // The owner's faction, or their guild when it has no faction; nobody shares a group with an owner who has none.
-    private static boolean sameGroup(UUID taker, UUID owner) {
-        LockGuilds guilds = LockGuildBridge.get();
-        if (!guilds.ready()) {
-            return false;
-        }
-        Optional<LockGuilds.GuildInfo> ownerGuild = guilds.lockGuild(owner);
-        Optional<LockGuilds.GuildInfo> takerGuild = guilds.lockGuild(taker);
-        if (ownerGuild.isEmpty() || takerGuild.isEmpty()) {
-            return false;
-        }
-        String faction = ownerGuild.get().factionId();
-        return faction != null ? faction.equals(takerGuild.get().factionId())
-                : ownerGuild.get().incarnation().equals(takerGuild.get().incarnation());
     }
 
     /**

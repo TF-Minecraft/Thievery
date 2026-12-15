@@ -34,6 +34,7 @@ import net.tfminecraft.interactiblefurniture.InteractibleFurniture;
 import net.tfminecraft.interactiblefurniture.furniture.Furniture;
 import net.tfminecraft.thievery.cache.Cache;
 import net.tfminecraft.thievery.door.ContainerDataManager;
+import net.tfminecraft.thievery.door.Lock;
 import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.door.LockStateLog;
 import net.tfminecraft.thievery.steal.FurnitureLockHelper;
@@ -273,7 +274,7 @@ public final class LockBulkUnlocker {
                     continue;
                 }
                 OwnerCodec.Stored stored = OwnerCodec.store(lock.owner());
-                MatchOutcome outcome = matchStateLock(target, stored, lock.state(), null, guilds, orphanCache);
+                MatchOutcome outcome = matchStateLock(target, stored, lock.state(), lock.lock().group(), guilds, orphanCache);
                 if (outcome == MatchOutcome.SKIP_ACTIVE_GROUP) {
                     if (scope == null || scope.containsLocation(furniture.getLoc())) {
                         skippedActiveGroup++;
@@ -348,7 +349,8 @@ public final class LockBulkUnlocker {
 
         // Mode.FACTION:
         // 1. Always match FACTION-state locks explicitly bound to this faction ID (handles disbanded factions).
-        if (state == LockState.FACTION && group != null && group.equalsIgnoreCase(target.factionId())) {
+        if (state == LockState.FACTION && group != null
+                && LockGroups.factionId(group).equalsIgnoreCase(target.factionId())) {
             return MatchOutcome.MATCH;
         }
         // Never unlock a lock explicitly bound to another faction.
@@ -440,7 +442,7 @@ public final class LockBulkUnlocker {
         if (state == LockState.GUILD) {
             return guilds.guildExists(info.get().incarnation());
         }
-        return guilds.factionExists(info.get().factionId());
+        return guilds.factionExists(info.get().factionGroup());
     }
 
     private static boolean inBlockScope(LockStores.Store store, Path path, Coords coords, RadiusScope scope) {
@@ -563,8 +565,7 @@ public final class LockBulkUnlocker {
 
     private void unlockFurniture(FurnitureMatch match) {
         Furniture furniture = match.furniture();
-        FurnitureLockHelper.setOwner(furniture, null);
-        FurnitureLockHelper.setLockState(furniture, LockState.PUBLIC);
+        FurnitureLockHelper.write(furniture, new Lock(null, LockState.PUBLIC, null));
         LockQuarantine.resolved(formatLocation(furniture.getLoc()), FurnitureLockHelper.quarantinePath(furniture));
     }
 

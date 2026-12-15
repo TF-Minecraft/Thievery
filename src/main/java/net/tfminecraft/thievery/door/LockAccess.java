@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.bukkit.entity.Player;
 
+import net.tfminecraft.thievery.owner.LockGroups;
 import net.tfminecraft.thievery.owner.LockGuildBridge;
 import net.tfminecraft.thievery.owner.LockGuilds;
 import net.tfminecraft.thievery.owner.LockOwner;
@@ -45,13 +46,12 @@ public final class LockAccess {
     /**
      * Access to a lock that may carry a stored group. Without a group (or on PUBLIC and PRIVATE locks) this is
      * {@link #canAccess(Player, LockOwner, LockState)}. With one, a GUILD lock opens for characters in the guild
-     * with that incarnation and a FACTION lock for characters in a guild of that faction, whoever owns it now. The
-     * owner counts only as a member, or once SimpleFactions confirms the group is gone; while lookups cannot answer,
-     * only the owner gets in.
+     * with that incarnation and a FACTION lock for characters in a guild of that faction, whoever its recorded
+     * character is. That character counts only as a member, or once SimpleFactions confirms the group is gone; while
+     * lookups cannot answer, only they get in.
      */
     public static boolean canAccess(Player player, LockOwner owner, LockState lockState, String group) {
-        if (group == null || lockState == LockState.PUBLIC || lockState == LockState.PRIVATE || owner == null
-                || !owner.isCharacter()) {
+        if (!LockGroups.communal(lockState, group) || owner == null || !owner.isCharacter()) {
             return canAccess(player, owner, lockState);
         }
         LockGuilds guilds = LockGuildBridge.get();
@@ -59,57 +59,87 @@ public final class LockAccess {
         if (!guilds.ready()) {
             return owns;
         }
-        if (inGroup(player, lockState, group)) {
+        if (OwnerIdentity.currentCharacter(player).filter(character -> inGroup(guilds, character, lockState, group))
+                .isPresent()) {
             return true;
         }
         return owns && groupGone(guilds, lockState, group);
     }
 
-    /** Whether the player may change the lock: its owner while the lock still lets them in. Staff are separate. */
-    public static boolean controls(Player player, LockOwner owner, LockState lockState, String group) {
-        return isOwner(player, owner) && canAccess(player, owner, lockState, group);
+    /**
+     * Whether the recorded character's own hoppers may still draw from this lock: always for a personal lock, and
+     * for a guild's or faction's while they are a confirmed member or the group is confirmed gone.
+     */
+    static boolean ownerMayDraw(LockOwner owner, LockState lockState, String group) {
+        LockGuilds guilds = LockGuildBridge.get();
+        return !LockGroups.communal(lockState, group) || !owner.isCharacter() || guilds.ready()
+                && (inGroup(guilds, owner.id(), lockState, group) || groupGone(guilds, lockState, group));
     }
 
     /**
-     * The group a lock in this state is bound to when its owner sets it: the guild incarnation for GUILD, the
-     * faction ID for FACTION, read from the owner's lock guild. Null for other states, for owners without a guild
-     * or faction, and while lookups cannot answer; such a lock follows the owner as before.
+     * Whether the player may choose another setting for this lock. A personal lock is its owner's.
+     * One bound to a guild or faction is only its current leader's to release, or its recorded character's once
+     * the group is confirmed gone. Staff are separate.
+     */
+    public static boolean controls(Player player, LockOwner owner, LockState lockState, String group) {
+        if (!LockGroups.communal(lockState, group)) {
+            return isOwner(player, owner);
+        }
+        LockGuilds guilds = LockGuildBridge.get();
+        return guilds.ready() && (leadsGroup(player, lockState, group)
+                || isOwner(player, owner) && groupGone(guilds, lockState, group));
+    }
+
+    /**
+     * The group a lock in this state is bound to when it is set for this owner: the owner's guild for GUILD, their
+     * faction for FACTION. Null for other states, for owners without a guild or faction, and while lookups cannot
+     * answer; such a lock follows the owner.
      */
     public static String groupFor(LockOwner owner, LockState lockState) {
         if (owner == null || !owner.isCharacter()
                 || (lockState != LockState.GUILD && lockState != LockState.FACTION)) {
             return null;
         }
-        LockGuilds guilds = LockGuildBridge.get();
-        if (!guilds.ready()) {
-            return null;
-        }
-        return guildOf(owner.id()).map(info -> lockState == LockState.GUILD ? info.incarnation() : info.factionId())
-                .orElse(null);
+        return guildOf(owner.id())
+                .map(info -> lockState == LockState.GUILD ? info.incarnation() : info.factionGroup()).orElse(null);
     }
 
-    /**
-     * Whether the player may take over this lock as the leader of the faction it is bound to. Only FACTION locks
-     * with a stored faction qualify, and the owner never needs to.
-     */
-    public static boolean leadsGroup(Player player, LockOwner owner, LockState lockState, String group) {
-        if (group == null || lockState != LockState.FACTION || isOwner(player, owner)) {
-            return false;
-        }
+    /** Whether the player's current character leads the guild or faction this lock is bound to. */
+    public static boolean leadsGroup(Player player, LockState lockState, String group) {
         LockGuilds guilds = LockGuildBridge.get();
-        return guilds.ready() && OwnerIdentity.currentCharacter(player)
-                .filter(character -> guilds.leadsFaction(character, group)).isPresent();
+        return LockGroups.communal(lockState, group) && guilds.ready() && OwnerIdentity.currentCharacter(player)
+                .filter(character -> lockState == LockState.GUILD ? guilds.leadsGuild(character, group)
+                        : guilds.leadsFaction(character, group)).isPresent();
     }
 
-    private static boolean inGroup(Player player, LockState lockState, String group) {
-        return OwnerIdentity.currentCharacter(player).flatMap(LockAccess::guildOf)
-                .map(info -> group.equals(lockState == LockState.GUILD ? info.incarnation() : info.factionId()))
-                .orElse(false);
+    private static boolean inGroup(LockGuilds guilds, UUID character, LockState lockState, String group) {
+        Optional<LockGuilds.GuildInfo> guild = guilds.lockGuild(character);
+        if (lockState == LockState.GUILD) {
+            return guild.filter(info -> group.equals(info.incarnation())).isPresent();
+        }
+        // Resolved first, so a bare ID from an older record never matches a newer faction that reuses it.
+        return guild.filter(info -> info.factionGroup() != null
+                && guilds.factionGroup(group).filter(info.factionGroup()::equals).isPresent()).isPresent();
     }
 
     // Asked only of a ready source; the defaults say a group exists, so an unknown answer never counts as gone.
     private static boolean groupGone(LockGuilds guilds, LockState lockState, String group) {
         return lockState == LockState.GUILD ? !guilds.guildExists(group) : !guilds.factionExists(group);
+    }
+
+    /**
+     * Whether a character shares the owner's faction, or their guild when it has no faction: the people who use an
+     * owner's PUBLIC storage freely. Nobody shares a group with an owner who has none.
+     */
+    public static boolean sameFaction(UUID character, UUID owner) {
+        Optional<LockGuilds.GuildInfo> ownerGuild = guildOf(owner);
+        Optional<LockGuilds.GuildInfo> otherGuild = guildOf(character);
+        if (ownerGuild.isEmpty() || otherGuild.isEmpty()) {
+            return false;
+        }
+        String faction = ownerGuild.get().factionId();
+        return faction != null ? faction.equals(otherGuild.get().factionId())
+                : ownerGuild.get().incarnation().equals(otherGuild.get().incarnation());
     }
 
     /** Whether the player is playing the character that owns this lock right now. */

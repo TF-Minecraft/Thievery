@@ -1,5 +1,6 @@
 package net.tfminecraft.thievery.door;
 
+import static net.tfminecraft.thievery.door.LockMenuClicks.pick;
 import static net.tfminecraft.thievery.testsupport.FactionFixture.co;
 import net.tfminecraft.thievery.owner.LockOwner;
 
@@ -42,7 +43,7 @@ class ContainerManagerTest {
         construction=mockConstruction(ContainerDataManager.class,(mock,context)-> {
             when(mock.loadContainerData(any())).thenAnswer(call->data.computeIfAbsent(call.getArgument(0),ContainerData::new));
             when(mock.getOwner(any())).thenAnswer(call->data.computeIfAbsent(call.getArgument(0),ContainerData::new).getOwner());
-            when(mock.getLock(any())).thenAnswer(call->{var lock=data.computeIfAbsent(call.getArgument(0),ContainerData::new); return new ContainerDataManager.CachedLock(lock.getOwner(),lock.getLockState());});
+            when(mock.getLock(any())).thenAnswer(call->{var lock=data.computeIfAbsent(call.getArgument(0),ContainerData::new); return lock.lock();});
             doAnswer(call->{ContainerData saved=call.getArgument(0); data.put(saved.getLocation(),saved); return null;}).when(mock).saveContainerData(any());
         }); manager=new ContainerManager(); storage=construction.constructed().getFirst();
         player=mock(Player.class,RETURNS_DEEP_STUBS); when(player.getUniqueId()).thenReturn(UUID.randomUUID()); when(player.getName()).thenReturn("thief"); when(player.getLocation()).thenReturn(new Location(world,0,64,0)); when(player.getInventory().getItemInMainHand()).thenReturn(new ItemStack(Material.STICK));
@@ -71,12 +72,24 @@ class ContainerManagerTest {
         tools.when(()->ToolResolver.isLockpick(any())).thenReturn(false); graves.when(()->GraveManager.get().isGrave(barrel)).thenReturn(true); manager.onContainerRightClickAccessCheck(event); verify(event,never()).setCancelled(true);
         for(var other:List.of(interact(barrel,Action.LEFT_CLICK_BLOCK),interact(null,Action.RIGHT_CLICK_BLOCK),interact(block(4,Material.STONE),Action.RIGHT_CLICK_BLOCK))) { manager.onContainerRightClickAccessCheck(other); verify(other,never()).setCancelled(true); }
     }
-    @Test void onlyOwnerMayCycleLockStateAndFactionStateShowsTutorial() {
+    void menu(Block block) { var at=block.getLocation(); when(player.getLocation()).thenReturn(at); when(player.isSneaking()).thenReturn(true); manager.onShiftLeftClickContainer(interact(block,Action.LEFT_CLICK_BLOCK)); }
+    void choose(Block block,LockState state) { menu(block); pick(player,state); }
+    void neverOpened() { verify(player,never()).openInventory(any(Inventory.class)); }
+    ContainerData bind(ContainerData lock,LockState state,String group) { lock.setLockState(state); lock.setLockGroup(group); return lock; }
+
+    @Test void onlyTheOwnerOpensTheMenuAndAFactionLockShowsTheTutorial() {
         var barrel=block(0,Material.BARREL); var event=interact(barrel,Action.LEFT_CLICK_BLOCK); manager.onShiftLeftClickContainer(event); verify(event,never()).setCancelled(true);
-        when(player.isSneaking()).thenReturn(true); var locked=lock(barrel,UUID.randomUUID()); manager.onShiftLeftClickContainer(event); verify(event).setCancelled(true); assertEquals(LockState.PRIVATE,locked.getLockState());
-        locked.setOwner(co(player.getUniqueId())); locked.setLockState(LockState.GUILD); manager.onShiftLeftClickContainer(event); assertEquals(LockState.FACTION,locked.getLockState()); verify(storage).saveContainerData(locked); tutorial.verify(()->FactionLockTutorial.onLockState(player,LockState.FACTION));
+        when(player.isSneaking()).thenReturn(true); var locked=lock(barrel,UUID.randomUUID()); manager.onShiftLeftClickContainer(event); verify(event).setCancelled(true); neverOpened();
+        locked.setOwner(co(player.getUniqueId())); stage5Factions.guilds.member(player.getUniqueId(),"inc","realm");
+        choose(barrel,LockState.FACTION); assertEquals(new Lock(co(player.getUniqueId()),LockState.FACTION,"realm"),locked.lock()); verify(storage).saveContainerData(locked); tutorial.verify(()->FactionLockTutorial.onLockState(player,LockState.FACTION));
+        clearInvocations(player);
         manager.onShiftLeftClickContainer(interact(barrel,Action.RIGHT_CLICK_BLOCK)); manager.onShiftLeftClickContainer(interact(null,Action.LEFT_CLICK_BLOCK)); manager.onShiftLeftClickContainer(interact(block(2,Material.STONE),Action.LEFT_CLICK_BLOCK));
-        graves.when(()->GraveManager.get().isGrave(barrel)).thenReturn(true); manager.onShiftLeftClickContainer(event); assertEquals(LockState.FACTION,locked.getLockState());
+        graves.when(()->GraveManager.get().isGrave(barrel)).thenReturn(true); manager.onShiftLeftClickContainer(event); neverOpened();
+    }
+    @Test void aContainerRemovedWhileItsMenuIsOpenIsNotWritten() {
+        var barrel=block(0,Material.BARREL); lock(barrel,player.getUniqueId()); menu(barrel);
+        barrel.setType(Material.AIR); pick(player,LockState.PUBLIC);
+        verify(player).sendMessage("§cThis lock has changed. Try again."); verify(storage,never()).saveContainerData(any());
     }
     @Test void breakingDeniedContainerPreservesMetadataAndAllowedBreakDeletesIt() {
         var barrel=block(0,Material.BARREL); var locked=lock(barrel,UUID.randomUUID()); var event=new BlockBreakEvent(barrel,player); manager.onBlockBreak(event); assertTrue(event.isCancelled()); verify(storage,never()).deleteContainerData(any());
@@ -238,19 +251,18 @@ class ContainerManagerTest {
         var right=new ContainerData(chest.right().getLocation(),co(player.getUniqueId())); right.setLockState(LockState.PRIVATE); data.put(right.getLocation(),right);
         var interact=interact(chest.block(),Action.RIGHT_CLICK_BLOCK); manager.onContainerRightClickAccessCheck(interact); verify(interact).setCancelled(true);
         var breaking=new BlockBreakEvent(chest.block(),player); manager.onBlockBreak(breaking); assertTrue(breaking.isCancelled()); verify(storage,never()).deleteContainerData(any());
-        when(player.isSneaking()).thenReturn(true); var toggle=interact(chest.block(),Action.LEFT_CLICK_BLOCK);
-        manager.onShiftLeftClickContainer(toggle); assertEquals(LockState.PRIVATE,left.getLockState()); verify(storage,never()).saveContainerData(any());
+        menu(chest.block()); neverOpened(); verify(storage,never()).saveContainerData(any());
         left.setOwner(co(player.getUniqueId()));
         var shared = mock(Player.class);
         var leftOnly = mock(Player.class);
         var rightOnly = mock(Player.class);
         when(chest.inventory().getLeftSide().getViewers()).thenReturn(java.util.List.of(leftOnly, shared));
         when(chest.inventory().getRightSide().getViewers()).thenReturn(java.util.List.of(rightOnly, shared));
-        try(var log=mockStatic(LockStateLog.class)) { manager.onShiftLeftClickContainer(toggle); log.verify(()->LockStateLog.record(player,chest.block().getLocation(),LockState.GUILD,false)); } assertEquals(LockState.GUILD,left.getLockState()); assertEquals(left.getLockState(),right.getLockState()); assertEquals(co(player.getUniqueId()),right.getOwner());
+        try(var log=mockStatic(LockStateLog.class)) { choose(chest.block(),LockState.PUBLIC); log.verify(()->LockStateLog.record(player,chest.block().getLocation(),LockState.PUBLIC,false)); } assertEquals(LockState.PUBLIC,left.getLockState()); assertEquals(LockState.PUBLIC,right.getLockState()); assertEquals(co(player.getUniqueId()),right.getOwner());
         verify(leftOnly).closeInventory();
         verify(rightOnly).closeInventory();
         verify(shared).closeInventory();
-        left.setOwner(co(UUID.randomUUID())); right.setOwner(left.getOwner()); clearInvocations(storage); manager.onShiftLeftClickContainer(toggle); verify(storage,never()).saveContainerData(any());
+        left.setOwner(co(UUID.randomUUID())); right.setOwner(left.getOwner()); clearInvocations(player); menu(chest.block()); neverOpened();
     }
     @Test void deniedPlayersHearHowTheLockBarsThemAndOnlyPickableChestsHintAtPicking() {
         var barrel=block(0,Material.BARREL); var locked=lock(barrel,UUID.randomUUID()); var inventory=TestInventories.withHolderLookup(((Container)barrel.getState()).getInventory());
@@ -276,32 +288,26 @@ class ContainerManagerTest {
         manager.onInventoryOpen(open(chest.inventory()));
         verify(player).sendMessage("§cIt's sealed for members of its guild alone.");
     }
-    @Test void staffCycleForeignLockStateWithoutTakingOwnershipOrShowingTheirTutorial() {
-        when(player.hasPermission("thievery.admin")).thenReturn(true); when(player.isSneaking()).thenReturn(true);
+    @Test void staffSetForeignLocksWithoutTakingOwnershipOrShowingTheirTutorial() {
+        when(player.hasPermission("thievery.admin")).thenReturn(true);
         var barrel=block(0,Material.BARREL); UUID placer=MockBukkit.getMock().addPlayer("builder").getUniqueId(); var single=lock(barrel,placer);
-        try(var log=mockStatic(LockStateLog.class)) { manager.onShiftLeftClickContainer(interact(barrel,Action.LEFT_CLICK_BLOCK)); log.verify(()->LockStateLog.record(player,barrel.getLocation(),LockState.GUILD,true)); }
-        assertEquals(LockState.GUILD,single.getLockState()); assertEquals(co(placer),single.getOwner()); verify(storage).saveContainerData(single);
-        verify(player).sendMessage(argThat((String line) -> line.startsWith("§eStaff override: lock owned by Char-") && line.endsWith("(builder) is now Guild.")));
+        try(var log=mockStatic(LockStateLog.class)) { choose(barrel,LockState.PUBLIC); log.verify(()->LockStateLog.record(player,barrel.getLocation(),LockState.PUBLIC,true)); }
+        assertEquals(new Lock(co(placer),LockState.PUBLIC,null),single.lock()); verify(storage).saveContainerData(single);
+        verify(player).sendMessage(argThat((String line) -> line.startsWith("§eStaff override: lock owned by Char-") && line.endsWith("(builder) is now Public.")));
+        // Staff bind the recorded character's guild, never their own.
+        stage5Factions.guilds.member(placer,"theirs","realm").member(player.getUniqueId(),"mine","other");
         var chest=doubleChest(); var left=new ContainerData(chest.left().getLocation()); data.put(left.getLocation(),left); var right=lock(chest.right().getBlock(),placer);
-        manager.onShiftLeftClickContainer(interact(chest.block(),Action.LEFT_CLICK_BLOCK));
-        // The owned half's state is the chest's, so the rotation steps from it.
-        assertEquals(LockState.GUILD,left.getLockState()); assertEquals(LockState.GUILD,right.getLockState()); assertNull(left.getOwner()); assertEquals(co(placer),right.getOwner());
-        left.setOwner(co(placer)); manager.onShiftLeftClickContainer(interact(chest.block(),Action.LEFT_CLICK_BLOCK));
-        assertEquals(LockState.FACTION,right.getLockState()); assertEquals(co(placer),left.getOwner());
-        verify(player,times(3)).sendMessage(contains("(builder) is now"));
+        choose(chest.block(),LockState.GUILD);
+        assertEquals(new Lock(co(placer),LockState.GUILD,"theirs"),right.lock()); assertEquals(right.lock(),left.lock());
         tutorial.verifyNoInteractions();
     }
-    @Test void staffCannotCycleUnownedLocks() {
-        when(player.hasPermission("thievery.admin")).thenReturn(true); when(player.isSneaking()).thenReturn(true);
-        var barrel=block(0,Material.BARREL); var unowned=new ContainerData(barrel.getLocation()); data.put(unowned.getLocation(),unowned);
-        manager.onShiftLeftClickContainer(interact(barrel,Action.LEFT_CLICK_BLOCK));
-        var chest=doubleChest(); var left=new ContainerData(chest.left().getLocation()); var right=new ContainerData(chest.right().getLocation()); data.put(left.getLocation(),left); data.put(right.getLocation(),right);
-        manager.onShiftLeftClickContainer(interact(chest.block(),Action.LEFT_CLICK_BLOCK));
-        assertEquals(LockState.DEFAULT,unowned.getLockState()); assertEquals(LockState.DEFAULT,left.getLockState()); assertEquals(LockState.DEFAULT,right.getLockState());
-        verify(storage,never()).saveContainerData(any());
+    @Test void staffCannotSetUnownedLocks() {
+        when(player.hasPermission("thievery.admin")).thenReturn(true);
+        var barrel=block(0,Material.BARREL); data.put(barrel.getLocation(),new ContainerData(barrel.getLocation())); menu(barrel);
+        menu(doubleChest().block()); neverOpened();
         verify(player,times(2)).sendMessage("§cOnly the owner can change this lock.");
     }
-    @Test void halvesWithDifferentOwnersCannotBeRotatedByEitherOwnerOrStaffAndAreListed() {
+    @Test void halvesWithDifferentOwnersCannotBeSetByEitherOwnerOrStaffAndAreListed() {
         var chest = doubleChest();
         ContainerData left = lock(chest.block(), player.getUniqueId());
         UUID otherOwner = UUID.randomUUID();
@@ -322,19 +328,18 @@ class ContainerManagerTest {
         assertEquals(1, net.tfminecraft.thievery.owner.LockQuarantine.snapshot().diverged().size());
     }
 
-    @Test void theOwnerRotatesBothHalvesAndAnUnownedHalfFollowsItsPartner() {
+    @Test void theOwnerSetsBothHalvesAndAnUnownedHalfTakesTheSameLock() {
         var chest = doubleChest();
         ContainerData left = lock(chest.block(), player.getUniqueId());
         ContainerData right = new ContainerData(chest.right().getLocation());
         data.put(right.getLocation(), right);
-        when(player.isSneaking()).thenReturn(true);
-        manager.onShiftLeftClickContainer(interact(chest.block(), Action.LEFT_CLICK_BLOCK));
-        assertEquals(LockState.GUILD, left.getLockState());
-        assertEquals(LockState.GUILD, right.getLockState());
-        assertNull(right.getOwner());
+        choose(chest.block(), LockState.PUBLIC);
+        assertEquals(new Lock(co(player.getUniqueId()), LockState.PUBLIC, null), left.lock());
+        assertEquals(left.lock(), right.lock());
         stage5Factions.plays(player, UUID.randomUUID());
-        manager.onShiftLeftClickContainer(interact(chest.block(), Action.LEFT_CLICK_BLOCK));
-        assertEquals(LockState.GUILD, left.getLockState(), "an alt on the same account is a stranger");
+        clearInvocations(player);
+        menu(chest.block());
+        neverOpened();
     }
 
     @Test void singleChestBreakIsGuardedByItsOwnLock() {
@@ -918,14 +923,15 @@ class ContainerManagerTest {
         manager.onBlockPlace(place); assertEquals(LockOwner.server(),data.get(barrel.getLocation()).getOwner()); assertEquals(LockState.PRIVATE,data.get(barrel.getLocation()).getLockState());
         verify(player).sendTitle("§6Lock State","§ePrivate",5,30,10);
     }
-    @Test void serverContainersOpenOnlyForStaffAndOnlyStaffRotateThem() {
+    @Test void serverContainersOpenOnlyForStaffAndOnlyStaffSetThem() {
         var barrel=block(0,Material.BARREL); var server=lock(barrel,player.getUniqueId()); server.setOwner(LockOwner.server()); var inventory=TestInventories.withHolderLookup(((Container)barrel.getState()).getInventory());
         var denied=open(inventory); manager.onInventoryOpen(denied); verify(denied).setCancelled(true);
-        when(player.isSneaking()).thenReturn(true); manager.onShiftLeftClickContainer(interact(barrel,Action.LEFT_CLICK_BLOCK)); assertEquals(LockState.PRIVATE,server.getLockState());
+        menu(barrel); neverOpened();
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         var staff=open(inventory); manager.onInventoryOpen(staff); verify(staff,never()).setCancelled(true);
-        manager.onShiftLeftClickContainer(interact(barrel,Action.LEFT_CLICK_BLOCK)); assertEquals(LockState.GUILD,server.getLockState()); assertEquals(LockOwner.server(),server.getOwner());
-        verify(player).sendMessage("§eStaff override: lock owned by the server is now Guild.");
+        choose(barrel,LockState.GUILD); verify(player).sendMessage("§cIts owner has no guild."); assertEquals(LockState.PRIVATE,server.getLockState());
+        pick(player,LockState.PUBLIC); assertEquals(new Lock(LockOwner.server(),LockState.PUBLIC,null),server.lock());
+        verify(player).sendMessage("§eStaff override: lock owned by the server is now Public.");
     }
     @Test void openingAChestWhoseHalvesShareAnOwnerKeepsBoth() {
         var chest=doubleChest(); var left=lock(chest.block(),player.getUniqueId()); var right=lock(chest.right().getBlock(),player.getUniqueId()); right.setLockState(LockState.GUILD);
@@ -960,38 +966,74 @@ class ContainerManagerTest {
         var event=open(inventory); manager.onInventoryOpen(event); verify(event).setCancelled(true);
         var breaking=new BlockBreakEvent(barrel,player); manager.onBlockBreak(breaking); assertTrue(breaking.isCancelled());
     }
-    @Test void aFactionLeaderTakesOverAChestBoundToTheirFactionAndOnlyMembersRotateIt() {
-        var barrel=block(0,Material.BARREL); UUID founder=UUID.randomUUID(); var locked=lock(barrel,founder); locked.setLockState(LockState.FACTION); locked.setLockGroup("realm");
-        UUID me=player.getUniqueId(); stage5Factions.guilds.member(me,"inc","realm"); when(player.isSneaking()).thenReturn(true);
-        manager.onShiftLeftClickContainer(interact(barrel,Action.LEFT_CLICK_BLOCK));
-        verify(player).sendMessage("§cOnly the owner can change this lock."); assertEquals(co(founder),locked.getOwner());
+    @Test void onlyTheFactionsLeaderReleasesItsChestAndThenOwnsIt() {
+        var barrel=block(0,Material.BARREL); UUID founder=UUID.randomUUID(); var locked=bind(lock(barrel,founder),LockState.FACTION,"realm");
+        UUID me=player.getUniqueId(); stage5Factions.guilds.member(me,"inc","realm");
+        menu(barrel); neverOpened(); verify(player).sendMessage("§cThis belongs to a faction. Only the faction's leader can change its lock.");
+        // Nor can the member on record.
+        locked.setOwner(co(me)); menu(barrel); neverOpened(); locked.setOwner(co(founder));
         stage5Factions.guilds.leads(me,"realm");
-        manager.onShiftLeftClickContainer(interact(barrel,Action.LEFT_CLICK_BLOCK));
-        assertEquals(co(me),locked.getOwner()); assertEquals(LockState.FACTION,locked.getLockState()); assertEquals("realm",locked.getLockGroup());
-        verify(player).sendMessage(contains(ContainerManager.TAKEN_OVER));
-        // The new owner rotates it; a GUILD lock binds their guild.
-        locked.setLockState(LockState.PRIVATE);
-        manager.onShiftLeftClickContainer(interact(barrel,Action.LEFT_CLICK_BLOCK));
-        assertEquals(LockState.GUILD,locked.getLockState()); assertEquals("inc",locked.getLockGroup());
-        // An owner who left the guild while it still has members cannot change the lock any more.
-        stage5Factions.guilds.member(me,"other","realm-2").member(founder,"inc","realm");
-        manager.onShiftLeftClickContainer(interact(barrel,Action.LEFT_CLICK_BLOCK));
-        assertEquals(LockState.GUILD,locked.getLockState()); verify(player,times(2)).sendMessage("§cOnly the owner can change this lock.");
+        choose(barrel,LockState.PRIVATE);
+        assertEquals(new Lock(co(me),LockState.PRIVATE,null),locked.lock());
+        choose(barrel,LockState.GUILD);
+        assertEquals(new Lock(co(me),LockState.GUILD,"inc"),locked.lock());
     }
-    @Test void aLeaderTakesOverTheOwnedHalfOfADoubleChestAndTheUnownedHalfKeepsFollowingIt() {
-        var chest=doubleChest(); UUID founder=UUID.randomUUID();
-        var left=new ContainerData(chest.left().getLocation()); data.put(left.getLocation(),left);
-        var right=lock(chest.right().getBlock(),founder); right.setLockState(LockState.FACTION); right.setLockGroup("realm");
-        UUID me=player.getUniqueId(); stage5Factions.guilds.member(me,"inc","realm").leads(me,"realm"); when(player.isSneaking()).thenReturn(true);
-        manager.onShiftLeftClickContainer(interact(chest.block(),Action.LEFT_CLICK_BLOCK));
-        assertEquals(co(me),right.getOwner()); assertNull(left.getOwner()); assertEquals(LockState.FACTION,right.getLockState());
-        // Now the owner and a member: rotating moves both halves and drops the group.
-        manager.onShiftLeftClickContainer(interact(chest.block(),Action.LEFT_CLICK_BLOCK));
-        assertEquals(LockState.PUBLIC,right.getLockState()); assertEquals(LockState.PUBLIC,left.getLockState()); assertNull(left.getLockGroup());
-        // Rotating into FACTION binds the owner's faction on both halves.
-        right.setLockState(LockState.GUILD);
-        manager.onShiftLeftClickContainer(interact(chest.block(),Action.LEFT_CLICK_BLOCK));
-        assertEquals("realm",right.getLockGroup()); assertEquals("realm",left.getLockGroup());
+    @Test void aLeaderReleasesBothHalvesWhoeverIsOnRecordForEach() {
+        var chest=doubleChest(); var left=bind(lock(chest.left().getBlock(),UUID.randomUUID()),LockState.FACTION,"realm"); var right=bind(lock(chest.right().getBlock(),UUID.randomUUID()),LockState.FACTION,"realm");
+        UUID me=player.getUniqueId(); stage5Factions.guilds.member(me,"inc","realm").leads(me,"realm");
+        choose(chest.block(),LockState.PUBLIC);
+        assertEquals(new Lock(co(me),LockState.PUBLIC,null),left.lock()); assertEquals(left.lock(),right.lock());
+        // Halves of two factions belong to nobody who can change them together.
+        bind(left,LockState.FACTION,"realm"); left.setOwner(co(UUID.randomUUID())); bind(right,LockState.FACTION,"other");
+        clearInvocations(player); menu(chest.block()); neverOpened();
+    }
+    @Test void aChestPlacedOntoAnotherTakesThatHalfsLock() {
+        UUID me=player.getUniqueId(), founder=UUID.randomUUID(); stage5Factions.guilds.member(me,"inc","realm").member(founder,"theirs","realm");
+        var placed=mock(BlockPlaceEvent.class); when(placed.getPlayer()).thenReturn(player); var chest=block(0,Material.CHEST); when(placed.getBlockPlaced()).thenReturn(chest);
+        var beside=block(1,Material.CHEST); var neighbour=bind(lock(beside,founder),LockState.FACTION,"realm");
+        try(var rules=mockStatic(ChestMergeRules.class,CALLS_REAL_METHODS)) {
+            rules.when(()->ChestMergeRules.joinedHalf(chest)).thenReturn(beside.getLocation());
+            manager.onBlockPlace(placed); verify(placed,never()).setCancelled(true);
+            assertEquals(neighbour.lock(),data.get(chest.getLocation()).lock());
+            verify(player).sendTitle("§6Lock State","§eFaction",5,30,10);
+            // A stand-alone chest beside it, and one joined to an unowned half, start as the placer's own.
+            rules.when(()->ChestMergeRules.joinedHalf(chest)).thenReturn(null);
+            manager.onBlockPlace(placed); assertEquals(new Lock(co(me),LockState.PUBLIC,null),data.get(chest.getLocation()).lock());
+            data.put(beside.getLocation(),new ContainerData(beside.getLocation())); rules.when(()->ChestMergeRules.joinedHalf(chest)).thenReturn(beside.getLocation());
+            manager.onBlockPlace(placed); assertEquals(co(me),data.get(chest.getLocation()).getOwner());
+        }
+        // Someone on record who left the faction may not extend its chest.
+        neighbour=bind(lock(beside,me),LockState.FACTION,"realm"); stage5Factions.guilds.member(me,"else","other");
+        manager.onBlockPlace(placed); verify(placed).setCancelled(true);
+    }
+    boolean moves(Inventory source,Inventory destination,Inventory initiator) { var event=new InventoryMoveItemEvent(source,new ItemStack(Material.DIAMOND),destination,initiator==source); if(initiator!=source&&initiator!=destination) throw new AssertionError(); manager.onInventoryMoveItem(event); return !event.isCancelled(); }
+    @Test void hoppersServeTheirGroupWhoeverPlacedThemAndTheirOwnersOwnSetups() {
+        UUID me=player.getUniqueId(), mate=UUID.randomUUID(); stage5Factions.guilds.member(me,"inc","realm").member(mate,"inc","realm");
+        var hopperBlock=block(1,Material.HOPPER); var hopper=mock(Inventory.class); when(hopper.getType()).thenReturn(InventoryType.HOPPER); var state=(Hopper)hopperBlock.getState(); when(hopper.getHolder(false)).thenReturn(state);
+        var barrel=block(4,Material.BARREL); var chest=holderOf(barrel);
+        var above=bind(lock(barrel,mate),LockState.FACTION,"realm"); var under=bind(lock(hopperBlock,me),LockState.FACTION,"realm");
+        assertTrue(moves(chest,hopper,hopper)); assertTrue(moves(hopper,chest,hopper));
+        bind(under,LockState.GUILD,"inc"); assertFalse(moves(chest,hopper,hopper),"a guild's hopper under the faction's chest"); assertFalse(moves(hopper,chest,hopper));
+        bind(under,LockState.PUBLIC,null); assertFalse(moves(chest,hopper,hopper),"a member's own hopper under another's chest");
+        var cart=holderOf(mock(org.bukkit.entity.minecart.StorageMinecart.class)); assertTrue(moves(hopper,cart,hopper)); assertTrue(moves(cart,hopper,hopper));
+        bind(under,LockState.FACTION,"realm"); assertFalse(moves(hopper,cart,hopper),"a group's goods never leave in a cart"); assertTrue(moves(cart,hopper,hopper)); bind(under,LockState.PUBLIC,null);
+        // The same character on record for both: works while they are a member.
+        above.setOwner(co(me)); assertTrue(moves(chest,hopper,hopper)); assertTrue(moves(hopper,chest,hopper));
+        manager=new ContainerManager(); storage=construction.constructed().getLast();
+        stage5Factions.guilds.member(me,"else","other"); assertFalse(moves(chest,hopper,hopper),"left the faction"); assertTrue(moves(hopper,chest,hopper),"may still give");
+        // A group's hopper never carries its goods into a former member's own chest.
+        bind(above,LockState.PRIVATE,null); bind(under,LockState.FACTION,"realm"); assertFalse(moves(hopper,chest,hopper)); assertTrue(moves(chest,hopper,hopper));
+    }
+    @Test void anOpenGroupChestClosesForSomeoneWhoLeftTheGroup() {
+        UUID me=player.getUniqueId(), mate=UUID.randomUUID(); stage5Factions.guilds.member(mate,"inc","realm").member(me,"inc","realm");
+        var barrel=block(0,Material.BARREL); bind(lock(barrel,mate),LockState.FACTION,"realm"); var inventory=TestInventories.withHolderLookup(((Container)barrel.getState()).getInventory());
+        var drag=mock(InventoryDragEvent.class); when(drag.getInventory()).thenReturn(inventory); when(drag.getWhoClicked()).thenReturn(player);
+        var click=mock(InventoryClickEvent.class); when(click.getInventory()).thenReturn(inventory); when(click.getWhoClicked()).thenReturn(player); when(click.getClick()).thenReturn(ClickType.RIGHT);
+        manager.onInventoryDrag(drag); manager.onInventoryClick(click); verify(drag,never()).setCancelled(true); verify(click,never()).setCancelled(true);
+        stage5Factions.guilds.leave(me);
+        manager.onInventoryDrag(drag); manager.onInventoryClick(click); verify(drag).setCancelled(true); verify(click).setCancelled(true);
+        MockBukkit.getMock().getScheduler().performTicks(1); verify(player,times(2)).closeInventory();
+        when(player.hasPermission("thievery.admin")).thenReturn(true); manager.onInventoryDrag(drag); verify(drag).setCancelled(true);
     }
     @Test void openingADoubleChestCopiesTheGroupOntoItsUnownedHalf() {
         var chest=doubleChest(); var left=lock(chest.block(),player.getUniqueId()); left.setLockState(LockState.FACTION); left.setLockGroup("realm");

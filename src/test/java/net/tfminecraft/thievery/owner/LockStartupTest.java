@@ -228,8 +228,8 @@ class LockStartupTest {
     @Test
     void aSimpleFactionsMismatchWhileBindingGroupsNeverHoldsTheLocksBack() {
         NoSuchMethodError mismatch = new NoSuchMethodError("FactionManager.getAllGuilds()");
-        try (MockedStatic<LockGroupFill> fill = mockStatic(LockGroupFill.class)) {
-            fill.when(() -> LockGroupFill.run(any(), any())).thenThrow(mismatch);
+        try (MockedStatic<LockGroupPass> fill = mockStatic(LockGroupPass.class)) {
+            fill.when(() -> LockGroupPass.run(any(), any())).thenThrow(mismatch);
             assertTrue(LockStartup.start(stores, log));
         }
         assertEquals(LockGuard.Mode.FULL, LockGuard.mode());
@@ -238,9 +238,9 @@ class LockStartupTest {
 
     @Test
     void theBootPassBindsGroupsOnceTheLocksAreFull() throws IOException {
-        try (MockedStatic<LockGroupFill> fill = mockStatic(LockGroupFill.class)) {
+        try (MockedStatic<LockGroupPass> fill = mockStatic(LockGroupPass.class)) {
             assertTrue(LockStartup.start(stores, log));
-            fill.verify(() -> LockGroupFill.run(stores, log));
+            fill.verify(() -> LockGroupPass.run(stores, log));
         }
     }
 }
