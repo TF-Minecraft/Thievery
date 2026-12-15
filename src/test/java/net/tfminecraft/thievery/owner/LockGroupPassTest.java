@@ -136,7 +136,7 @@ class LockGroupPassTest {
         guilds.founded("realm", LockGroups.BOUND_SINCE + 5).member(guilded, "inc", "realm");
         assertEquals(new LockGroupPass.Outcome(0, 0, 0, 1, 0, 0), run(true));
         assertEquals(json, Files.readString(path));
-        assertTrue(report().contains("another faction now uses this ID"));
+        assertTrue(report().contains("unclear: a newer faction uses this ID"));
     }
 
     @Test

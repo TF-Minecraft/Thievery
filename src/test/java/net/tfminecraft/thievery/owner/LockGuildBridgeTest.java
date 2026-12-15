@@ -113,7 +113,9 @@ class LockGuildBridgeTest {
             assertEquals(Optional.of("realm@1700000000"), bridge.factionGroup("realm"));
             assertTrue(bridge.factionGroup("gone").isEmpty());
             when(faction.getFoundedAt()).thenReturn(LockGroups.BOUND_SINCE);
-            assertFalse(bridge.factionExists("realm"), "a bare ID is never a faction founded since");
+            assertTrue(bridge.factionGroup("realm").isEmpty(), "a bare ID is never a faction founded since");
+            assertTrue(bridge.factionExists("realm"), "but it does not prove the faction meant is gone");
+            assertFalse(bridge.factionExists("realm@1700000000"));
             when(faction.getFoundedAt()).thenReturn(1_700_000_000L);
             api.when(() -> SimpleFactionsApi.getGuildByLeader(character)).thenReturn(Optional.empty());
             assertFalse(bridge.leadsGuild(character, "inc-7"));

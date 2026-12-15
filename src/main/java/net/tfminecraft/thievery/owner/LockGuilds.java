@@ -33,7 +33,11 @@ public interface LockGuilds {
         return true;
     }
 
-    /** Whether the faction this group names still exists. Only a ready source can say no. */
+    /**
+     * Whether the faction this group names may still exist. Only a ready source can say no, and not for a bare ID
+     * that a newer faction uses: {@link #factionGroup} cannot tell which one was meant, so nobody gets that lock
+     * as a disbanded faction's and staff decide.
+     */
     default boolean factionExists(String group) {
         return true;
     }

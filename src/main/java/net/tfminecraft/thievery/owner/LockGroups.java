@@ -46,6 +46,14 @@ public final class LockGroups {
         return factionId(group).equals(id) && (founded == null ? foundedAt < BOUND_SINCE : founded == foundedAt);
     }
 
+    /**
+     * Whether this group may be the faction with that ID and founding time: it is, or it is a bare ID, which cannot
+     * rule out a faction founded later. An older version that runs again after then still writes bare IDs.
+     */
+    static boolean mayBeFaction(String group, String id, long foundedAt) {
+        return group.equals(id) || isFaction(group, id, foundedAt);
+    }
+
     /** Whether a lock belongs to a guild or faction rather than to its recorded character. */
     public static boolean communal(LockState state, String group) {
         return group != null && (state == LockState.GUILD || state == LockState.FACTION);

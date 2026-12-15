@@ -28,7 +28,8 @@ import net.tfminecraft.thievery.door.LockState;
  * <ul>
  * <li>unbound locks (written before locks carried a group) keep following their owner. Their owner's guild today
  * says nothing about the group they were meant for, so only the owner or staff bind them;</li>
- * <li>locks whose group is gone, or whose faction ID a newer faction reuses, stay bound to the old group;</li>
+ * <li>locks whose group is gone, or whose faction ID a newer faction reuses, stay bound to the old group. With a
+ * bare ID that a newer faction uses nobody can tell which was meant, so it stays closed until staff decide;</li>
  * <li>double chests whose halves belong to different groups are only listed. Chests are paired from what the running
  * server has seen, so the command finds them and the startup pass does not.</li>
  * </ul>
@@ -45,7 +46,7 @@ public final class LockGroupPass {
 
         public String describe() {
             return completed + " completed with their faction's founding time, " + bound + " already bound, " + unbound
-                    + " unbound (they follow their owner), " + orphaned + " bound to a group that is gone, "
+                    + " unbound (they follow their owner), " + orphaned + " bound to a group that is gone or unclear, "
                     + unreadable + " unreadable"
                     + (conflicting == 0 ? "" : ", " + conflicting + " double chests with mismatched halves");
         }
@@ -176,6 +177,9 @@ public final class LockGroupPass {
     }
 
     private static String orphan(LockGuilds guilds, Entry entry) {
+        if (entry.state() == LockState.FACTION && guilds.factionExists(entry.group())) {
+            return "unclear: a newer faction uses this ID, staff decide who owns it";
+        }
         return entry.state() == LockState.FACTION && guilds.findFactionId(LockGroups.factionId(entry.group())).isPresent()
                 ? "gone: another faction now uses this ID" : "gone: this group no longer exists";
     }

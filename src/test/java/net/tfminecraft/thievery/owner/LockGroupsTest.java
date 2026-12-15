@@ -33,6 +33,14 @@ class LockGroupsTest {
     }
 
     @Test
+    void aBareIdCannotRuleOutANewerFaction() {
+        assertTrue(LockGroups.mayBeFaction("realm", "realm", LockGroups.BOUND_SINCE));
+        assertTrue(LockGroups.mayBeFaction("realm@17", "realm", 17));
+        assertFalse(LockGroups.mayBeFaction("realm@17", "realm", 18));
+        assertFalse(LockGroups.mayBeFaction("realm", "other", 17));
+    }
+
+    @Test
     void recordsKeepThePlainIdForOlderVersionsAndTheFoundingTimeBesideIt() {
         byte[] bare = ("{\"owner\":\"" + new java.util.UUID(1, 2)
                 + "\",\"ownerKind\":\"CHARACTER\",\"lockState\":\"FACTION\",\"lockGroup\":\"realm\"}")

@@ -254,6 +254,19 @@ class LockAccessTest {
         assertFalse(LockAccess.canAccess(player, strangerLock, LockState.FACTION, "realm@" + before));
     }
 
+    // An older version that ran again wrote a bare ID for a faction founded since, and its recorded character left.
+    @Test
+    void aBareIdANewerFactionUsesIsNotHandedToTheRecordedCharacter() {
+        long after = java.time.Instant.parse("2026-12-20T00:00:00Z").getEpochSecond();
+        identity.guilds.founded("realm", after).member(stranger, "inc", "realm");
+        assertFalse(LockAccess.canAccess(player, kiraLock, LockState.FACTION, "realm"));
+        assertFalse(LockAccess.controls(player, kiraLock, LockState.FACTION, "realm"));
+        assertFalse(LockAccess.ownerMayDraw(kiraLock, LockState.FACTION, "realm"));
+        identity.guilds.member(stranger, null, null);
+        assertTrue(LockAccess.canAccess(player, kiraLock, LockState.FACTION, "realm"), "no faction uses it any more");
+        assertTrue(LockAccess.controls(player, kiraLock, LockState.FACTION, "realm"));
+    }
+
     @Test
     void aCharactersOwnHoppersDrawFromAGroupOnlyWhileTheyBelongToItOrItIsGone() {
         identity.guilds.member(stranger, "inc", "realm");

@@ -73,7 +73,7 @@ public final class FakeGuilds implements LockGuilds {
     }
 
     @Override public boolean factionExists(String group) {
-        return factionGroup(group).isPresent();
+        return factionGroup(group).isPresent() || findFactionId(group).filter(id -> id.equals(group)).isPresent();
     }
 
     // A bare ID names a faction founded before locks carried groups, as in LockGroups.
