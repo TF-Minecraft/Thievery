@@ -140,9 +140,10 @@ public final class LockGroupPass {
             Outcome outcome = new Outcome(pending.size(), bound, unbound, orphaned, conflicting, unreadable);
             if (apply && !pending.isEmpty()) {
                 Path archive = archive(stores, pending, clock);
+                // Not forced to disk one by one: thousands would take minutes, and the forced archive has the originals.
                 for (Pending change : pending) {
                     LockFileWriter.write(change.file().path(), LockRecords.withGroup(change.bytes(), change.group()),
-                            true, "Failed to complete the lock group of " + change.file().name() + ": ", null);
+                            false, "Failed to complete the lock group of " + change.file().name() + ": ", null);
                 }
                 log.info("Lock groups: originals of " + pending.size() + " locks are in " + archive.getFileName() + ".");
             }
