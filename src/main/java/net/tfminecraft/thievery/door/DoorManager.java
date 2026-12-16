@@ -38,13 +38,14 @@ import net.tfminecraft.thievery.key.KeychainHandler;
 import net.tfminecraft.thievery.key.KeychainHandler.DoorKeyMatch;
 import net.tfminecraft.thievery.key.KeychainHandler.DoorKeyPurpose;
 import net.tfminecraft.thievery.key.KeyCopyHandler;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import net.tfminecraft.thievery.utils.ToolResolver;
 import net.tfminecraft.thievery.utils.GuildChecker;
 import net.tfminecraft.thievery.utils.Keys;
 import net.tfminecraft.thievery.owner.LockGuard;
 import net.tfminecraft.thievery.owner.LockOwner;
 import net.tfminecraft.thievery.owner.LockOwnerNames;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public class DoorManager implements Listener {
 
@@ -99,35 +100,35 @@ public class DoorManager implements Listener {
             lastInteract.put(player.getUniqueId(), now);
             event.setCancelled(true);
             if (LockGuard.guarded()) {
-                player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING), "", 5, 30, 10);
+                Texts.denied(player, "general.locks-starting");
                 return;
             }
             if (data == null) {
                 // Locking needs a current character; staff without one lock for the server.
                 LockOwner owner = LockWriters.placementOwner(player);
                 if (owner == null) {
-                    player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + LockWriters.NEED_CHARACTER), "", 5, 30, 10);
+                    Texts.error(player, "general.need-character");
                     return;
                 }
                 if (heldItem.getAmount() > 1 && getKeyUUID(heldItem) == null) {
-                    player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Separate one key before locking a door."));
+                    Texts.error(player, "door.separate-key");
                     return;
                 }
                 String uuid = getOrCreateKeyUUID(heldItem);
                 if (uuid == null) return;
                 double strength = ToolResolver.getKeyStrength(heldItem);
                 doorDataManager.saveDoorData(new DoorData(canonical, uuid, strength, owner));
-                player.sendTitle(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "Door locked."), "", 5, 30, 10);
+                Texts.success(player, "door.locked");
                 playLockToggleSound(canonical);
             } else {
                 if (KeychainHandler.matchesDoor(heldItem, data.getKey(), DoorKeyPurpose.UNLOCK_OR_BREAK)) {
                     doorDataManager.deleteDoorData(canonical);
-                    player.sendTitle(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "Door unlocked."), "", 5, 30, 10);
+                    Texts.success(player, "door.unlocked");
                     playLockToggleSound(canonical);
                 } else if (KeychainHandler.matchesDoor(heldItem, data.getKey(), DoorKeyPurpose.OPEN)) {
-                    player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + "Paper keys can only open doors."), "", 5, 30, 10);
+                    Texts.denied(player, "door.paper-key");
                 } else {
-                    player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + "This key does not fit this lock."), "", 5, 30, 10);
+                    Texts.denied(player, "door.wrong-key");
                 }
             }
             return;
@@ -135,7 +136,7 @@ public class DoorManager implements Listener {
 
         if (player.isSneaking() && KeyCopyHandler.isPaperCopy(heldItem)) {
             event.setCancelled(true);
-            player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + "Paper keys can only open doors."), "", 5, 30, 10);
+            Texts.denied(player, "door.paper-key");
             return;
         }
 
@@ -144,7 +145,7 @@ public class DoorManager implements Listener {
             event.setCancelled(true);
             UUID uuid = player.getUniqueId();
             if (LockGuard.guarded()) {
-                player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
+                Texts.denied(player, "general.locks-starting");
                 return;
             }
 
@@ -171,7 +172,7 @@ public class DoorManager implements Listener {
             DoorKeyMatch match = KeychainHandler.resolveDoorMatch(heldItem, data.getKey(), DoorKeyPurpose.OPEN);
             if (match == null) {
                 event.setCancelled(true);
-                player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + "This door is locked."), "", 5, 30, 10);
+                Texts.denied(player, "door.refused");
             } else if (match.isPaper()) {
                 consumePaperKey(player, heldItem, data.getKey());
             }
@@ -204,7 +205,7 @@ public class DoorManager implements Listener {
 
         if (LockGuard.guarded()) {
             event.setCancelled(true);
-            player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING), "", 5, 30, 10);
+            Texts.denied(player, "general.locks-starting");
             return;
         }
 
@@ -219,7 +220,7 @@ public class DoorManager implements Listener {
             scheduleLockRemovalAfterBreak(event, lockedDoor, lockedDoor.getBlock().getType());
         } else {
             event.setCancelled(true);
-            player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + "This door is locked."), "", 5, 30, 10);
+            Texts.denied(player, "door.refused");
         }
     }
 
@@ -318,7 +319,7 @@ public class DoorManager implements Listener {
 
     private void startLockpicking(Player player, Location canonical, DoorData data) {
         if (!DoorLockpick.isWithinDoorRange(player, canonical, Parameters.doorMaxDistance)) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You are too far from the door."));
+            Texts.denied(player, "door.too-far");
             return;
         }
         if (!ClueChecker.hasEnoughClues(player)) {
@@ -327,24 +328,22 @@ public class DoorManager implements Listener {
         }
         if (lockPickManager.isOnCooldown(player.getUniqueId(), canonical)) {
             long seconds = lockPickManager.getCooldownRemainingSeconds(player.getUniqueId(), canonical);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR
-                    + "You must wait " + seconds + "s before lockpicking this door again."));
+            Texts.denied(player, "pick.wait-door", Arg.text("seconds", seconds));
             return;
         }
         GuildChecker.LockpickAccessResult access = GuildChecker.checkLockpickAccess(data.getOwner());
         if (access.type == GuildChecker.LockpickAccessResult.Type.DENY) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + access.message));
+            access.message.send(player);
             return;
         }
         if (access.type == GuildChecker.LockpickAccessResult.Type.WARN) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + access.message));
+            access.message.send(player);
         }
         double lockpickStrength = ToolResolver.getLockpickStrength(player.getInventory().getItemInMainHand());
         double requiredStrength = data.getStrength() * Parameters.lockpickMinLockStrengthRatio;
         if (lockpickStrength < requiredStrength) {
             int requiredPercent = (int) Math.round(Parameters.lockpickMinLockStrengthRatio * 100);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your lockpick is too weak for this lock."
-                    + " You need a pick at least " + requiredPercent + "% as strong as the lock."));
+            Texts.error(player, "pick.too-weak", Arg.text("percent", requiredPercent));
             return;
         }
         double effectiveStrength = data.getStrength() * (1.0 - Math.min(1.0, lockpickStrength) * Parameters.lockpickMaxReduction);
@@ -354,7 +353,7 @@ public class DoorManager implements Listener {
         thiefData.addRiskGain(dexterity, lockpickStrength, RiskSource.DOOR);
         Database.savePlayerData(thiefData);
 
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Walk away from the door to cancel."));
+        Texts.info(player, "pick.cancel-door");
         lockPickManager.startDoorSession(player, canonical, effectiveStrength, dexterity, lockpickStrength);
     }
 
@@ -376,12 +375,12 @@ public class DoorManager implements Listener {
                     doorData.setUnlockExpiryMs(System.currentTimeMillis() + Parameters.doorUnlockWindowMs);
                     doorDataManager.saveDoorData(doorData);
                 }
-                player.sendTitle(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "Picked!"), "", 5, 40, 10);
+                Texts.title(player, "pick.picked", 5, 40, 10);
                 canonical.getWorld().playSound(canonical, Sound.BLOCK_WOODEN_DOOR_OPEN, 0.15f, 1.2f);
                 ClueDropper.tryDropDoorClue(player, canonical, owner, dexterity, lockpickStrength);
             }
             case FAIL -> {
-                player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + "Failed!"), "", 5, 40, 10);
+                Texts.title(player, "pick.failed", 5, 40, 10);
                 canonical.getWorld().playSound(canonical, Sound.BLOCK_IRON_TRAPDOOR_OPEN, 4.5f, 0.8f);
                 ClueDropper.tryDropDoorClue(player, canonical, owner, dexterity, lockpickStrength);
             }
@@ -392,7 +391,7 @@ public class DoorManager implements Listener {
                 } else {
                     player.getInventory().setItemInMainHand(null);
                 }
-                player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + "Lockpick broke!"), "", 5, 40, 10);
+                Texts.title(player, "pick.broke", 5, 40, 10);
                 canonical.getWorld().playSound(canonical, Sound.BLOCK_IRON_TRAPDOOR_OPEN, 4.5f, 0.8f);
                 canonical.getWorld().playSound(canonical, Sound.ENTITY_ITEM_BREAK, 4.5f, 1f);
                 ClueDropper.tryDropDoorClue(player, canonical, owner, dexterity, lockpickStrength);
@@ -409,15 +408,14 @@ public class DoorManager implements Listener {
     private void showDebugLockInfo(Player player, Location canonical) {
         DoorData data = doorDataManager.loadDoorData(canonical);
         if (data == null || data.getOwner() == null) {
-            player.sendMessage(ThieveryTexts.MUTED + "This door is not locked.");
+            Texts.info(player, "door.inspect-open");
             return;
         }
         if (!player.hasPermission(LockWriters.STAFF)) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.INFO + "This door is locked."));
+            Texts.info(player, "door.inspect-locked");
             return;
         }
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.INFO + "Door was locked by " + ThieveryTexts.INFO
-                + LockOwnerNames.staffLabel(data.getOwner())));
+        Texts.staff(player, "door.inspect-staff", Arg.text("owner", LockOwnerNames.staffLabel(data.getOwner())));
     }
 
     private void scheduleLockRemovalAfterBreak(BlockBreakEvent event, Location lockedDoor, Material brokenType) {
@@ -455,5 +453,4 @@ public class DoorManager implements Listener {
             }
         }
     }
-
 }

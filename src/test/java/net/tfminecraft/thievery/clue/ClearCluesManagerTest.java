@@ -6,6 +6,7 @@ import java.util.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.event.player.*;
 import org.junit.jupiter.api.*;
 import org.mockito.*;
@@ -30,29 +31,29 @@ class ClearCluesManagerTest {
         manager.startAwaiting(player); var left=event(Action.LEFT_CLICK_BLOCK,block); manager.onPlayerInteract(left); verify(left,never()).setCancelled(true);
         var missing=event(Action.RIGHT_CLICK_BLOCK,null); manager.onPlayerInteract(missing); verify(missing,never()).setCancelled(true);
         var selected=event(Action.RIGHT_CLICK_BLOCK,block); resolver.when(()->ClearCluesResolver.resolve(block)).thenReturn(Optional.empty()); manager.onPlayerInteract(selected);
-        verify(selected).setCancelled(true);  verify(player).sendMessage("§cThat block is not a door or container.");
+        verify(selected).setCancelled(true);  Said.once(player, "That block is not a door or container");
         clearInvocations(selected); manager.onPlayerInteract(selected); verify(selected,never()).setCancelled(true);
     }
     @Test void deniedTargetsAreNotClearedAndAuthorizedTargetsReportRemovedCount() {
         var block=mock(Block.class); var target=mock(ClearCluesResolver.ClearCluesTarget.class); resolver.when(()->ClearCluesResolver.resolve(block)).thenReturn(Optional.of(target));
-        manager.startAwaiting(player); manager.onPlayerInteract(event(Action.RIGHT_CLICK_BLOCK,block)); verify(player).sendMessage("§cYou cannot clear clues from this block."); resolver.verify(()->ClearCluesResolver.clearLinkedClues(target),never());
+        manager.startAwaiting(player); manager.onPlayerInteract(event(Action.RIGHT_CLICK_BLOCK,block)); Said.once(player, "You can't clear clues from this block"); resolver.verify(()->ClearCluesResolver.clearLinkedClues(target),never());
         when(player.hasPermission("thievery.admin")).thenReturn(true); resolver.when(()->ClearCluesResolver.canClear(player,target,true)).thenReturn(true); resolver.when(()->ClearCluesResolver.clearLinkedClues(target)).thenReturn(3);
-        manager.startAwaiting(player); manager.onPlayerInteract(event(Action.RIGHT_CLICK_BLOCK,block)); verify(player).sendMessage("§a[Thievery] Removed §e3§a clue(s).");
+        manager.startAwaiting(player); manager.onPlayerInteract(event(Action.RIGHT_CLICK_BLOCK,block)); Said.once(player, "Removed 3 clue(s)");
     }
     @Test void cluesCannotBeClearedWhileLocksAreStartingUp() {
         var block=mock(Block.class); net.tfminecraft.thievery.owner.LockGuard.enter("test");
         manager.startAwaiting(player); var selected=event(Action.RIGHT_CLICK_BLOCK,block); manager.onPlayerInteract(selected);
-        verify(selected).setCancelled(true); verify(player).sendMessage("§cLocks are starting up. Try again shortly."); resolver.verifyNoInteractions();
+        verify(selected).setCancelled(true); Said.once(player, "Starting up | Locks will be ready shortly"); resolver.verifyNoInteractions();
     }
     @Test void quitAndExpiryClearSelection() {
         manager.startAwaiting(player);
         manager.onPlayerQuit(new PlayerQuitEvent(player, (String) null));
         targeting.tick(Long.MAX_VALUE);
-        verify(player, never()).sendMessage(contains("expired"));
+        Said.times(0, player, "expired");
         manager.startAwaiting(player);
         targeting.tick(0);
         targeting.tick(Long.MAX_VALUE);
-        verify(player).sendMessage(contains("expired"));
+        Said.once(player, "expired");
     }
 
     @Test void switchingModesAndSneakingOnlyCancelTheCurrentSelection() {
@@ -71,14 +72,14 @@ class ClearCluesManagerTest {
         targeting.onSneak(sneak);
         targeting.onSneak(sneak);
         manager.cancelTarget(player);
-        verify(player).sendMessage(contains("cancelled"));
+        Said.once(player, "cancelled");
         var occupied = new java.util.concurrent.atomic.AtomicBoolean();
         var selection = new net.tfminecraft.thievery.Targeting(id -> occupied.get());
         selection.start(player, mode);
         occupied.set(true);
         selection.cancel(player, net.tfminecraft.thievery.Targeting.Mode.CLUES);
         selection.cancel(player, mode);
-        verify(player, times(2)).sendMessage(contains("cancelled"));
+        Said.times(2, player, "cancelled");
         occupied.set(false);
         assertFalse(selection.awaiting(player.getUniqueId(), mode));
         selection.start(player, mode);
@@ -87,7 +88,7 @@ class ClearCluesManagerTest {
         occupied.set(false);
         assertFalse(selection.awaiting(player.getUniqueId(), mode));
         new ClearCluesManager(new net.tfminecraft.thievery.Targeting(id -> true)).startAwaiting(player);
-        verify(player).sendMessage(contains("already busy"));
+        Said.once(player, "already busy");
     }
 
 }

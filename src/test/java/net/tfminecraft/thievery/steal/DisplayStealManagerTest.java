@@ -30,6 +30,7 @@ import net.tfminecraft.thievery.player.PlayerManager;
 import net.tfminecraft.thievery.player.RiskCalculator;
 import net.tfminecraft.thievery.player.RiskSource;
 import net.tfminecraft.thievery.utils.ToolResolver;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -182,9 +183,9 @@ class DisplayStealManagerTest {
         assertFalse(DisplayStealManager.canUse(player, lock.lock(), true));
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         assertTrue(DisplayStealManager.canUse(player, lock.lock(), false));
-        verify(player, never()).sendMessage(anyString());
+        Said.nothing(player);
         assertTrue(DisplayStealManager.canUse(player, lock.lock(), true));
-        verify(player).sendMessage(contains("Bypassing lock"));
+        Said.once(player, "Bypassing this lock");
         access.when(() -> LockAccess.canAccess(player, lock.getOwner(), LockState.PRIVATE)).thenReturn(true);
         when(player.hasPermission("thievery.admin")).thenReturn(false);
         assertTrue(DisplayStealManager.canUse(player, lock.lock(), true));
@@ -238,7 +239,7 @@ class DisplayStealManagerTest {
         lock.setOwner(co(UUID.randomUUID()));
         manager.onEntityDamage(event);
         verify(store, times(2)).save(lock);
-        verify(player).sendMessage(contains("Only the owner can change this lock"));
+        Said.once(player, "Only the owner can change this lock");
         verify(event, times(3)).setCancelled(true);
     }
 
@@ -247,7 +248,7 @@ class DisplayStealManagerTest {
         EntityDamageByEntityEvent event = damage(stand, player);
         manager.onEntityDamage(event);
         verify(event).setCancelled(true);
-        verify(player).sendMessage("§cIt's locked. Only its owner holds the key.");
+        Said.once(player, "Locked | Only its owner holds the key");
         EntityDamageByEntityEvent nonplayer = damage(stand, mock(Entity.class));
         manager.onEntityDamage(nonplayer);
         verify(nonplayer, never()).setCancelled(true);
@@ -327,7 +328,7 @@ class DisplayStealManagerTest {
         assertEquals(LockState.PUBLIC, lock.getLockState());
         assertEquals(placer, lock.getOwner());
         verify(store).save(lock);
-        verify(player).sendMessage("§eStaff override: lock owned by placer is now Public.");
+        Said.once(player, "Lock owned by placer is now Public");
         tutorial.verifyNoInteractions();
     }
 
@@ -342,7 +343,7 @@ class DisplayStealManagerTest {
         when(stand.isValid()).thenReturn(true);
         access.when(() -> LockAccess.canAccess(player, lock.getOwner(), LockState.PRIVATE)).thenReturn(true);
         select(slots);
-        verify(player).sendMessage(contains("already open to you"));
+        Said.once(player, "Already open");
         access.when(() -> LockAccess.canAccess(player, lock.getOwner(), LockState.PRIVATE)).thenReturn(false);
         clues.when(() -> ClueChecker.hasEnoughClues(player)).thenReturn(false);
         select(slots);
@@ -352,18 +353,18 @@ class DisplayStealManagerTest {
         when(picks.isOnCooldown(player.getUniqueId(), target)).thenReturn(true);
         when(picks.getCooldownRemainingSeconds(player.getUniqueId(), target)).thenReturn(15L);
         select(slots);
-        verify(player).sendMessage(contains("wait 15s"));
+        Said.once(player, "Ready in 15s");
         when(picks.isOnCooldown(player.getUniqueId(), target)).thenReturn(false);
         tools.when(() -> ToolResolver.resolveLockpick(held)).thenReturn(null);
         select(slots);
         tools.when(() -> ToolResolver.resolveLockpick(held)).thenReturn(definition);
         when(definition.getStrength()).thenReturn(0.01);
         select(slots);
-        verify(player).sendMessage(contains("too weak"));
+        Said.once(player, "too weak");
         when(definition.getStrength()).thenReturn(0.7);
         loot.when(() -> DisplayLoot.hasAnything(slots, playerData, 40)).thenReturn(false);
         select(slots);
-        verify(player).sendMessage(contains("Nothing here"));
+        Said.once(player, "Nothing here");
         verify(picks, never()).startSession(any(), any(), any(), any(), anyDouble(), anyInt(), anyDouble(), any());
     }
 
@@ -397,7 +398,7 @@ class DisplayStealManagerTest {
             select(lootSlots);
 
             if (cachedWindow) {
-                verify(player).sendMessage(contains("owners are away - 2m 5s remaining"));
+                Said.once(player, "owners are away. You have 2m 5s left");
                 verify(playerData).addRiskGain(15, 0.7, RiskSource.DOOR);
                 database.verify(() -> Database.savePlayerData(playerData));
                 verify(picks).startSession(eq(player), any(DoorLockpick.EntityProximityAnchor.class),
@@ -405,7 +406,7 @@ class DisplayStealManagerTest {
                         eq(Parameters.displayLockStrength * (1 - 0.7 * Parameters.lockpickMaxReduction)),
                         eq(15), eq(0.7), isNull());
             } else {
-                verify(player).sendMessage(contains("Cannot lockpick - this lock's owners are away."));
+                Said.once(player, "You can't pick this lock while its owners are away");
                 verify(picks, never()).startSession(any(), any(), any(), any(), anyDouble(), anyInt(), anyDouble(), any());
                 verifyNoInteractions(playerData);
                 database.verifyNoInteractions();
@@ -417,19 +418,19 @@ class DisplayStealManagerTest {
     void configuredTraitsRequireAReadyCharacterWithMatchingTrait() {
         Cache.traits = List.of("thief");
         select(lootSlots);
-        verify(player, never()).sendMessage(anyString());
+        Said.nothing(player);
         var provider = mock(CharacterIdentity.class);
         var providerPlugin = MockBukkit.createMockPlugin();
         MockBukkit.getMock().getServicesManager().register(CharacterIdentity.class, provider, providerPlugin, ServicePriority.Normal);
         select(lootSlots);
-        verify(player, never()).sendMessage(anyString());
+        Said.nothing(player);
         var session = new CharacterSession(new CharacterRef(player.getUniqueId(), UUID.randomUUID()), 1);
         when(provider.currentSession(player)).thenReturn(Optional.of(session));
         when(provider.isCurrent(session)).thenReturn(true);
         when(provider.info(session.ref().characterId())).thenReturn(Optional.of(
                 new CharacterInfo(session.ref(), "Scholar", CharacterStatus.ALIVE, null, Set.of(), 0, null)));
         select(lootSlots);
-        verify(player).sendMessage(contains("lack the training to pick locks"));
+        Said.once(player, "lack the training to pick locks");
         verify(picks, never()).startSession(any(), any(), any(), any(), anyDouble(), anyInt(), anyDouble(), any());
         when(provider.info(session.ref().characterId())).thenReturn(Optional.of(
                 new CharacterInfo(session.ref(), "Thief", CharacterStatus.ALIVE, null, Set.of("scholar", "thief"), 0, null)));
@@ -465,7 +466,7 @@ class DisplayStealManagerTest {
         assertFalse(hung.isCancelled());
         verify(damage, never()).setCancelled(true);
         verifyNoInteractions(store, picks);
-        verify(player, never()).sendMessage(anyString());
+        Said.nothing(player);
         tutorial.verifyNoInteractions();
     }
 
@@ -512,7 +513,7 @@ class DisplayStealManagerTest {
 
         assertTrue(click.isCancelled());
         assertEquals(displayed, realFrame.getItem());
-        verify(player).sendMessage("§cIt's locked. Only its owner holds the key, though a steady hand and a pick might manage.");
+        Said.once(player, "Locked | Only its owner holds the key, though a steady hand and a pick might manage");
         access.when(() -> LockAccess.canAccess(player, co(owner), LockState.PRIVATE)).thenReturn(true);
         HangingBreakByEntityEvent allowed = new HangingBreakByEntityEvent(realFrame, player);
         manager.onHangingBreak(allowed);
@@ -609,7 +610,7 @@ class DisplayStealManagerTest {
         assertFalse(broken.isCancelled());
         assertFalse(removed.isCancelled());
         verifyNoInteractions(store, picks);
-        verify(player, never()).sendMessage(anyString());
+        Said.nothing(player);
     }
 
     @Test
@@ -716,7 +717,7 @@ class DisplayStealManagerTest {
         return event;
     }
 
-    static final String STARTING = "§cLocks are starting up. Try again shortly.";
+    static final String STARTING = "Starting up | Locks will be ready shortly";
 
     @Test
     void placingWithoutACharacterLeavesDisplaysUnownedAndSessionlessStaffStampTheServer() {
@@ -743,12 +744,12 @@ class DisplayStealManagerTest {
         stage5Factions.plays(player, UUID.randomUUID());
         manager.onEntityDamage(event);
         assertEquals(LockState.PRIVATE, lock.getLockState());
-        verify(player).sendMessage(contains("Only the owner can change this lock"));
+        Said.once(player, "Only the owner can change this lock");
         lock.setOwner(null);
         stage5Factions.plays(player, null);
         manager.onEntityDamage(event);
         assertNull(lock.getOwner());
-        verify(player).sendMessage("§cPlay a character to claim or change locks.");
+        Said.once(player, "Play a character to claim or change locks");
         verify(store, never()).save(any());
     }
 
@@ -784,7 +785,7 @@ class DisplayStealManagerTest {
         manager.handleLockpick(player, stand, lock.lock(), lootSlots);
         verifyNoInteractions(picks);
         verify(store, never()).save(any());
-        verify(player, atLeast(4)).sendMessage(STARTING);
+        Said.atLeast(4, player, STARTING);
     }
 
     @Test
@@ -800,7 +801,7 @@ class DisplayStealManagerTest {
         when(use.getPlayer()).thenReturn(player);
         manager.onInteractEntity(use);
         verify(use).setCancelled(true);
-        verify(player, times(2)).sendMessage(STARTING);
+        Said.times(2, player, STARTING);
 
         access.when(() -> LockAccess.canAccess(any(), any(), any())).thenReturn(true);
         lock.setLockState(LockState.PUBLIC);
@@ -840,7 +841,7 @@ class DisplayStealManagerTest {
         BlockBreakEvent breaking = new BlockBreakEvent(support, player);
         manager.onSupportBlockBreak(breaking);
         assertTrue(breaking.isCancelled());
-        verify(player).sendMessage(STARTING);
+        Said.once(player, STARTING);
         verifyNoInteractions(store);
     }
 
@@ -862,12 +863,12 @@ class DisplayStealManagerTest {
         pick(player, LockState.PRIVATE);
         verify(store, never()).save(any());
         manager.onEntityDamage(event);
-        verify(player).sendMessage("§cOnly the owner can change this lock.");
+        Said.once(player, "Only the owner can change this lock");
         when(stand.isValid()).thenReturn(true);
         manager.onEntityDamage(event);
         pick(player, LockState.PRIVATE);
         assertEquals(new Lock(co(player.getUniqueId()), LockState.PRIVATE, null), lock.lock());
         verify(store).save(lock);
-        verify(player).sendMessage(contains("You take this into your own keeping."));
+        Said.once(player, "You take this into your own keeping");
     }
 }

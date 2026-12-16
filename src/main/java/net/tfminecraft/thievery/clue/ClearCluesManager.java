@@ -17,7 +17,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import net.tfminecraft.thievery.clue.ClearCluesResolver;
 import net.tfminecraft.thievery.clue.ClearCluesResolver.ClearCluesTarget;
 import net.tfminecraft.thievery.owner.LockGuard;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public class ClearCluesManager implements Listener {
 
@@ -29,7 +30,7 @@ public class ClearCluesManager implements Listener {
 
     public void startAwaiting(Player player) {
         if (!targeting.start(player, Mode.CLUES)) return;
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Right-click a door or container to clear linked clues."));
+        Texts.info(player, "clues.start");
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -49,25 +50,24 @@ public class ClearCluesManager implements Listener {
         event.setCancelled(true);
         targeting.clear(playerId);
         if (LockGuard.guarded()) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
+            Texts.denied(player, "general.locks-starting");
             return;
         }
 
         Optional<ClearCluesTarget> target = ClearCluesResolver.resolve(event.getClickedBlock());
         if (target.isEmpty()) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "That block is not a door or container."));
+            Texts.denied(player, "clues.not-lockable");
             return;
         }
 
         boolean admin = player.hasPermission("thievery.admin");
         if (!ClearCluesResolver.canClear(player, target.get(), admin)) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You cannot clear clues from this block."));
+            Texts.error(player, "clues.refused");
             return;
         }
 
         int removed = ClearCluesResolver.clearLinkedClues(target.get());
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "[Thievery] Removed " + ThieveryTexts.WARN + removed
-                + ThieveryTexts.SUCCESS + " clue(s)."));
+        Texts.success(player, "clues.cleared", Arg.text("count", removed));
     }
 
     @EventHandler
@@ -78,5 +78,4 @@ public class ClearCluesManager implements Listener {
     public void cancelTarget(Player player) {
         targeting.cancel(player, Mode.CLUES);
     }
-
 }

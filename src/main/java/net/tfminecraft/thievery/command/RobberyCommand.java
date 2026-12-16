@@ -8,8 +8,8 @@ import org.bukkit.entity.Player;
 
 import net.tfminecraft.thievery.loader.RobberyLoader;
 import net.tfminecraft.thievery.robbery.RobberyManager;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import net.tfminecraft.thievery.player.TraitChecker;
+import net.tfminecraft.thievery.utils.Texts;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,12 +27,12 @@ public class RobberyCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Only players can use this command."));
+            Texts.error(sender, "general.players-only");
             return true;
         }
 
         if (args.length == 0) {
-            sendUsage(player);
+            Texts.list(player, "command.robbery");
             return true;
         }
 
@@ -57,16 +57,8 @@ public class RobberyCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        sendUsage(player);
+        Texts.list(player, "command.robbery");
         return true;
-    }
-
-    private void sendUsage(Player player) {
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Robbery commands:"));
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.MUTED + "/robbery start" + ThieveryTexts.WHITE
-                + " - Begin targeting a player (/robbery cancel to stop)"));
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.MUTED + "/robbery accept" + ThieveryTexts.WHITE
-                + " - Show pending robbery requests"));
     }
 
     @Override

@@ -3,6 +3,8 @@ package net.tfminecraft.thievery.door;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.tfminecraft.tlibs.feedback.MessageType;
 import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.List;
@@ -19,6 +21,7 @@ import net.tfminecraft.thievery.Thievery;
 import net.tfminecraft.thievery.database.Database;
 import net.tfminecraft.thievery.player.PlayerData;
 import net.tfminecraft.thievery.player.PlayerManager;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,44 +74,22 @@ class FactionLockTutorialTest {
         FactionLockTutorial.onLockState(player, LockState.GUILD);
         FactionLockTutorial.onLockState(player, LockState.PRIVATE);
         verifyNoInteractions(manager);
-        verify(player, never()).sendMessage(anyString());
-        verify(player, never()).sendMessage(any(Component.class));
+        Said.nothing(player);
         assertTrue(sent.isEmpty());
     }
 
     @Test
     void firstFactionLockSendsWarningAndClickableDismissalWithStyledHover() {
         FactionLockTutorial.onLockState(player, LockState.FACTION);
-        ArgumentCaptor<String> lines = ArgumentCaptor.forClass(String.class);
-        verify(player, times(2)).sendMessage(lines.capture());
-        assertEquals("§7" + "-".repeat(40), lines.getAllValues().get(0));
-        assertEquals("§eThe faction lock is useful but also more risky as it allows thieves "
-                + "to steal more at less risk to both discovery and lockpick break chance. "
-                + "Use only when necessary and at your own risk", lines.getAllValues().get(1));
-        ArgumentCaptor<Component> component = ArgumentCaptor.forClass(Component.class);
-        verify(player).sendMessage(component.capture());
-        List<Component> children = component.getValue().children();
-        assertEquals(3, children.size());
-        assertEquals("-".repeat(16), ((TextComponent) children.get(0)).content());
-        assertEquals(NamedTextColor.GRAY, children.get(0).color());
-        assertEquals(children.get(0), children.get(2));
-        Component button = children.get(1);
-        assertEquals("[Got It]", ((TextComponent) button).content());
-        assertEquals(NamedTextColor.GREEN, button.color());
-        assertEquals(TextDecoration.State.TRUE, button.decoration(TextDecoration.BOLD));
-        assertEquals(TextDecoration.State.TRUE, button.decoration(TextDecoration.UNDERLINED));
+        Said.as(MessageType.WARNING, player, "The faction lock is useful but also riskier: thieves can steal more, with less "
+                + "risk of being discovered or of breaking a lockpick. Use it only when necessary and at your own risk. [Got it]");
+        List<Component> parts = Said.parts(player);
+        Component button = parts.stream().filter(part -> part.clickEvent() != null).findFirst().orElseThrow();
         assertEquals(ClickEvent.runCommand("/thievery dismissfactionlock"), button.clickEvent());
-        assertNotNull(button.hoverEvent());
-        assertEquals(HoverEvent.Action.SHOW_TEXT, button.hoverEvent().action());
-        Component hover = (Component) button.hoverEvent().value();
-        assertEquals("Click to dismiss", ((TextComponent) hover).content());
-        assertEquals(NamedTextColor.GREEN, hover.color());
-        assertEquals(TextDecoration.State.TRUE, hover.decoration(TextDecoration.BOLD));
-        Component secondLine = hover.children().getFirst();
-        assertEquals("\nThis warning will not show again.", ((TextComponent) secondLine).content());
-        assertEquals(NamedTextColor.GRAY, secondLine.color());
-        assertEquals(TextDecoration.State.TRUE, secondLine.decoration(TextDecoration.BOLD));
-        assertEquals(TextDecoration.State.TRUE, secondLine.decoration(TextDecoration.ITALIC));
+        Component hover = (Component) parts.stream().filter(part -> part.hoverEvent() != null).findFirst().orElseThrow()
+                .hoverEvent().value();
+        assertEquals("Click to dismiss\nThis warning will not show again.",
+                PlainTextComponentSerializer.plainText().serialize(hover));
         assertTrue(sent.containsKey(playerId));
         database.verifyNoInteractions();
     }
@@ -117,11 +98,11 @@ class FactionLockTutorialTest {
     void recentWarningIsSuppressedAndExpiredWarningCanBeSentAgain() {
         sent.put(playerId, Long.MAX_VALUE);
         FactionLockTutorial.onLockState(player, LockState.FACTION);
-        verify(player, never()).sendMessage(any(Component.class));
+        Said.nothing(player);
         assertEquals(Long.MAX_VALUE, sent.get(playerId));
         sent.put(playerId, 0L);
         FactionLockTutorial.onLockState(player, LockState.FACTION);
-        verify(player).sendMessage(any(Component.class));
+        Said.once(player, "The faction lock is useful");
         assertTrue(sent.get(playerId) > 0);
     }
 
@@ -129,8 +110,7 @@ class FactionLockTutorialTest {
     void previouslyDismissedWarningIsSuppressedEvenWithoutRecentSend() {
         data.setFactionLockWarningDismissed(true);
         FactionLockTutorial.onLockState(player, LockState.FACTION);
-        verify(player, never()).sendMessage(anyString());
-        verify(player, never()).sendMessage(any(Component.class));
+        Said.nothing(player);
         assertTrue(sent.isEmpty());
     }
 
@@ -142,7 +122,6 @@ class FactionLockTutorialTest {
         database.verify(() -> Database.savePlayerData(data));
         assertFalse(sent.containsKey(playerId));
         FactionLockTutorial.onLockState(player, LockState.FACTION);
-        verify(player, never()).sendMessage(anyString());
-        verify(player, never()).sendMessage(any(Component.class));
+        Said.nothing(player);
     }
 }

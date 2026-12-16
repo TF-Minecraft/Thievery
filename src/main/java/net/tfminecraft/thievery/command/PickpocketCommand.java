@@ -13,8 +13,8 @@ import org.bukkit.entity.Player;
 
 import net.tfminecraft.thievery.loader.PickpocketLoader;
 import net.tfminecraft.thievery.player.PickpocketManager;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import net.tfminecraft.thievery.player.TraitChecker;
+import net.tfminecraft.thievery.utils.Texts;
 
 public class PickpocketCommand implements CommandExecutor, TabCompleter {
 
@@ -27,12 +27,12 @@ public class PickpocketCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Only players can use this command."));
+            Texts.error(sender, "general.players-only");
             return true;
         }
 
         if (args.length == 0) {
-            sendUsage(player);
+            Texts.list(player, "command.pickpocket");
             return true;
         }
 
@@ -43,21 +43,15 @@ public class PickpocketCommand implements CommandExecutor, TabCompleter {
 
         if (args[0].equalsIgnoreCase("start")) {
             if (!TraitChecker.hasTraits(player, PickpocketLoader.getTraits())) {
-                TraitChecker.sendMissingTraitMessage(player, "pickpocketing");
+                TraitChecker.sendMissingTraitMessage(player, "pickpocket");
                 return true;
             }
             pickpocketManager.startAwaitingTarget(player);
             return true;
         }
 
-        sendUsage(player);
+        Texts.list(player, "command.pickpocket");
         return true;
-    }
-
-    private void sendUsage(Player player) {
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Pickpocket commands:"));
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.MUTED + "/pickpocket start" + ThieveryTexts.WHITE
-                + " - Begin targeting a player (/pickpocket cancel to stop)"));
     }
 
     @Override

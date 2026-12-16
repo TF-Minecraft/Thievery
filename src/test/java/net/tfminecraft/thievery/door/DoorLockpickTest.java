@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import java.util.UUID;
 import net.tfminecraft.thievery.cache.Parameters;
+import net.tfminecraft.thievery.testsupport.Said;
 import net.tfminecraft.thievery.player.*;
 import org.bukkit.*;
 import org.bukkit.block.Block;
@@ -28,13 +29,13 @@ class DoorLockpickTest {
         assertEquals("door:world:1:2:3",DoorLockpick.doorTargetId(location)); assertEquals("",DoorLockpick.doorTargetId(null)); assertEquals("",DoorLockpick.doorTargetId(new Location(null,0,0,0)));
         UUID id=UUID.randomUUID(); assertEquals("entity:"+id,DoorLockpick.entityTargetId(id)); assertEquals("",DoorLockpick.entityTargetId(null));
         var player=mock(Player.class); when(player.getLocation()).thenReturn(center.clone().add(3,0,0)); assertTrue(DoorLockpick.isWithinDoorRange(player,location,3)); assertFalse(DoorLockpick.isWithinDoorRange(player,location,2.99));
-        var anchor=new DoorLockpick.DoorProximityAnchor(location); assertSame(location,anchor.getDoorLocation()); assertEquals(Parameters.doorMaxDistance>=3,anchor.isInRange(player)); anchor.onOutOfRange(player); verify(player).sendMessage("§cLockpicking cancelled - you moved too far from the door.");
+        var anchor=new DoorLockpick.DoorProximityAnchor(location); assertSame(location,anchor.getDoorLocation()); assertEquals(Parameters.doorMaxDistance>=3,anchor.isInRange(player)); anchor.onOutOfRange(player); Said.once(player, "Lockpicking cancelled: you moved too far from the door");
     }
     @Test void entityProximityRejectsRemovedTargetsAndDistantPlayers() {
         var world=mock(World.class); var player=mock(Player.class); when(player.getLocation()).thenReturn(new Location(world,0,0,0));
         assertFalse(new DoorLockpick.EntityProximityAnchor(null).isInRange(player)); var entity=mock(Entity.class); var anchor=new DoorLockpick.EntityProximityAnchor(entity); assertSame(entity,anchor.getEntity()); assertFalse(anchor.isInRange(player));
         when(entity.isValid()).thenReturn(true); when(entity.getLocation()).thenReturn(new Location(world,0,0,0)); assertTrue(anchor.isInRange(player));
-        when(entity.getLocation()).thenReturn(new Location(world,100,0,0)); assertFalse(anchor.isInRange(player)); anchor.onOutOfRange(player); verify(player).sendMessage("§cLockpicking cancelled - you moved too far.");
+        when(entity.getLocation()).thenReturn(new Location(world,100,0,0)); assertFalse(anchor.isInRange(player)); anchor.onOutOfRange(player); Said.once(player, "Lockpicking cancelled: you moved too far");
     }
     @Test void chestSessionTracksRevealsBudgetCluesAndBrokenTools() {
         UUID id=UUID.randomUUID(); var block=mock(Block.class); var pick=mock(LockpickDefinition.class); when(pick.getCapacity()).thenReturn(10); var inventory=mock(Inventory.class); when(inventory.getSize()).thenReturn(9);

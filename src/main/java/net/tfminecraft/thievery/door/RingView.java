@@ -24,6 +24,7 @@ import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 
 import net.tfminecraft.thievery.cache.Parameters;
+import net.tfminecraft.thievery.utils.Texts;
 
 /**
  * The floating lockpick ring: display entities that only the thief can see. The server only sends where the pointer
@@ -142,7 +143,7 @@ final class RingView {
         for (int i = 0; i < maxSlips; i++) {
             slips.add(text(Component.text("\u25cb", DIM), slipAt(i, maxSlips), 0.55f));
         }
-        text(Component.keybind("key.sneak").append(Component.text(" to give up")).color(DIM),
+        text(Texts.component("ring.give-up"),
                 new Vector3f(0, RingLayout.RADIUS + 0.5f, 0), 0.34f);
         label = text(Component.empty(), new Vector3f(0, -0.16f, 0.01f), 1.1f);
         needleEdge = bar(NEEDLE_EDGE, NEEDLE_EDGE_WIDTH, 0.015f);
@@ -162,9 +163,7 @@ final class RingView {
         for (int i = 0; i < phases; i++) {
             pins.add(text(Component.text(PIP, DIM), pinAt(i, phases, false), 0.7f));
         }
-        text(Component.text("Mash ").append(Component.keybind("key.jump"))
-                .append(Component.text(" \u00b7 ")).append(Component.keybind("key.sneak"))
-                .append(Component.text(" to give up")).color(DIM), new Vector3f(0, RingLayout.RADIUS + 0.5f, 0), 0.34f);
+        text(Texts.component("ring.mash"), new Vector3f(0, RingLayout.RADIUS + 0.5f, 0), 0.34f);
         caption = text(Component.empty(), new Vector3f(0, 0.24f, 0.01f), 0.55f);
         label = text(Component.empty(), new Vector3f(0, -0.16f, 0.01f), 1.1f);
         text(Component.text("[", GOLD).append(Component.keybind("key.jump")).append(Component.text("]"))

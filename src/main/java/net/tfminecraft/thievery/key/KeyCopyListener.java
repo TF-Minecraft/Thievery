@@ -15,7 +15,8 @@ import org.bukkit.inventory.ItemStack;
 import net.tfminecraft.thievery.key.KeyCopyHandler;
 import net.tfminecraft.thievery.key.KeyCopyHandler.CopyMetadata;
 import net.tfminecraft.thievery.loader.KeyCopyLoader;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public class KeyCopyListener implements Listener {
 
@@ -54,7 +55,7 @@ public class KeyCopyListener implements Listener {
         } else if (KeyCopyLoader.matchesPaperInput(input) && !KeyCopyHandler.isMold(source)) {
             if (KeyCopyHandler.isPaperCopy(source)) {
                 event.setCancelled(true);
-                player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You cannot copy a paper key to paper."));
+                Texts.error(player, "key.no-paper-from-paper");
             } else if (KeyCopyHandler.isMasterKey(source) || KeyCopyHandler.isPermanentCopy(source)) {
                 event.setCancelled(true);
                 handlePaperCraft(event, player, source, reversed);
@@ -66,7 +67,7 @@ public class KeyCopyListener implements Listener {
     private void handleMoldCraft(InventoryClickEvent event, Player player, ItemStack masterKey,
             boolean reversed) {
         if (!KeyCopyHandler.ensureKeyInitialized(masterKey)) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "That key cannot be used for a mold."));
+            Texts.error(player, "key.no-mold");
             return;
         }
         write(event, reversed, masterKey);
@@ -82,11 +83,11 @@ public class KeyCopyListener implements Listener {
         }
 
         if (!deliver(event, player, result, reversed, false)) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your inventory is full."));
+            Texts.error(player, "general.inventory-full");
             return;
         }
 
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "Key mold created."));
+        Texts.success(player, "key.mold-made");
         player.playSound(player.getLocation(), Sound.BLOCK_GRAVEL_BREAK, 1f, 1f);
     }
 
@@ -103,18 +104,18 @@ public class KeyCopyListener implements Listener {
         }
 
         if (!deliver(event, player, result, reversed, true)) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your inventory is full."));
+            Texts.error(player, "general.inventory-full");
             return;
         }
 
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "Key copy created."));
+        Texts.success(player, "key.copy-made");
         player.playSound(player.getLocation(), Sound.BLOCK_GRAVEL_BREAK, 1f, 1f);
     }
 
     private void handlePaperCraft(InventoryClickEvent event, Player player, ItemStack sourceKey,
             boolean reversed) {
         if (KeyCopyHandler.isMasterKey(sourceKey) && !KeyCopyHandler.ensureKeyInitialized(sourceKey)) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "That key cannot be copied to paper."));
+            Texts.error(player, "key.no-paper");
             return;
         }
         if (KeyCopyHandler.isMasterKey(sourceKey)) {
@@ -123,14 +124,13 @@ public class KeyCopyListener implements Listener {
 
         CopyMetadata metadata = KeyCopyHandler.extractCopyMetadata(sourceKey);
         if (metadata == null) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "That key has not been used yet."));
+            Texts.error(player, "key.unused");
             return;
         }
 
         if (!KeyCopyHandler.canCraftPaper(player, metadata.getDoorKeyUuid())) {
             long minutes = KeyCopyHandler.getPaperCooldownRemainingMinutes(player, metadata.getDoorKeyUuid());
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You cannot copy that key to paper for another "
-                    + minutes + " minute(s)."));
+            Texts.error(player, "key.paper-wait", Arg.text("minutes", minutes));
             return;
         }
 
@@ -140,12 +140,12 @@ public class KeyCopyListener implements Listener {
         }
 
         if (!deliver(event, player, result, reversed, false)) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your inventory is full."));
+            Texts.error(player, "general.inventory-full");
             return;
         }
 
         KeyCopyHandler.recordPaperCooldown(player, metadata.getDoorKeyUuid());
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "Paper key created."));
+        Texts.success(player, "key.paper-made");
         player.playSound(player.getLocation(), Sound.BLOCK_WOOL_BREAK, 1f, 1f);
     }
 

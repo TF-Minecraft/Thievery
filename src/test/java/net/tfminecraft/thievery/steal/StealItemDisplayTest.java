@@ -64,7 +64,7 @@ class StealItemDisplayTest {
         assertEquals(List.of("Original description"), stack.getItemMeta().getLore());
         List<String> lore = plain(display);
         assertEquals("Original description", lore.getFirst());
-        assertTrue(lore.contains("Total Value: 16.00"));
+        assertTrue(lore.contains("Total value: 16.00"));
         assertTrue(lore.contains("Can take up to 2 with current budget"));
         assertTrue(lore.contains("Left-click to take one")); assertTrue(lore.contains("Shift-left-click to take all you can"));
         assertNull(StealItemDisplay.buildRepresentation(stack, 1, data));
@@ -100,12 +100,12 @@ class StealItemDisplayTest {
         ItemStack stack = new ItemStack(Material.STICK, 3);
         var first = new StealItemDisplay.ChestCluePreviewContext(player, 0, 0, 0.2, 0, true);
         List<String> lore = plain(StealItemDisplay.buildRepresentation(stack, 10, data, first));
-        assertTrue(lore.contains("First Take - Guaranteed Clue"));
+        assertTrue(lore.contains("First take: guaranteed clue"));
         assertTrue(lore.stream().anyMatch(s -> s.startsWith("Clue chance: 100%")));
         assertTrue(lore.stream().anyMatch(s -> s.startsWith("Clue chance (all):")));
         var later = new StealItemDisplay.ChestCluePreviewContext(player, 0, 0, 0.2, 1, false);
         List<String> single = plain(StealItemDisplay.buildRepresentation(new ItemStack(Material.STICK), 10, data, later));
-        assertFalse(single.contains("First Take - Guaranteed Clue"));
+        assertFalse(single.contains("First take: guaranteed clue"));
         assertEquals(1, single.stream().filter(s -> s.startsWith("Clue chance")).count());
         assertTrue(single.stream().anyMatch(s -> s.endsWith("(critical 0%)")));
     }

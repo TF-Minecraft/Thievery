@@ -22,7 +22,7 @@ import net.tfminecraft.thievery.robbery.RobberySession.State;
 import net.tfminecraft.thievery.loader.RobberyLoader;
 import net.tfminecraft.thievery.steal.session.StealSession;
 import net.tfminecraft.thievery.steal.source.PlayerStealSource;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
 
 public class RobberyStealReference extends StealReference {
 
@@ -52,14 +52,14 @@ public class RobberyStealReference extends StealReference {
     public void tick(Player thief) {
         long remaining = session.getActiveEndMs() - System.currentTimeMillis();
         if (remaining <= 0) {
-            thief.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "The robbery window has ended."));
+            Texts.error(thief, "robbery.time-up");
             thief.closeInventory();
             onEnd.run();
             return;
         }
         Player victim = Bukkit.getPlayer(session.getVictimId());
         if (victim == null || !victim.isOnline()) {
-            thief.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your victim has slipped away."));
+            Texts.error(thief, "robbery.victim-gone");
             onEnd.run();
             return;
         }
@@ -88,7 +88,7 @@ public class RobberyStealReference extends StealReference {
         if (guiSlot == StealGui.ROBBERY_POUCH_GUI_SLOT && StealGui.isRobberyPouchPane(clickedItem)) {
             Player victim = Bukkit.getPlayer(session.getVictimId());
             if (victim == null || !victim.isOnline()) {
-                robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your victim has slipped away."));
+                Texts.error(robber, "robbery.victim-gone");
                 onEnd.run();
                 return;
             }
@@ -111,7 +111,7 @@ public class RobberyStealReference extends StealReference {
                 Result result = payment.settle(session.getBudget());
                 if (result == Result.APPLIED || result == Result.REFUSED) pendingPouch = null;
                 if (result != Result.APPLIED) {
-                    robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "The pouch transfer could not be completed."));
+                    Texts.error(robber, "robbery.pouch-failed");
                     return;
                 }
             } catch (IOException failure) {
@@ -134,7 +134,7 @@ public class RobberyStealReference extends StealReference {
 
         Player victim = Bukkit.getPlayer(session.getVictimId());
         if (victim == null || !victim.isOnline()) {
-            robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your victim has slipped away."));
+            Texts.error(robber, "robbery.victim-gone");
             onEnd.run();
             return;
         }

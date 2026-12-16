@@ -8,11 +8,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.event.HoverEvent;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
@@ -64,13 +59,16 @@ import net.tfminecraft.thievery.player.GuildAccessCooldown;
 import net.tfminecraft.thievery.steal.StealGui;
 import net.tfminecraft.thievery.player.TargetKeyResolver;
 import net.tfminecraft.thievery.utils.EvilRpPlays;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import net.tfminecraft.thievery.utils.ToolResolver;
 import net.tfminecraft.thievery.utils.GuildChecker;
 import net.tfminecraft.thievery.owner.LockGuard;
 import net.tfminecraft.thievery.owner.LockOwner;
 import net.tfminecraft.thievery.publictake.PublicTakes;
 import net.tfminecraft.thievery.owner.LockQuarantine;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.tlibs.feedback.Message;
+import net.tfminecraft.tlibs.feedback.MessageType;
 
 public class ContainerManager implements Listener {
 
@@ -118,49 +116,35 @@ public class ContainerManager implements Listener {
     }
 
     private void alertAdmins(Player thief, Location loc) {
-        String baseMessage = ThieveryTexts.msg(ThieveryTexts.STAFF + "[Thievery] " + ThieveryTexts.ERROR + thief.getName()
-                + " is taking from a chest they do not own at x"
-                + loc.getBlockX() + " y" + loc.getBlockY() + " z" + loc.getBlockZ() + " ");
-
-        String tpCommand = "/tp " + thief.getName();
+        Message alert = Texts.get("staff.alert-take", MessageType.STAFF, Arg.text("player", thief.getName()),
+                Arg.text("x", loc.getBlockX()), Arg.text("y", loc.getBlockY()), Arg.text("z", loc.getBlockZ()));
 
         Bukkit.getOnlinePlayers().forEach(p -> {
             if (!p.hasPermission("thievery.admin")) return;
             if (!feedbackMap.getOrDefault(p.getUniqueId(), false)) return;
 
-            Component message = LegacyComponentSerializer.legacySection().deserialize(baseMessage);
-            Component tpButton = clickableText("TP", tpCommand);
-            p.sendMessage(Component.empty().append(message).append(tpButton));
+            alert.send(p);
         });
     }
 
     private void alertAdminsContainerBreak(Player breaker, Location loc) {
-        String baseMessage = ThieveryTexts.msg(ThieveryTexts.STAFF + "[Thievery] " + ThieveryTexts.ERROR + breaker.getName()
-                + " broke a container they do not own at x"
-                + loc.getBlockX() + " y" + loc.getBlockY() + " z" + loc.getBlockZ() + " ");
-
-        String tpCommand = "/tp " + breaker.getName();
+        Message alert = Texts.get("staff.alert-break", MessageType.STAFF, Arg.text("player", breaker.getName()),
+                Arg.text("x", loc.getBlockX()), Arg.text("y", loc.getBlockY()), Arg.text("z", loc.getBlockZ()));
 
         Bukkit.getOnlinePlayers().forEach(p -> {
             if (!p.hasPermission("thievery.admin")) return;
             if (!feedbackMap.getOrDefault(p.getUniqueId(), false)) return;
 
-            Component message = LegacyComponentSerializer.legacySection().deserialize(baseMessage);
-            Component tpButton = LegacyComponentSerializer.legacySection()
-                    .deserialize(ThieveryTexts.msg(ThieveryTexts.INFO + "[TP]"))
-                    .clickEvent(ClickEvent.runCommand(tpCommand))
-                    .hoverEvent(HoverEvent.showText(Component.text("Click to teleport to player")));
-            p.sendMessage(Component.empty().append(message).append(tpButton));
+            alert.send(p);
         });
     }
 
-
     private void notifyStaffBypass(Player player) {
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Bypassing lock due to staff"));
+        Texts.staff(player, "lock.staff-bypass");
     }
 
     static void sendStarting(Player player) {
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
+        Texts.denied(player, "general.locks-starting");
     }
 
     private boolean canAccessContainer(Player player, ContainerData data, boolean notifyBypass) {
@@ -222,13 +206,6 @@ public class ContainerManager implements Listener {
         return false;
     }
 
-    private Component clickableText(String label, String command) {
-        return LegacyComponentSerializer.legacySection()
-                .deserialize(ThieveryTexts.msg(ThieveryTexts.INFO + "[" + label + "]"))
-                .clickEvent(ClickEvent.runCommand(command))
-                .hoverEvent(HoverEvent.showText(Component.text("Click to teleport to thief")));
-    }
-
     @EventHandler(ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
         LockGuard.failClosed(event, "a container break", () -> handleBlockBreak(event));
@@ -268,7 +245,7 @@ public class ContainerManager implements Listener {
                 }
                 if (PublicTakes.get().blocksBreak(breaker, inventory, leftData, rightData)) {
                     event.setCancelled(true);
-                    breaker.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + PublicTakes.NO_BREAKING));
+                    Texts.error(breaker, "lock.no-breaking");
                     return;
                 }
             }
@@ -284,7 +261,7 @@ public class ContainerManager implements Listener {
 
         if (PublicTakes.get().blocksBreak(breaker, ((Container) block.getState()).getInventory(), data)) {
             event.setCancelled(true);
-            breaker.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + PublicTakes.NO_BREAKING));
+            Texts.error(breaker, "lock.no-breaking");
             return;
         }
 
@@ -401,7 +378,6 @@ public class ContainerManager implements Listener {
         return locks.getFirst().owner();
     }
 
-
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
@@ -474,7 +450,6 @@ public class ContainerManager implements Listener {
         }
         return false;
     }
-
 
     @EventHandler
     public void onInventoryOpen(InventoryOpenEvent event) {
@@ -620,8 +595,7 @@ public class ContainerManager implements Listener {
         List<ContainerData> neighbours = singleChestsBeside(block);
         if (!neighbours.stream().allMatch(neighbour -> ChestMergeRules.mayAttach(player, owner, neighbour.lock()))) {
             event.setCancelled(true);
-            player.sendMessage(ThieveryTexts.msg(
-                    ThieveryTexts.ERROR + "You cannot connect this to a chest you do not own."));
+            Texts.denied(player, "lock.not-yours-to-join");
             return;
         }
         if (owner == null) {
@@ -640,9 +614,7 @@ public class ContainerManager implements Listener {
         ContainerData data = new ContainerData(block.getLocation());
         data.apply(lock);
         containerDataManager.saveContainerData(data);
-        player.sendTitle(
-                ThieveryTexts.msg(ThieveryTexts.ACCENT + "Lock State"),
-                ThieveryTexts.msg(ThieveryTexts.WARN + LockMenu.title(lock.state())), 5, 30, 10);
+        Texts.success(player, "lock.set", Arg.text("state", LockMenu.title(lock.state())));
     }
 
     // The single chests of the same kind that a placed chest could join.
@@ -916,11 +888,11 @@ public class ContainerManager implements Listener {
 
         GuildChecker.LockpickAccessResult access = GuildChecker.checkLockpickAccess(pickOwner(blockInv));
         if (access.type == GuildChecker.LockpickAccessResult.Type.DENY) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + access.message));
+            access.message.send(player);
             return;
         }
         if (access.type == GuildChecker.LockpickAccessResult.Type.WARN) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + access.message));
+            access.message.send(player);
         }
 
         if (!ClueChecker.hasEnoughClues(player)) {
@@ -938,11 +910,11 @@ public class ContainerManager implements Listener {
         e.setCancelled(true);
 
         if (Thievery.getInstance().getLockMinigameManager().isPlaying(p.getUniqueId())) {
-            p.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You're already working a lock."));
+            Texts.denied(p, "pick.already-working");
             return;
         }
         if (isBeingPicked(b)) {
-            p.sendMessage(ThieveryTexts.msg(ThieveryTexts.CRITICAL + "Someone is already picking this lock!"));
+            Texts.denied(p, "pick.in-use");
             return;
         }
 
@@ -969,9 +941,7 @@ public class ContainerManager implements Listener {
             return false;
         }
         long millisRemaining = GuildAccessCooldown.getMillisRemaining(data.getAccessMap(), p, Cache.cooldown);
-        p.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You must wait "
-                + GuildAccessCooldown.formatRemaining(millisRemaining)
-                + " before attempting to lockpick this again."));
+        Texts.error(p, "pick.wait-long", Arg.text("time", GuildAccessCooldown.formatRemaining(millisRemaining)));
         return true;
     }
 
@@ -1000,20 +970,20 @@ public class ContainerManager implements Listener {
         }
         if (target == null || !(target.getState() instanceof Container)
                 || Parameters.excludedContainerMaterials.contains(target.getType())) {
-            p.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Look at a container within 5 blocks."));
+            Texts.error(p, "pick.test-target");
             return;
         }
         Block b = lockBlock(target);
         if (ToolResolver.resolveLockpick(p.getInventory().getItemInMainHand()) == null) {
-            p.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Hold a lockpick to test a pick."));
+            Texts.error(p, "pick.test-hold");
             return;
         }
         if (Thievery.getInstance().getLockMinigameManager().isPlaying(p.getUniqueId())) {
-            p.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You're already working a lock."));
+            Texts.denied(p, "pick.already-working");
             return;
         }
         if (isBeingPicked(b)) {
-            p.sendMessage(ThieveryTexts.msg(ThieveryTexts.CRITICAL + "Someone is already picking this lock!"));
+            Texts.denied(p, "pick.in-use");
             return;
         }
         Thievery.getInstance().getLockMinigameManager().start(p, b, true, slips -> openLockpickSession(p, b, slips));
@@ -1090,5 +1060,4 @@ public class ContainerManager implements Listener {
         }
         viewers.forEach(org.bukkit.entity.HumanEntity::closeInventory);
     }
-
 }

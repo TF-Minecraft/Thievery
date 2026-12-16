@@ -29,7 +29,9 @@ import net.tfminecraft.thievery.door.LockMinigameManager;
 import net.tfminecraft.thievery.player.PlayerData;
 import net.tfminecraft.thievery.steal.source.GraveStealSource;
 import net.tfminecraft.thievery.utils.EvilRpPlays;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.tlibs.feedback.MessageType;
 
 public final class GraveStealListener implements Listener {
 
@@ -154,28 +156,27 @@ public final class GraveStealListener implements Listener {
 		source.flush();
 
 		if (stacksTaken > 0) {
-			String summary = stacksTaken == 1 ? "1 stack" : stacksTaken + " stacks";
-			player.sendMessage(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "You took " + summary
-					+ " from " + ownerName(grave) + "'s grave."));
+			Texts.get(stacksTaken == 1 ? "grave.took-one" : "grave.took-many", MessageType.REWARD,
+					Arg.text("count", stacksTaken), Arg.text("owner", ownerName(grave))).send(player);
 			if (inventoryFull) {
-				player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Your inventory is full."));
+				Texts.warning(player, "grave.full");
 			}
 			return;
 		}
 		if (inventoryFull) {
-			player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You don't have enough inventory space!"));
+			Texts.error(player, "general.no-space");
 			return;
 		}
-		player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "There is nothing you can steal here."));
+		Texts.denied(player, "general.nothing-to-steal");
 	}
 
 	private static String ownerName(Grave grave) {
 		if (grave.getOwner() == null) {
-			return "someone";
+			return Texts.plain("grave.nobody");
 		}
 		String name = Bukkit.getOfflinePlayer(grave.getOwner()).getName();
 		if (name == null || name.isBlank()) {
-			return "someone";
+			return Texts.plain("grave.nobody");
 		}
 		return name;
 	}

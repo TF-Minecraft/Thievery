@@ -26,7 +26,8 @@ import net.tfminecraft.thievery.player.PlayerData;
 import net.tfminecraft.thievery.loader.CategoryLoader;
 import net.tfminecraft.thievery.steal.StealItemDisplay;
 import net.tfminecraft.thievery.clue.ClueChecker;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public final class CategoryHandler {
 
@@ -422,10 +423,9 @@ public final class CategoryHandler {
     public static List<String> buildDisplayLines(ItemCategory category) {
         List<String> lore = new ArrayList<>();
         if (category.isMoneyType()) {
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.WHITE + "- Pouch and coins"));
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "  Steal value: "
-                    + ThieveryTexts.GUI_SUCCESS + StealItemDisplay.formatValue(category.getAmountPerMoney())
-                    + ThieveryTexts.MUTED + " per denar"));
+            lore.add(Texts.legacy("loadout.money"));
+            lore.add(Texts.legacy("loadout.money-value",
+                    Arg.text("value", StealItemDisplay.formatValue(category.getAmountPerMoney()))));
             return lore;
         }
         for (ItemCategory.CategoryItemEntry entry : category.getItems()) {
@@ -455,7 +455,7 @@ public final class CategoryHandler {
     private static List<String> buildMaterialSlugLines(String slug, double categoryBase) {
         List<String> lore = new ArrayList<>();
         if (!ThieveryBridge.isPluginReady()) {
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Crafting data unavailable"));
+            lore.add(Texts.legacy("loadout.no-craft-data"));
             return lore;
         }
 
@@ -506,7 +506,7 @@ public final class CategoryHandler {
     public static List<String> buildAcCraftRefLines(AcCraftRef ref, double categoryBase) {
         List<String> lore = new ArrayList<>();
         if (!ThieveryBridge.isPluginReady()) {
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Crafting data unavailable"));
+            lore.add(Texts.legacy("loadout.no-craft-data"));
             return lore;
         }
 
@@ -600,10 +600,8 @@ public final class CategoryHandler {
     }
 
     private static String formatLine(String itemName, double weight) {
-        return ThieveryTexts.formatGui(ThieveryTexts.WHITE + "- " + itemName + " " + ThieveryTexts.MUTED + "("
-                + ThieveryTexts.GUI_WARN + "value: " + ThieveryTexts.GUI_SUCCESS
-                + StealItemDisplay.formatValue(weight) + ThieveryTexts.GUI_WARN + "/item"
-                + ThieveryTexts.MUTED + ")");
+        return Texts.legacy("loadout.item", Texts.name("item", itemName),
+                Arg.text("value", StealItemDisplay.formatValue(weight)));
     }
 
     private static String toRoman(int tier) {

@@ -12,6 +12,7 @@ import net.tfminecraft.tlibs.character.*;
 import net.tfminecraft.simplefactions.guild.Guild;
 import net.tfminecraft.simplefactions.identity.Members;
 import net.tfminecraft.simplefactions.managers.FactionManager;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -41,11 +42,11 @@ class AccessUtilitiesTest {
             Cache.traits = List.of("thief", "assassin");
             assertTrue(TraitChecker.hasLoadoutTraits(player));
             assertTrue(TraitChecker.hasLockpickingTraits(player));
-            verify(player, never()).sendMessage(anyString());
+            Said.nothing(player);
             TraitChecker.sendMissingTraitMessage(player);
             TraitChecker.sendMissingTraitMessage(player, "robbery");
-            verify(player).sendMessage("§cYou lack the training for thievery!");
-            verify(player).sendMessage("§cYou lack the training for robbery!");
+            Said.once(player, "You lack the training for thievery");
+            Said.once(player, "You lack the training for robbery");
         } finally { Cache.traits = saved; }
     }
 
@@ -55,7 +56,7 @@ class AccessUtilitiesTest {
             Cache.traits = List.of("thief");
             characters.ready(UUID.randomUUID(), 1, "scholar");
             assertFalse(TraitChecker.hasLockpickingTraits(characters.player));
-            verify(characters.player).sendMessage("§cYou lack the training to pick locks!");
+            Said.once(characters.player, "You lack the training to pick locks");
             verify(characters.identity).currentSession(characters.player);
             verify(characters.identity).info(characters.session.ref().characterId());
             verifyNoMoreInteractions(characters.identity);
@@ -79,7 +80,7 @@ class AccessUtilitiesTest {
             }
             assertFalse(TraitChecker.hasTraits(characters.player, Cache.traits));
             assertFalse(TraitChecker.hasLockpickingTraits(characters.player));
-            verify(characters.player, never()).sendMessage(anyString());
+            Said.nothing(characters.player);
         } finally { Cache.traits = saved; }
     }
 
@@ -103,7 +104,7 @@ class AccessUtilitiesTest {
             Cache.traits = List.of();
             assertTrue(TraitChecker.hasTraits(characters.player, Cache.traits));
             assertTrue(TraitChecker.hasLockpickingTraits(characters.player));
-            verify(characters.player, never()).sendMessage(anyString());
+            Said.nothing(characters.player);
         } finally { Cache.traits = saved; }
     }
 
@@ -124,7 +125,7 @@ class AccessUtilitiesTest {
                 old.verify(Characters::available);
                 old.verifyNoMoreInteractions();
             }
-            verify(characters.player, never()).sendMessage(anyString());
+            Said.nothing(characters.player);
             assertTrue(TraitChecker.detectCharacterApi());
             assertSame(characters.session, TraitChecker.currentSession(characters.player));
         } finally {
@@ -154,7 +155,7 @@ class AccessUtilitiesTest {
             characters.ready(UUID.randomUUID(), 4, "scholar");
             assertFalse(TraitChecker.hasLoadoutTraits(characters.player));
             // Only the two lockpicking checks explain themselves; the loadout check is silent.
-            verify(characters.player, times(2)).sendMessage("§cYou lack the training to pick locks!");
+            Said.times(2, characters.player, "You lack the training to pick locks");
             // An activity open to everyone opens the loadout to everyone too.
             Cache.traits = null;
             assertTrue(TraitChecker.hasLoadoutTraits(characters.player));

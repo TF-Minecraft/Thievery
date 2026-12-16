@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import net.tfminecraft.thievery.steal.StealIgnoreRules;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,8 +44,6 @@ class ActivityLoadersTest {
         assertEquals(10, PickpocketLoader.getBudget());
         assertEquals(3_600_000L, PickpocketLoader.getCooldownMillis());
         assertEquals(4, PickpocketLoader.getMaxDistance());
-        assertEquals(ThieveryTexts.formatGui("#d65c5cYou catch {character_name} going through your pockets"),
-                PickpocketLoader.getAlertCritical());
     }
 
     @Test
@@ -66,7 +63,6 @@ class ActivityLoadersTest {
                   budget: 25.5
                   cooldown-hours: 1000000
                   max-distance: 2.5
-                  alert-critical: '#d65c5cCaught {character_name}'
                   minigame:
                     enabled: false
                     time-limit-seconds: 12.5
@@ -88,7 +84,6 @@ class ActivityLoadersTest {
         assertEquals(25.5, PickpocketLoader.getBudget());
         assertEquals(3_600_000_000_000L, PickpocketLoader.getCooldownMillis());
         assertEquals(2.5, PickpocketLoader.getMaxDistance());
-        assertEquals(ThieveryTexts.formatGui("#d65c5cCaught {character_name}"), PickpocketLoader.getAlertCritical());
         assertFalse(PickpocketLoader.isMinigameEnabled());
         assertEquals(12.5, PickpocketLoader.getMinigameTimeLimitSeconds());
         config.set("pickpocket.minigame.time-limit-seconds", 2);

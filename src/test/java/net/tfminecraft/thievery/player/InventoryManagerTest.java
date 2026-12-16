@@ -9,6 +9,7 @@ import net.tfminecraft.thievery.cache.Cache;
 import net.tfminecraft.thievery.category.ItemCategory;
 import net.tfminecraft.thievery.loader.CategoryLoader;
 import net.tfminecraft.thievery.utils.Keys;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.inventory.*;
@@ -48,10 +49,10 @@ class InventoryManagerTest {
         manager.onInventoryClick(click(53)); assertEquals(1,((LoadoutHolder)inventory.getHolder()).getPage()); manager.onInventoryClick(click(45)); assertEquals(0,((LoadoutHolder)inventory.getHolder()).getPage()); manager.onInventoryClick(click(45)); assertEquals(0,((LoadoutHolder)inventory.getHolder()).getPage());
     }
     @Test void rejectedSelectionsExplainBankAllocationOrReloadedCategoryErrors() {
-        category("expensive",20); category("other",20); data.setPoints(10); manager.openLoadout(player); manager.onInventoryClick(click(0)); verify(player).sendMessage("§cYou do not have enough bank points for that category.");
-        data.setActiveCategories(new ArrayList<>(List.of("expensive"))); data.setPoints(30); manager.openLoadout(player); manager.onInventoryClick(click(1)); verify(player).sendMessage("§cYou cannot allocate more than 30 points.");
-        byId.remove("other"); manager.onInventoryClick(click(1)); verify(player).sendMessage("§cUnknown category.");
-        Cache.categoryPoints=10; manager.onInventoryClick(click(49)); verify(player).sendMessage("§cYou cannot confirm this loadout."); assertEquals(List.of("expensive"),data.getActiveCategories());
+        category("expensive",20); category("other",20); data.setPoints(10); manager.openLoadout(player); manager.onInventoryClick(click(0)); Said.once(player, "You don't have enough bank points for that category");
+        data.setActiveCategories(new ArrayList<>(List.of("expensive"))); data.setPoints(30); manager.openLoadout(player); manager.onInventoryClick(click(1)); Said.once(player, "You can't allocate more than 30 points");
+        byId.remove("other"); manager.onInventoryClick(click(1)); Said.once(player, "Unknown category");
+        Cache.categoryPoints=10; manager.onInventoryClick(click(49)); Said.once(player, "You can't confirm this loadout"); assertEquals(List.of("expensive"),data.getActiveCategories());
     }
     @Test void invalidClicksAndClosedSessionsCannotChangePlayerLoadout() {
         category("one",1); manager.openLoadout(player);
@@ -124,7 +125,7 @@ class InventoryManagerTest {
         manager.onInventoryClick(click(0));
         when(byId.get("new").getCost()).thenReturn(6);
         manager.onInventoryClick(click(49));
-        verify(player).sendMessage(contains("cannot confirm"));
+        Said.once(player, "can't confirm");
         var drag = mock(org.bukkit.event.inventory.InventoryDragEvent.class, RETURNS_DEEP_STUBS);
         manager.onInventoryDrag(drag);
         verify(drag, never()).setCancelled(true);

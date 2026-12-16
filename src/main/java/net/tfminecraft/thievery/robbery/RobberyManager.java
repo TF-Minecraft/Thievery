@@ -10,11 +10,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.event.HoverEvent;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
@@ -49,7 +44,9 @@ import net.tfminecraft.thievery.steal.RobberyUtil;
 import net.tfminecraft.thievery.steal.StealBudget;
 import net.tfminecraft.thievery.steal.StealGui;
 import net.tfminecraft.thievery.utils.EvilRpPlays;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.tlibs.feedback.MessageType;
 
 public class RobberyManager implements Listener {
 
@@ -65,41 +62,40 @@ public class RobberyManager implements Listener {
 
     public void startAwaitingTarget(Player robber) {
         if (!targeting.start(robber, Mode.ROBBERY)) return;
-        robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Right-click a player within "
-                + RobberyLoader.getMaxDistance() + " blocks to begin a robbery."));
+        Texts.info(robber, "robbery.start", Arg.text("distance", RobberyLoader.getMaxDistance()));
     }
 
     public boolean acceptRobbery(Player victim, String requestId) {
         RobberySession session = findPendingSessionForVictim(victim.getUniqueId(), requestId);
         if (session == null) {
-            victim.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You have no pending robbery request."));
+            Texts.error(victim, "robbery.none-pending");
             return false;
         }
         if (System.currentTimeMillis() >= session.getAcceptDeadlineMs()) {
-            victim.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "That robbery request has expired."));
+            Texts.error(victim, "robbery.request-expired");
             endSession(session, false);
             return false;
         }
 
         Player robber = Bukkit.getPlayer(session.getRobberId());
         if (robber == null || !robber.isOnline()) {
-            victim.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "The robber has gone."));
+            Texts.error(victim, "robbery.robber-gone");
             endSession(session, false);
             return false;
         }
         if (targeting.unavailable(robber)) {
-            victim.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "The robber is busy. Try again before the request expires."));
+            Texts.warning(victim, "robbery.robber-busy");
             return false;
         }
         if (!sameCharacters(session, robber, victim)
                 || !TraitChecker.hasTraits(robber, RobberyLoader.getTraits())) {
-            victim.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "That robbery request has expired."));
-            robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your robbery request was cancelled."));
+            Texts.error(victim, "robbery.request-expired");
+            Texts.error(robber, "robbery.request-cancelled");
             endSession(session, false);
             return false;
         }
         if (!RobberyUtil.isWithinRange(robber, victim, RobberyLoader.getMaxDistance())) {
-            victim.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You are too far from the robber to accept."));
+            Texts.error(victim, "robbery.robber-far");
             return false;
         }
 
@@ -107,9 +103,8 @@ public class RobberyManager implements Listener {
         // A guildmate's robbery may have been accepted while this request was pending.
         if (GuildAccessCooldown.isOnCooldown(targetData.getRobberyAccessMap(), robber,
                 RobberyLoader.getCooldownDays())) {
-            victim.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "That robbery request has expired."));
-            robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR
-                    + "Your guild robbed them too recently. Your request was cancelled."));
+            Texts.error(victim, "robbery.request-expired");
+            Texts.error(robber, "robbery.request-guild-wait");
             endSession(session, false);
             return false;
         }
@@ -150,11 +145,11 @@ public class RobberyManager implements Listener {
             return;
         }
         if (victim.getUniqueId().equals(robber.getUniqueId())) {
-            robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You cannot rob yourself."));
+            Texts.error(robber, "robbery.self");
             return;
         }
         if (!RobberyUtil.isWithinRange(robber, victim, RobberyLoader.getMaxDistance())) {
-            robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "They are too far away."));
+            Texts.error(robber, "target.too-far");
             return;
         }
 
@@ -163,9 +158,7 @@ public class RobberyManager implements Listener {
                 RobberyLoader.getCooldownDays())) {
             long remaining = GuildAccessCooldown.getMillisRemaining(targetData.getRobberyAccessMap(), robber,
                     RobberyLoader.getCooldownDays());
-            robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your guild must wait "
-                    + GuildAccessCooldown.formatRemaining(remaining)
-                    + " before targeting them again."));
+            Texts.error(robber, "target.guild-wait", Arg.text("time", GuildAccessCooldown.formatRemaining(remaining)));
             return;
         }
 
@@ -182,8 +175,7 @@ public class RobberyManager implements Listener {
         EvilRpPlays.record(robber);
 
         sendAcceptMessage(victim, robber, session);
-        robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Waiting for " + victim.getName()
-                + " to accept your robbery request..."));
+        Texts.info(robber, "robbery.waiting", Arg.text("victim", victim.getName()));
 
         scheduleExpiry(robber, victim, session, RobberyLoader.getAcceptTimeoutSeconds() * 20L);
     }
@@ -199,10 +191,10 @@ public class RobberyManager implements Listener {
             }
             endSession(session, false);
             if (robber.isOnline()) {
-                robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your robbery request timed out."));
+                Texts.error(robber, "robbery.request-timed-out");
             }
             if (victim.isOnline()) {
-                victim.sendMessage(ThieveryTexts.msg(ThieveryTexts.MUTED + "The robbery request has expired."));
+                Texts.info(victim, "robbery.request-ran-out");
             }
         }, ticks);
     }
@@ -218,7 +210,7 @@ public class RobberyManager implements Listener {
                 shown = true;
             }
         }
-        if (!shown) victim.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You have no pending robbery request."));
+        if (!shown) Texts.error(victim, "robbery.none-pending");
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -321,7 +313,7 @@ public class RobberyManager implements Listener {
             UUID otherId = session.getRobberId().equals(playerId) ? session.getVictimId() : session.getRobberId();
             Player other = Bukkit.getPlayer(otherId);
             if (other != null && other.isOnline()) {
-                other.sendMessage(ThieveryTexts.msg(ThieveryTexts.MUTED + "The robbery request has expired."));
+                Texts.info(other, "robbery.request-ran-out");
             }
         }
     }
@@ -345,22 +337,14 @@ public class RobberyManager implements Listener {
         Inventory gui = reference.buildInventory(robber, victim);
         StealManager.getInstance().openSession(robber, reference, gui);
 
-        robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.CRITICAL + "Robbery started! Take what you can before time runs out."));
-        victim.sendMessage(ThieveryTexts.msg(ThieveryTexts.CRITICAL + "You accepted the robbery and cannot move until it ends."));
+        Texts.warning(robber, "robbery.started-robber");
+        Texts.warning(victim, "robbery.started-victim");
     }
 
     private void sendAcceptMessage(Player victim, Player robber, RobberySession session) {
-        Component message = LegacyComponentSerializer.legacySection().deserialize(
-                ThieveryTexts.msg(ThieveryTexts.CRITICAL + robber.getName() + ThieveryTexts.WARN
-                        + " wants to rob you. Click "));
-        Component accept = LegacyComponentSerializer.legacySection()
-                .deserialize(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "[ACCEPT]"))
-                .clickEvent(ClickEvent.runCommand("/robbery accept " + session.requestId()))
-                .hoverEvent(HoverEvent.showText(Component.text("Accept the robbery request")));
-        Component timeout = LegacyComponentSerializer.legacySection().deserialize(
-                ThieveryTexts.msg(ThieveryTexts.WARN + " within "
-                        + Math.max(1, (session.getAcceptDeadlineMs() - System.currentTimeMillis() + 999) / 1000) + " seconds."));
-        victim.sendMessage(Component.empty().append(message).append(accept).append(timeout));
+        long seconds = Math.max(1, (session.getAcceptDeadlineMs() - System.currentTimeMillis() + 999) / 1000);
+        Texts.get("robbery.request", MessageType.CONFIRM, Arg.text("robber", robber.getName()),
+                Arg.text("id", session.requestId()), Arg.text("seconds", seconds)).send(victim);
     }
 
     private RobberySession findPendingSessionForVictim(UUID victimId, String requestId) {
@@ -400,7 +384,7 @@ public class RobberyManager implements Listener {
         if (notifyVictim) {
             Player victim = Bukkit.getPlayer(session.getVictimId());
             if (victim != null && victim.isOnline()) {
-                victim.sendMessage(ThieveryTexts.msg(ThieveryTexts.MUTED + "The robbery has ended."));
+                Texts.info(victim, "robbery.ended");
             }
         }
     }
@@ -424,5 +408,4 @@ public class RobberyManager implements Listener {
     public void cancelTarget(Player player) {
         targeting.cancel(player, Mode.ROBBERY);
     }
-
 }

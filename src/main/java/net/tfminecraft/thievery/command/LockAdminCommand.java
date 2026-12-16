@@ -55,9 +55,12 @@ import net.tfminecraft.thievery.owner.LockStores;
 import net.tfminecraft.thievery.owner.OwnerIdentity;
 import net.tfminecraft.thievery.steal.DisplayStealManager;
 import net.tfminecraft.thievery.steal.FurnitureLockHelper;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import net.tfminecraft.tlibs.character.CharacterInfo;
 import net.tfminecraft.tlibs.character.CharacterStatus;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.tlibs.feedback.MessageType;
+import net.tfminecraft.tlibs.feedback.Channel;
 
 /**
  * {@code /thievery locks quarantine}, {@code /thievery locks setowner} ({@code thievery.admin}),
@@ -66,9 +69,6 @@ import net.tfminecraft.tlibs.character.CharacterStatus;
 public final class LockAdminCommand {
 
     public static final String BULK_UNLOCK_PERMISSION = "thievery.locks.unlock";
-    static final String UNLOCK_USAGE = "Usage: /thievery locks unlock <owner|faction> <target> [radius <blocks>] [dryrun]";
-    static final String USAGE = "Usage: /thievery locks quarantine | /thievery locks groups | /thievery locks setowner <character|uuid|server>"
-            + " | /thievery locks unlock <owner|faction> <target> [radius <blocks>] [dryrun]";
     private static final int SHOWN = 8;
     private static final int MAX_AMBIGUOUS = 5;
 
@@ -96,7 +96,7 @@ public final class LockAdminCommand {
     public void handle(CommandSender sender, String[] args) {
         if (args.length >= 1 && args[0].equalsIgnoreCase("unlock")) {
             if (!canBulkUnlock(sender)) {
-                msg(sender, ThieveryTexts.ERROR + "You don't have permission to use this command.");
+                Texts.error(sender, "general.no-permission");
                 return;
             }
             bulkUnlock(sender, Arrays.copyOfRange(args, 1, args.length));
@@ -104,9 +104,9 @@ public final class LockAdminCommand {
         }
         if (!sender.hasPermission("thievery.admin")) {
             if (sender.hasPermission(BULK_UNLOCK_PERMISSION)) {
-                msg(sender, ThieveryTexts.ERROR + UNLOCK_USAGE);
+                Texts.usage(sender, "unlock.usage");
             } else {
-                msg(sender, ThieveryTexts.ERROR + "You don't have permission to use this command.");
+                Texts.error(sender, "general.no-permission");
             }
             return;
         }
@@ -122,7 +122,7 @@ public final class LockAdminCommand {
             setOwner(sender, args[1]);
             return;
         }
-        msg(sender, ThieveryTexts.ERROR + USAGE);
+        Texts.usage(sender, "locks.usage");
     }
 
     public static List<String> complete(String[] args) {
@@ -227,12 +227,12 @@ public final class LockAdminCommand {
 
     private void bulkUnlock(CommandSender sender, String[] args) {
         if (args.length < 2) {
-            msg(sender, ThieveryTexts.ERROR + UNLOCK_USAGE);
+            Texts.usage(sender, "unlock.usage");
             return;
         }
         String modeArg = args[0].toLowerCase(Locale.ROOT);
         if (!modeArg.equals("owner") && !modeArg.equals("faction")) {
-            msg(sender, ThieveryTexts.ERROR + UNLOCK_USAGE);
+            Texts.usage(sender, "unlock.usage");
             return;
         }
         String targetSpec = args[1];
@@ -245,23 +245,23 @@ public final class LockAdminCommand {
                 dryRun = true;
             } else if (token.equalsIgnoreCase("radius")) {
                 if (radius != null || i + 1 >= args.length) {
-                    msg(sender, ThieveryTexts.ERROR + UNLOCK_USAGE);
+                    Texts.usage(sender, "unlock.usage");
                     return;
                 }
                 String rawRadius = args[++i];
                 try {
                     double parsed = Double.parseDouble(rawRadius);
                     if (!Double.isFinite(parsed) || parsed <= 0) {
-                        msg(sender, ThieveryTexts.ERROR + "Radius must be a positive number.");
+                        Texts.error(sender, "unlock.radius-positive");
                         return;
                     }
                     radius = parsed;
                 } catch (NumberFormatException e) {
-                    msg(sender, ThieveryTexts.ERROR + "Invalid radius: " + rawRadius + ".");
+                    Texts.error(sender, "unlock.radius-invalid", Arg.text("radius", rawRadius));
                     return;
                 }
             } else {
-                msg(sender, ThieveryTexts.ERROR + "Unknown option: " + token + ". " + UNLOCK_USAGE);
+                Texts.usage(sender, "unlock.unknown-option", Arg.text("option", token));
                 return;
             }
         }
@@ -269,14 +269,14 @@ public final class LockAdminCommand {
         LockBulkUnlocker.RadiusScope scope = null;
         if (radius != null) {
             if (!(sender instanceof Player player)) {
-                msg(sender, ThieveryTexts.ERROR + "Radius scoping requires running the command in game.");
+                Texts.error(sender, "unlock.radius-in-game");
                 return;
             }
             scope = LockBulkUnlocker.RadiusScope.around(player.getLocation(), radius);
         }
 
         if (!dryRun && LockGuard.guarded()) {
-            msg(sender, ThieveryTexts.ERROR + LockGuard.STARTING);
+            sayStarting(sender);
             return;
         }
 
@@ -291,54 +291,47 @@ public final class LockAdminCommand {
         try {
             result = new LockBulkUnlocker(storesSupplier.get(), log).run(sender, target, scope, dryRun);
         } catch (LockBulkUnlocker.GuardedException e) {
-            msg(sender, ThieveryTexts.ERROR + e.getMessage());
+            sayStarting(sender);
             return;
         } catch (IOException e) {
             log.warning("Bulk lock unlock failed: " + e.getMessage());
-            msg(sender, ThieveryTexts.ERROR + "[Thievery] Could not scan lock files: " + e.getMessage());
+            Texts.error(sender, "unlock.failed", Arg.text("reason", e.getMessage()));
             return;
         }
 
         String scopeNote = scope == null ? "" : " (" + scope.describe() + ")";
-        if (dryRun) {
-            if (result.total() == 0) {
-                msg(sender, ThieveryTexts.WARN + "[Thievery] [Dry Run] No matching locks found for "
-                        + target.label() + scopeNote + ".");
-            } else {
-                msg(sender, ThieveryTexts.ACCENT + "[Thievery] [Dry Run] Would unlock " + ThieveryTexts.WARN
-                        + result.total() + ThieveryTexts.ACCENT + " lock(s) for " + ThieveryTexts.WARN
-                        + target.label() + ThieveryTexts.ACCENT + scopeNote + ": " + result.breakdown() + ".");
-                for (String sample : result.samples()) {
-                    msg(sender, ThieveryTexts.MUTED + "  " + sample);
-                }
-                if (result.total() > result.samples().size()) {
-                    msg(sender, ThieveryTexts.MUTED + "  ...and " + (result.total() - result.samples().size()) + " more.");
-                }
-            }
+        Arg count = Arg.text("count", result.total());
+        Arg scoped = Arg.text("target", target.label() + scopeNote);
+        if (result.total() == 0) {
+            Texts.staff(sender, dryRun ? "unlock.none-dry" : "unlock.none", scoped);
         } else {
-            if (result.total() == 0) {
-                msg(sender, ThieveryTexts.WARN + "[Thievery] No matching locks found for "
-                        + target.label() + scopeNote + ".");
-            } else {
-                msg(sender, ThieveryTexts.SUCCESS + "[Thievery] Unlocked " + ThieveryTexts.WARN + result.total()
-                        + ThieveryTexts.SUCCESS + " lock(s) for " + ThieveryTexts.WARN + target.label()
-                        + ThieveryTexts.SUCCESS + scopeNote + ": " + result.breakdown() + ".");
-            }
+            Texts.staff(sender, dryRun ? "unlock.would" : "unlock.done", count, scoped,
+                    Arg.text("details", result.breakdown()));
+        }
+        if (!dryRun) {
             audit(sender, "bulk-unlocked " + result.total() + " lock(s) (" + result.breakdown() + ") for "
                     + target.label() + scopeNote);
+        } else if (result.total() > 0) {
+            for (String sample : result.samples()) {
+                Texts.list(sender, "unlock.sample", Arg.text("lock", sample));
+            }
+            more(sender, "locks.more", result.total() - result.samples().size());
         }
 
         if (result.skippedActiveGroupLocks() > 0) {
-            msg(sender, ThieveryTexts.MUTED + "Skipped " + result.skippedActiveGroupLocks()
-                    + " active guild/faction lock(s).");
+            Texts.list(sender, "unlock.skipped-groups", Arg.text("count", result.skippedActiveGroupLocks()));
         }
         if (result.skippedUnloadedDisplays() > 0) {
-            msg(sender, ThieveryTexts.MUTED + "Skipped " + result.skippedUnloadedDisplays()
-                    + " unloaded display lock(s) (radius requires loaded entities).");
+            Texts.list(sender, "unlock.skipped-displays", Arg.text("count", result.skippedUnloadedDisplays()));
         }
         if (result.unreadableSkipped() > 0) {
-            msg(sender, ThieveryTexts.MUTED + "Skipped " + result.unreadableSkipped()
-                    + " unreadable lock file(s) (see /thievery locks quarantine).");
+            Texts.list(sender, "unlock.skipped-unreadable", Arg.text("count", result.unreadableSkipped()));
+        }
+    }
+
+    private static void more(CommandSender sender, String key, int left) {
+        if (left > 0) {
+            Texts.list(sender, key, Arg.text("count", left));
         }
     }
 
@@ -349,7 +342,7 @@ public final class LockAdminCommand {
         if (id != null) {
             if (LockOwner.server().id().equals(id)) {
                 if (!isAdmin) {
-                    msg(sender, ThieveryTexts.ERROR + "Server locks cannot be bulk-unlocked by helpers.");
+                    Texts.error(sender, "unlock.server-locks");
                     return null;
                 }
                 return LockBulkUnlocker.Target.owner(Set.of(id), "the server");
@@ -357,9 +350,8 @@ public final class LockAdminCommand {
             Optional<CharacterInfo> info = OwnerIdentity.info(id);
             if (info.isPresent()) {
                 if (!isAdmin && !LockBulkUnlocker.isCharacterOrphaned(id, guilds)) {
-                    msg(sender, ThieveryTexts.ERROR + LockOwnerNames.staffLabel(LockOwner.character(id))
-                            + " is an active living character. Helpers can only bulk-unlock orphaned (dead, missing,"
-                            + " banned, or inactive) owners.");
+                    Texts.error(sender, "unlock.owner-active",
+                            Arg.text("owner", LockOwnerNames.staffLabel(LockOwner.character(id))));
                     return null;
                 }
                 return LockBulkUnlocker.Target.owner(Set.of(id),
@@ -371,9 +363,7 @@ public final class LockAdminCommand {
                         accountChars.get(), isAdmin, guilds);
             }
             if (!isAdmin && !LockBulkUnlocker.isAccountOrphaned(id, guilds)) {
-                msg(sender, ThieveryTexts.ERROR + "Owner " + id
-                        + " could not be confirmed dead, missing, banned, or inactive."
-                        + " Only admins can bulk-unlock unverified UUIDs.");
+                Texts.error(sender, "unlock.owner-unverified", Arg.text("owner", id));
                 return null;
             }
             return LockBulkUnlocker.Target.owner(Set.of(id), "owner UUID " + id);
@@ -384,25 +374,21 @@ public final class LockAdminCommand {
             if (matches.size() == 1) {
                 UUID charId = matches.getFirst().ref().characterId();
                 if (!isAdmin && !LockBulkUnlocker.isCharacterOrphaned(charId, guilds)) {
-                    msg(sender, ThieveryTexts.ERROR + LockOwnerNames.staffLabel(LockOwner.character(charId))
-                            + " is an active living character. Helpers can only bulk-unlock orphaned (dead, missing,"
-                            + " banned, or inactive) owners.");
+                    Texts.error(sender, "unlock.owner-active",
+                            Arg.text("owner", LockOwnerNames.staffLabel(LockOwner.character(charId))));
                     return null;
                 }
                 return LockBulkUnlocker.Target.owner(Set.of(charId),
                         "owner " + LockOwnerNames.staffLabel(LockOwner.character(charId)));
             }
             if (matches.size() > 1) {
-                msg(sender, ThieveryTexts.ERROR + "Multiple living characters are named " + spec
-                        + ". Use the character's UUID instead:");
+                Texts.error(sender, "unlock.owner-ambiguous", Arg.text("name", spec));
                 matches.stream().limit(MAX_AMBIGUOUS).forEach(info -> {
                     UUID charId = info.ref().characterId();
-                    msg(sender, ThieveryTexts.MUTED + "  "
-                            + LockOwnerNames.staffLabel(LockOwner.character(charId)) + " - " + charId);
+                    Texts.list(sender, "unlock.owner-match", Arg.text("id", charId),
+                            Arg.text("owner", LockOwnerNames.staffLabel(LockOwner.character(charId))));
                 });
-                if (matches.size() > MAX_AMBIGUOUS) {
-                    msg(sender, ThieveryTexts.MUTED + "  ...and " + (matches.size() - MAX_AMBIGUOUS) + " more.");
-                }
+                more(sender, "locks.more", matches.size() - MAX_AMBIGUOUS);
                 return null;
             }
         }
@@ -421,15 +407,13 @@ public final class LockAdminCommand {
                 return resolveAccountOwner(sender, accountId, name, chars, isAdmin, guilds);
             }
             if (!isAdmin && !LockBulkUnlocker.isAccountOrphaned(accountId, guilds)) {
-                msg(sender, ThieveryTexts.ERROR + "Player " + name
-                        + " is not banned or inactive. Helpers can only bulk-unlock orphaned owners.");
+                Texts.error(sender, "unlock.player-active", Arg.text("name", name));
                 return null;
             }
             return LockBulkUnlocker.Target.owner(Set.of(accountId), "player " + name);
         }
 
-        msg(sender, ThieveryTexts.ERROR + "No living character or cached player named " + spec
-                + ". For dead/missing characters, use their Minecraft username or character UUID.");
+        Texts.error(sender, "unlock.nobody", Arg.text("name", spec));
         return null;
     }
 
@@ -450,9 +434,7 @@ public final class LockAdminCommand {
         }
         String display = accountName == null ? accountId.toString() : accountName;
         if (ids.isEmpty()) {
-            msg(sender, ThieveryTexts.ERROR + "Player " + display
-                    + " has no orphaned (dead, missing, banned, or inactive) characters."
-                    + " Only admins can bulk-unlock active owners' locks.");
+            Texts.error(sender, "unlock.player-no-orphans", Arg.text("name", display));
             return null;
         }
         return LockBulkUnlocker.Target.owner(ids, "player " + display + " (" + matchedChars + " character(s))");
@@ -464,22 +446,19 @@ public final class LockAdminCommand {
             Optional<String> canonical = LockGuildBridge.get().findFactionId(spec);
             if (canonical.isPresent()) {
                 if (!isAdmin) {
-                    msg(sender, ThieveryTexts.ERROR + "Faction '" + canonical.get()
-                            + "' is still active. Helpers can only bulk-unlock disbanded factions.");
+                    Texts.error(sender, "unlock.faction-active", Arg.text("faction", canonical.get()));
                     return null;
                 }
                 return LockBulkUnlocker.Target.faction(canonical.get(), "faction " + canonical.get());
             }
-            msg(sender, ThieveryTexts.MUTED + "[Thievery] No active faction matches '" + spec
-                    + "'; scanning stored disbanded faction locks.");
+            Texts.staff(sender, "unlock.faction-gone", Arg.text("faction", spec));
             return LockBulkUnlocker.Target.faction(spec, "disbanded faction " + spec);
         }
         if (!isAdmin) {
-            msg(sender, ThieveryTexts.ERROR + "SimpleFactions is unavailable."
-                    + " Only admins can bulk-unlock faction locks right now.");
+            Texts.error(sender, "unlock.factions-unavailable");
             return null;
         }
-        msg(sender, ThieveryTexts.WARN + "[Thievery] SimpleFactions is unavailable; matching stored faction lock tags only.");
+        Texts.staff(sender, "unlock.factions-tags-only");
         return LockBulkUnlocker.Target.faction(spec, "faction " + spec);
     }
 
@@ -491,42 +470,41 @@ public final class LockAdminCommand {
     // Checks every guild and faction lock against its group and changes nothing.
     private void groups(CommandSender sender) {
         if (!LockGuildBridge.get().ready()) {
-            msg(sender, ThieveryTexts.ERROR + "SimpleFactions is unavailable, so lock groups cannot be checked now.");
+            Texts.error(sender, "locks.groups-unavailable");
             return;
         }
         LockFileWriter.flush();
         Optional<LockGroupPass.Outcome> outcome = LockGroupPass.preview(storesSupplier.get(), log);
         if (outcome.isEmpty()) {
-            msg(sender, ThieveryTexts.ERROR + "The check failed. The server log says why.");
+            Texts.error(sender, "locks.groups-failed");
             return;
         }
         audit(sender, "checked the lock groups");
-        msg(sender, ThieveryTexts.ACCENT + "[Thievery] Lock groups (nothing changed): " + ThieveryTexts.WARN
-                + outcome.get().describe() + ".");
-        msg(sender, ThieveryTexts.MUTED + "The full list is in plugins/Thievery/migrations/" + LockGroupPass.REPORT
-                + ".");
+        Texts.staff(sender, "locks.groups", Arg.text("result", outcome.get().describe()));
+        Texts.list(sender, "locks.groups-file", Arg.text("file", LockGroupPass.REPORT));
     }
 
     private void quarantine(CommandSender sender) {
         LockQuarantine.Snapshot snapshot = LockQuarantine.snapshot();
         audit(sender, "listed the lock quarantine");
-        msg(sender, ThieveryTexts.ACCENT + "[Thievery] Locks: " + ThieveryTexts.WARN + LockGuard.mode()
-                + (LockGuard.guarded() ? ThieveryTexts.ERROR + " (" + LockGuard.reason() + ")" : ""));
+        Texts.staff(sender, LockGuard.guarded() ? "locks.quarantine-guarded" : "locks.quarantine",
+                Arg.text("mode", LockGuard.mode()), Arg.text("reason", LockGuard.reason()));
         if (LockGuildBridge.degraded()) {
-            msg(sender, ThieveryTexts.ERROR + "Guild and faction locks deny everyone: SimpleFactions lockGuild is missing.");
+            Texts.error(sender, "locks.quarantine-degraded");
         }
-        msg(sender, ThieveryTexts.WARN + snapshot.quarantined().size() + " quarantined, " + snapshot.unreadable().size()
-                + " unreadable, " + snapshot.missing().size() + " missing after replay, " + snapshot.diverged().size()
-                + " double chests with two owners.");
+        Texts.list(sender, "locks.quarantine-counts", Arg.text("quarantined", snapshot.quarantined().size()),
+                Arg.text("unreadable", snapshot.unreadable().size()), Arg.text("missing", snapshot.missing().size()),
+                Arg.text("diverged", snapshot.diverged().size()));
         for (Map.Entry<String, Integer> owner : snapshot.perOwner().entrySet()) {
-            msg(sender, ThieveryTexts.MUTED + "  " + ownerLabel(owner.getKey()) + ": " + owner.getValue());
+            Texts.list(sender, "locks.quarantine-owner", Arg.text("owner", ownerLabel(owner.getKey())),
+                    Arg.text("count", owner.getValue()));
         }
-        list(sender, "Quarantined", snapshot.quarantined());
-        list(sender, "Unreadable", snapshot.unreadable());
-        list(sender, "Missing after replay", snapshot.missing());
+        list(sender, "locks.list-quarantined", snapshot.quarantined());
+        list(sender, "locks.list-unreadable", snapshot.unreadable());
+        list(sender, "locks.list-missing", snapshot.missing());
         List<LockQuarantine.Entry> diverged = new ArrayList<>();
-        snapshot.diverged().forEach(where -> diverged.add(new LockQuarantine.Entry(where, null, "two owners")));
-        list(sender, "Two owners", diverged);
+        snapshot.diverged().forEach(where -> diverged.add(new LockQuarantine.Entry(where, null, Texts.plain("locks.two-owners"))));
+        list(sender, "locks.list-diverged", diverged);
     }
 
     private static String ownerLabel(String stored) {
@@ -537,26 +515,23 @@ public final class LockAdminCommand {
         }
     }
 
-    private static void list(CommandSender sender, String title, List<LockQuarantine.Entry> entries) {
+    private static void list(CommandSender sender, String key, List<LockQuarantine.Entry> entries) {
         if (entries.isEmpty()) {
             return;
         }
-        msg(sender, ThieveryTexts.ACCENT + title + ":");
-        entries.stream().limit(SHOWN).forEach(entry -> msg(sender, ThieveryTexts.MUTED + "  " + entry.path()
-                + " (" + entry.reason() + ")"));
-        if (entries.size() > SHOWN) {
-            msg(sender, ThieveryTexts.MUTED + "  ...and " + (entries.size() - SHOWN)
-                    + " more in plugins/Thievery/migrations/quarantine.json");
-        }
+        Texts.list(sender, key);
+        entries.stream().limit(SHOWN).forEach(entry -> Texts.list(sender, "locks.list-entry", Arg.text("path", entry.path()),
+                Arg.text("reason", entry.reason())));
+        more(sender, "locks.list-more", entries.size() - SHOWN);
     }
 
     private void setOwner(CommandSender sender, String spec) {
         if (!(sender instanceof Player player)) {
-            msg(sender, ThieveryTexts.ERROR + "Look at the lock in game to set its owner.");
+            Texts.error(sender, "locks.in-game-only");
             return;
         }
         if (LockGuard.guarded()) {
-            msg(player, ThieveryTexts.ERROR + LockGuard.STARTING);
+            sayStarting(player);
             return;
         }
         LockOwner owner = parseOwner(player, spec);
@@ -583,7 +558,7 @@ public final class LockAdminCommand {
             setFurnitureOwner(player, furniture, owner);
             return;
         }
-        msg(player, ThieveryTexts.ERROR + "Look at a container, locked door or lockable display within 5 blocks.");
+        Texts.error(player, "locks.no-target");
     }
 
     private LockOwner parseOwner(Player player, String spec) {
@@ -594,26 +569,25 @@ public final class LockAdminCommand {
         if (id != null) {
             Optional<CharacterInfo> info = OwnerIdentity.info(id);
             if (info.isEmpty()) {
-                msg(player, ThieveryTexts.ERROR + "No character has the ID " + spec + ".");
+                Texts.error(player, "locks.no-such-id", Arg.text("id", spec));
                 return null;
             }
             CharacterStatus status = info.get().status();
             if (status != CharacterStatus.ALIVE) {
                 // Nobody can play a dead or missing owner, and a dead one's locks pass through their estate.
-                msg(player, ThieveryTexts.ERROR + info.get().name() + (status == CharacterStatus.DEAD ? " is dead."
-                        : " is missing.") + " Give the lock to a living character.");
+                Texts.error(player, status == CharacterStatus.DEAD ? "locks.owner-dead" : "locks.owner-missing",
+                        Arg.text("name", info.get().name()));
                 return null;
             }
             return LockOwner.character(id);
         }
         if (!CharacterNames.available()) {
-            msg(player, ThieveryTexts.ERROR + "Character names need TLibs 2.5.0. Use the character's UUID instead.");
+            Texts.error(player, "locks.names-unavailable");
             return null;
         }
         List<CharacterInfo> matches = CharacterNames.find(spec);
         if (matches.size() != 1) {
-            msg(player, ThieveryTexts.ERROR + "No single living character is called " + spec
-                    + ". Use the character's UUID instead.");
+            Texts.error(player, "locks.no-single-character", Arg.text("name", spec));
             return null;
         }
         return LockOwner.character(matches.getFirst().ref().characterId());
@@ -672,12 +646,11 @@ public final class LockAdminCommand {
     private void setDoorOwner(Player player, Location canonical, LockOwner owner) {
         DoorData data = doors.loadDoorData(canonical);
         if (data == null) {
-            msg(player, ThieveryTexts.ERROR + "That door is not locked.");
+            Texts.error(player, "locks.door-open");
             return;
         }
         if (data.getKey() == null || Double.isNaN(data.getStrength())) {
-            msg(player, ThieveryTexts.ERROR + "This door's record has lost its key or strength. Break the door in"
-                    + " Creative to remove the lock.");
+            Texts.error(player, "locks.door-broken");
             return;
         }
         String before = LockOwnerNames.staffLabel(data.getOwner());
@@ -714,9 +687,8 @@ public final class LockAdminCommand {
     // Server locks are always PRIVATE, so a lock handed to the server never stays open to everyone.
     private void done(Player player, String what, String before, LockOwner owner, boolean hasState) {
         String after = LockOwnerNames.staffLabel(owner);
-        String privated = owner.isServer() && hasState ? " Server locks are PRIVATE, so it is now PRIVATE." : "";
-        msg(player, ThieveryTexts.SUCCESS + "[Thievery] The " + what + " now belongs to " + ThieveryTexts.WARN + after
-                + ThieveryTexts.SUCCESS + " (was " + before + ")." + privated);
+        Texts.staff(player, owner.isServer() && hasState ? "locks.owner-set-server" : "locks.owner-set",
+                Arg.text("lock", what), Arg.text("owner", after), Arg.text("before", before));
         audit(player, "set the owner of the " + what + " from " + before + " to " + after);
     }
 
@@ -729,7 +701,8 @@ public final class LockAdminCommand {
                 + location.getBlockZ();
     }
 
-    private static void msg(CommandSender sender, String raw) {
-        sender.sendMessage(ThieveryTexts.msg(raw));
+    // A command's answer stays in chat, where the console reads it too.
+    private static void sayStarting(CommandSender sender) {
+        Texts.get("general.locks-starting", MessageType.DENIED).on(Channel.CHAT).send(sender);
     }
 }

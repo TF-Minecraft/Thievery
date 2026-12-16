@@ -50,6 +50,7 @@ import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.owner.LockOwner;
 import net.tfminecraft.thievery.owner.OwnerIdentity;
 import net.tfminecraft.thievery.testsupport.FactionFixture;
+import net.tfminecraft.thievery.testsupport.Said;
 
 class PublicTakesTest {
     static final long DAY = 24L * 60 * 60 * 1000;
@@ -303,13 +304,13 @@ class PublicTakesTest {
         InventoryClickEvent take = takeClick(0);
         takes.onClick(take);
         verify(take).setCancelled(true);
-        verify(thief).sendMessage(contains(PublicTakes.BLOCKED));
+        Said.once(thief, "You can't take from these stores.");
         assertNotNull(chest.get(0));
         // Nothing goes in either: no credit could ever come back out.
         held.put(3, stack(Material.DIAMOND, 2));
         takes.onClick(depositClick(3));
         assertEquals(2, held.get(3).getAmount());
-        verify(thief).sendMessage(contains(PublicTakes.NO_DEPOSIT));
+        Said.once(thief, "You can't leave anything in these stores.");
         InventoryDragEvent drag = drag();
         takes.onDrag(drag);
         verify(drag).setCancelled(true);
@@ -329,20 +330,20 @@ class PublicTakesTest {
         takes.onClick(takeClick(0));
         assertEquals(7, chest.get(0).getAmount(), "9 diamonds at 10 fill the 90");
         assertEquals(90, ledger.used(owner, PublicTakes.windowMillis(), now[0]));
-        verify(thief).sendMessage(contains(PublicTakes.LIMIT + "1 day(s), 0 hour(s), and 1 minute(s)."));
+        Said.once(thief, "You have carried away as much as you dare for now. Come back in 1 day(s), 0 hour(s), and 1 minute(s).");
         takes.onClick(takeClick(0));
         assertEquals(7, chest.get(0).getAmount());
-        verify(thief, times(2)).sendMessage(contains(PublicTakes.LIMIT));
+        Said.times(2, thief, "You have carried away as much as you dare for now. Come back in");
         // Worth-nothing items move freely; unknown ones never; a single item past the allowance never fits.
         chest.put(1, stack(Material.PAPER, 64));
         takes.onClick(takeClick(1));
         assertNull(chest.get(1));
         chest.put(2, stack(Material.BEDROCK, 1));
         takes.onClick(takeClick(2));
-        verify(thief).sendMessage(contains(PublicTakes.UNKNOWN));
+        Said.once(thief, "You can't quite judge its worth");
         chest.put(3, stack(Material.NETHERITE_BLOCK, 1));
         takes.onClick(takeClick(3));
-        verify(thief).sendMessage(contains(PublicTakes.NEVER));
+        Said.once(thief, "Something so valuable would hardly go missing unnoticed");
         takes.onClick(takeClick(4));
         assertEquals(90, ledger.used(owner, PublicTakes.windowMillis(), now[0]), "an empty slot moves nothing");
     }
@@ -364,7 +365,7 @@ class PublicTakesTest {
         pocketRoom = 1;
         takes.onClick(takeClick(0));
         assertEquals(5, chest.get(0).getAmount());
-        verify(thief, never()).sendMessage(contains(PublicTakes.LIMIT));
+        Said.times(0, thief, "You have carried away as much as you dare for now. Come back in");
     }
 
     @Test
@@ -438,8 +439,8 @@ class PublicTakesTest {
         assertEquals(3, tasks.size());
         when(top.getStorageContents()).thenReturn(new ItemStack[] {item});
         tasks.get(1).run();
-        verify(thief, times(2)).sendMessage(contains("passing hands"));
-        verify(thief).sendMessage(contains("Sneak and left-click"));
+        Said.times(2, thief, "passing hands");
+        Said.once(thief, "Sneak and left-click");
     }
 
     @Test
@@ -471,11 +472,11 @@ class PublicTakesTest {
         assertEquals(0, ledger.credit(owner, thiefChar));
         assertNull(held.get(7));
         takes.onClick(depositClick(5));
-        verify(thief).sendActionBar(net.kyori.adventure.text.Component.text(PublicTakes.CREDIT));
+        Said.once(thief, "Having contributed to these stores");
         now[0] += 5000;
         held.put(6, stack(Material.DIAMOND, 1));
         takes.onClick(depositClick(6));
-        verify(thief, times(2)).sendActionBar(net.kyori.adventure.text.Component.text(PublicTakes.CREDIT));
+        Said.times(2, thief, "Having contributed to these stores");
     }
 
     @Test
@@ -720,7 +721,7 @@ class PublicTakesTest {
         org.mockito.Mockito.doReturn(stack(Material.STONE, 2)).when(one).getCursor();
         takes.onClick(one);
         takes.afterDrag(drag);
-        verify(thief).sendMessage(contains(PublicTakes.NO_DEPOSIT));
+        Said.once(thief, "You can't leave anything in these stores.");
         when(top.getType()).thenReturn(InventoryType.BARREL);
         open();
         takes.onClick(click(ClickType.UNKNOWN, 27, pockets, 0));

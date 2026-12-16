@@ -2,9 +2,11 @@ package net.tfminecraft.thievery.clue;
 
 import static org.mockito.Mockito.*;
 import static org.junit.jupiter.api.Assertions.*;
+import net.tfminecraft.tlibs.feedback.MessageType;
 import java.util.List;
 import net.tfminecraft.rpcharacters.utils.ClueGiver;
 import net.tfminecraft.rpcharacters.managers.PlayerManager;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
@@ -21,15 +23,15 @@ class ClueCheckerTest {
     @Test void missingCharacterShowsCreationInstructions() {
         var player=mock(Player.class);
         try(var players=mockStatic(PlayerManager.class)) {
-            ClueChecker.sendInsufficientCluesMessage(player); verify(player).sendTitle(" ","§cNo Character!",5,50,5); verify(player).sendMessage("§cCreate one with §e/rpcharacter create");
-            clearInvocations(player); var data=mock(net.tfminecraft.rpcharacters.objects.PlayerData.class); players.when(()->PlayerManager.get(player)).thenReturn(data); ClueChecker.sendInsufficientCluesMessage(player); verify(player).sendMessage("§cYou do not have an active character!");
+            ClueChecker.sendInsufficientCluesMessage(player); Said.as(MessageType.DENIED, player, "No character"); Said.once(player, "Create one with /rpcharacter create");
+            clearInvocations(player); Said.clear(); var data=mock(net.tfminecraft.rpcharacters.objects.PlayerData.class); players.when(()->PlayerManager.get(player)).thenReturn(data); ClueChecker.sendInsufficientCluesMessage(player); Said.once(player, "You don't have an active character. Create one with /rpcharacter create.");
         }
     }
     @Test void existingCharacterShowsCurrentAndRequiredClueCounts() {
         var player=mock(Player.class); var data=mock(net.tfminecraft.rpcharacters.objects.PlayerData.class); var character=mock(net.tfminecraft.rpcharacters.objects.RPCharacter.class);
         try(var players=mockStatic(PlayerManager.class)) {
             players.when(()->PlayerManager.get(player)).thenReturn(data); when(data.hasActiveCharacter()).thenReturn(true); when(data.getActiveCharacter()).thenReturn(character); when(character.getPlayerClues()).thenReturn(List.of("clue")); when(character.getCluesNeeded()).thenReturn(3);
-            ClueChecker.sendInsufficientCluesMessage(player); verify(player).sendTitle(" ","§cMore Clues Needed!",5,50,5); verify(player).sendMessage("§cYour character does not have enough clues (§e1§c/§e3§c)."); verify(player).sendMessage("§cAdd clues with §e/rpcharacter clues");
+            ClueChecker.sendInsufficientCluesMessage(player); Said.as(MessageType.DENIED, player, "More clues needed"); Said.as(MessageType.ERROR, player, "Your character doesn't have enough clues (1/3). Add clues with /rpcharacter clues.");
         }
     }
 }

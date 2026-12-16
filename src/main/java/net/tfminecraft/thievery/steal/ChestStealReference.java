@@ -28,7 +28,7 @@ import net.tfminecraft.thievery.steal.StealGui;
 import net.tfminecraft.thievery.steal.StealItemDisplay;
 import net.tfminecraft.thievery.steal.source.StealSource;
 import net.tfminecraft.thievery.steal.StealTakeHandler;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
 
 public class ChestStealReference extends HiddenStealReference {
 
@@ -64,9 +64,7 @@ public class ChestStealReference extends HiddenStealReference {
 
     @Override
     public void onOpen(Player thief, Inventory gui) {
-        thief.sendMessage(ThieveryTexts.msg("§o" + ThieveryTexts.CRITICAL
-                + "Left-click to probe a slot. Each probe counts the seized pins around it."
-                + " Right-click a slot to mark one."));
+        Texts.info(thief, "steal.probe");
     }
 
     @Override
@@ -106,8 +104,7 @@ public class ChestStealReference extends HiddenStealReference {
     @Override
     protected void revealSlot(Player thief, Inventory guiInv, int guiSlot) {
         if (session.isLockpickBroken()) {
-            thief.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR
-                    + "Your lockpick is broken. Take what you revealed or close the chest."));
+            Texts.error(thief, "steal.pick-broken");
             return;
         }
         super.revealSlot(thief, guiInv, guiSlot);
@@ -143,7 +140,7 @@ public class ChestStealReference extends HiddenStealReference {
                 guiInv.setItem(seized, SeizedPinPanes.seizedPane());
             }
             thief.playSound(thief.getLocation(), Sound.ENTITY_ITEM_BREAK, 1f, 1f);
-            thief.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You hit a seized pin and your lockpick broke!"));
+            Texts.error(thief, "steal.hit-pin");
             updateTitle(thief);
             return false;
         }

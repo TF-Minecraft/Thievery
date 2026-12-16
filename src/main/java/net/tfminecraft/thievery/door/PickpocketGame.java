@@ -10,13 +10,12 @@ import org.bukkit.boss.BarColor;
 import org.bukkit.entity.Player;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 
 import net.tfminecraft.thievery.loader.PickpocketLoader;
 import net.tfminecraft.thievery.player.PickpocketVictimAlerter;
 import net.tfminecraft.thievery.steal.RobberyUtil;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
 
 /**
  * Pickpocket minigame, modelled on level 2 of the NoPixel lockpick. A ring floats in front of the thief and drains
@@ -31,7 +30,7 @@ final class PickpocketGame extends LockMinigame {
 
     static final int PHASES = 2;
     static final double[] LENGTHS = {0.5, 1.0};
-    static final String[] NAMES = {"PHASE I", "PHASE II"};
+    static final String[] NAMES = {"ring.pocket.phase-1", "ring.pocket.phase-2"};
     static final TextColor[] ACCENTS = {TextColor.color(0x2dd4e8), TextColor.color(0xf0a339)};
     static final TextColor[] TRACKS = {TextColor.color(0x24525c), TextColor.color(0x5c4320)};
     static final BarColor[] BARS = {BarColor.BLUE, BarColor.YELLOW};
@@ -51,9 +50,6 @@ final class PickpocketGame extends LockMinigame {
     static final float WORD_SIZE = 0.8f;
     /** The pause on a set phase before the next one starts. */
     static final int SET_TICKS = 10;
-
-    static final Wording POCKET = new Wording("You flinch and your hand slips.", "You were pulled away from your mark.",
-            "You draw your hand back.", "You're into their pocket", "Your mark felt that");
 
     enum Phase {
         LANDING,
@@ -89,8 +85,8 @@ final class PickpocketGame extends LockMinigame {
     }
 
     @Override
-    Wording wording() {
-        return POCKET;
+    String wording() {
+        return "ring.pocket";
     }
 
     @Override
@@ -109,7 +105,7 @@ final class PickpocketGame extends LockMinigame {
         Input input = player.getCurrentInput();
         jumping = input.isJump();
         sneaking = input.isSneak();
-        status(ThieveryTexts.MUTED + "Pick their pocket", BarColor.WHITE);
+        status(Texts.legacy("ring.pocket.ready"), BarColor.WHITE);
         if (RingDialGame.settled(player)) {
             open(player);
         }
@@ -117,7 +113,7 @@ final class PickpocketGame extends LockMinigame {
 
     private void open(Player player) {
         view = views.open(player, victim, PHASES);
-        view.label(Component.text("Steady...", NamedTextColor.GRAY), WORD_SIZE);
+        view.label(Texts.component("ring.steady"), WORD_SIZE);
         phase = Phase.PREPARE;
         ticksLeft = PREPARE_TICKS;
     }
@@ -131,7 +127,7 @@ final class PickpocketGame extends LockMinigame {
             return;
         }
         if (victim != null && (!victim.isOnline() || !RobberyUtil.isWithinRange(player, victim, PickpocketLoader.getMaxDistance()))) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.MUTED + "Your mark is out of reach."));
+            Texts.info(player, "ring.pocket.out-of-reach");
             manager.cancel(playerId);
             return;
         }
@@ -163,10 +159,10 @@ final class PickpocketGame extends LockMinigame {
         progress = 0;
         shown = -1;
         phase = Phase.MASH;
-        view.caption(Component.text(NAMES[index], ACCENTS[index]));
+        view.caption(Component.text(Texts.plain(NAMES[index]), ACCENTS[index]));
         view.pip(index, ACCENTS[index], false);
         bar.setColor(BARS[index]);
-        bar.setTitle(ThieveryTexts.msg(ThieveryTexts.WARN + "Pick their pocket"));
+        bar.setTitle(Texts.legacy("ring.pocket.turning"));
         draw();
     }
 
@@ -219,7 +215,7 @@ final class PickpocketGame extends LockMinigame {
         player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.6f);
         if (victim != null && victim.isOnline()) {
             PickpocketVictimAlerter.alert(victim);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your mark felt your hand!"));
+            Texts.error(player, "ring.pocket.felt");
         }
     }
 
@@ -235,7 +231,7 @@ final class PickpocketGame extends LockMinigame {
         }
         boolean solved = outcome == Outcome.SOLVED;
         view.caption(Component.empty());
-        view.label(Component.text(solved ? "Got it" : "Noticed", solved ? RingView.GREEN : RingView.RED), WORD_SIZE);
+        view.label(Texts.component(solved ? "ring.pocket.solved-short" : "ring.pocket.failed-short"), WORD_SIZE);
         if (!solved) {
             view.fill(1.0, RingView.RED, RingView.RED);
         }

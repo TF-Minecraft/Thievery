@@ -3,6 +3,7 @@ package net.tfminecraft.thievery.door;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import net.tfminecraft.thievery.utils.Texts;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -151,7 +152,7 @@ class RingDialGameTest {
         assertSame(player, opened.get(0)[0]);
         assertEquals(4, opened.get(0)[1]);
         assertEquals(3, opened.get(0)[2]);
-        verify(view).label(Component.text("Steady...", NamedTextColor.GRAY), 1.1f);
+        verify(view).label(Texts.component("ring.steady"), 1.1f);
         assertTrue(game.bar.getTitle().contains("Pick the lock"));
         assertTrue(game.bar.getPlayers().contains(player));
         assertEquals(RingDialGame.Phase.PREPARE, game.phase);
@@ -169,7 +170,7 @@ class RingDialGameTest {
         doReturn(true).when(player).isOnGround();
         ticks(1);
         assertEquals(1, opened.size());
-        verify(view).label(Component.text("Steady...", NamedTextColor.GRAY), 1.1f);
+        verify(view).label(Texts.component("ring.steady"), 1.1f);
         assertEquals(RingDialGame.Phase.PREPARE, game.phase);
         assertEquals(LockMinigame.ticks(Parameters.chestMinigamePrepareSeconds), game.ticksLeft);
         ticks(1);
@@ -253,7 +254,7 @@ class RingDialGameTest {
         verify(view).pin(0);
         verify(view).zone(game.sweep, RingView.GREEN);
         verify(view).burst(RingView.GREEN, 3);
-        verify(view).label(Component.text("Set", RingView.GREEN), 1.1f);
+        verify(view).label(Texts.component("ring.set"), 1.1f);
         verify(view).pick(game.sweep.angleAt(game.sweep.progress(14)), 0);
         assertEquals(RingDialGame.Phase.PAUSE, game.phase);
         assertEquals(BarColor.GREEN, game.bar.getColor());
@@ -301,18 +302,18 @@ class RingDialGameTest {
         verify(view).slip(0);
         verify(view).zone(game.sweep, RingView.RED);
         verify(view).burst(RingView.RED, 4);
-        verify(view).label(Component.text("Wrong key", RingView.RED), 1.1f);
+        verify(view).label(Texts.component("ring.wrong-key"), 1.1f);
         assertEquals(BarColor.RED, game.bar.getColor());
         ticks(RingDialGame.PAUSE_TICKS);
         turnTo(game, 5);
         tap(1);
-        verify(view).label(Component.text("Too soon", RingView.RED), 1.1f);
+        verify(view).label(Texts.component("ring.too-soon"), 1.1f);
         ticks(RingDialGame.PAUSE_TICKS);
         turnTo(game, 14);
         send(input(true, true, false, false, false));
         assertEquals(3, game.slips);
         assertEquals(LockMinigame.Outcome.FAILED, game.outcome);
-        verify(view).label(Component.text("The pins slip", RingView.RED), 0.9f);
+        verify(view).label(Texts.component("ring.lock.failed"), 0.9f);
         assertTrue(lockPicks.isOnCooldown(player.getUniqueId(), game.targetId));
         assertEquals(3, game.mistakes());
         send(input(false, false, false, false, true));
@@ -339,7 +340,7 @@ class RingDialGameTest {
         RingDialGame game = start();
         turnTo(game, 20);
         tap(1);
-        verify(view).label(Component.text("Too late", RingView.RED), 1.1f);
+        verify(view).label(Texts.component("ring.too-late"), 1.1f);
         ticks(RingDialGame.PAUSE_TICKS);
         turnTo(game, 35);
         assertEquals(1, game.slips);
@@ -397,17 +398,17 @@ class RingDialGameTest {
      */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
-            "0, 11, Too soon", "130, 11, Too soon", "150, 11, Too soon", "300, 11, Too soon",
-            "0, 12, Set", "130, 12, Set", "150, 12, Set", "300, 12, Set",
-            "0, 14, Set", "130, 14, Set", "150, 14, Set", "300, 14, Set",
-            "0, 17, Set", "130, 17, Set", "150, 17, Set", "300, 17, Set",
-            "0, 18, Too late", "130, 18, Too late", "150, 18, Too late", "300, 18, Too late"})
+            "0, 11, too-soon", "130, 11, too-soon", "150, 11, too-soon", "300, 11, too-soon",
+            "0, 12, set", "130, 12, set", "150, 12, set", "300, 12, set",
+            "0, 14, set", "130, 14, set", "150, 14, set", "300, 14, set",
+            "0, 17, set", "130, 17, set", "150, 17, set", "300, 17, set",
+            "0, 18, too-late", "130, 18, too-late", "150, 18, too-late", "300, 18, too-late"})
     void aPressAtTheSameSeenTickGetsTheSameResultAtAnyPingUpToTheCap(int ping, int seen, String outcome) {
         doReturn(ping).when(player).getPing();
         RingDialGame game = start();
         pressSeenAt(game, seen, ping);
-        verify(view).label(Component.text(outcome, outcome.equals("Set") ? RingView.GREEN : RingView.RED), 1.1f);
-        assertEquals(outcome.equals("Set") ? 1 : 0, game.set);
+        verify(view).label(Texts.component("ring." + outcome), 1.1f);
+        assertEquals(outcome.equals("set") ? 1 : 0, game.set);
     }
 
     /**
@@ -501,7 +502,7 @@ class RingDialGameTest {
         // The old rewind clamps to the start of the pass, so an early press is a slip, not ignored.
         tap(1);
         assertEquals(1, game.slips);
-        verify(view).label(Component.text("Too soon", RingView.RED), 1.1f);
+        verify(view).label(Texts.component("ring.too-soon"), 1.1f);
         ticks(RingDialGame.PAUSE_TICKS);
         Parameters.chestDialMaxLagTicks = 2;
         // round(200 / 50) = 4 ticks, capped at 2: at tick 19 the thief is judged on tick 17, still a hit.
@@ -553,7 +554,7 @@ class RingDialGameTest {
         turnTo(game, 14);
         tap(1);
         assertEquals(LockMinigame.Outcome.SOLVED, game.outcome);
-        verify(view).label(Component.text("The lock gives way", RingView.GREEN), 0.9f);
+        verify(view).label(Texts.component("ring.lock.solved"), 0.9f);
         verify(player).playSound(any(Location.class), eq(Sound.BLOCK_IRON_TRAPDOOR_OPEN), eq(0.8f), eq(1.2f));
         assertEquals(0f, player.getWalkSpeed());
         ticks(LockMinigame.SOLVED_TICKS);

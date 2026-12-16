@@ -1,0 +1,498 @@
+# Every text Thievery shows. A key holds text, or any of type, text, channel, sound, prefix and subtitle.
+# Colours come from TLibs' message-style.yml: <text>, <val>, <accent>, <hint>, <success>, <error>, <warning>...
+# Errors are silent here (sound: none): what a thief hears is part of the game.
+
+general:
+  no-permission: { sound: none, text: "You don't have permission to use this command." }
+  players-only: { sound: none, text: "Only players can use this command." }
+  locks-starting: "Starting up<bar><text>Locks will be ready shortly"
+  need-character: { sound: none, text: "Play a character to claim or change locks." }
+  hands-busy: "Your hands are already busy"
+  inventory-full: { sound: none, text: "Your inventory is full." }
+  no-space: { sound: none, text: "You don't have enough inventory space." }
+  nothing-to-steal: "There is nothing you can steal here"
+  untrained-locks: { sound: none, text: "You lack the training to pick locks." }
+  untrained-robbery: { sound: none, text: "You lack the training for robbery." }
+  untrained-pickpocket: { sound: none, text: "You lack the training for pickpocketing." }
+  untrained: { sound: none, text: "You lack the training for thievery." }
+  no-character: "No character"
+  no-character-chat:
+    sound: none
+    text: "You don't have an active character. Create one with <accent>/rpcharacter create</accent>."
+  few-clues: "More clues needed"
+  few-clues-chat:
+    sound: none
+    text: "Your character doesn't have enough clues (<val>{have}</val>/<val>{need}</val>). Add clues with <accent>/rpcharacter clues</accent>."
+
+# Doors, chests and displays.
+lock:
+  state: { private: "Private", guild: "Guild", faction: "Faction", public: "Public" }
+  set: { channel: action_bar, text: "Lock set<bar><val>{state}" }
+  denied:
+    private: "Locked<bar><text>Only its owner holds the key"
+    private-pickable: "Locked<bar><text>Only its owner holds the key, though a steady hand and a pick might manage"
+    guild: "Locked<bar><text>It's sealed for members of its guild alone"
+    faction: "Locked<bar><text>It's barred to all outside its faction"
+  already-open: "Already open<bar><text>No need for picks here"
+  not-owner: { sound: none, text: "Only the owner can change this lock." }
+  guild-owned: { sound: none, text: "This belongs to a guild. Only the guild's leader can change its lock." }
+  faction-owned: { sound: none, text: "This belongs to a faction. Only the faction's leader can change its lock." }
+  not-yours-to-join: "Not yours<bar><text>You can't connect this to a chest you don't own"
+  no-breaking: { sound: none, text: "You can't dismantle another's stores while they hold anything." }
+  changed: { sound: none, text: "This lock has changed. Try again." }
+  release-first: { sound: none, text: "Take it into your own keeping first." }
+  no-group: { sound: none, text: "You have no {group}." }
+  owner-no-group: { sound: none, text: "Its owner has no {group}." }
+  unreadable: { sound: none, text: "This lock's record is unreadable. Use <accent>/thievery locks setowner</accent> to replace it." }
+  two-owners: { sound: none, text: "The halves of this chest have different owners. Use <accent>/thievery locks setowner</accent> first." }
+  given-to-group: "This now belongs to your {group}. Only its leader can take it back."
+  taken-back: "You take this into your own keeping."
+  staff-bypass: "Bypassing this lock as staff."
+  staff-override: "Lock owned by <val>{owner}</val> is now <val>{state}</val>."
+  read-only-title: "Locked (read-only)"
+  faction-warning: >-
+    The faction lock is useful but also riskier: thieves can steal more, with less risk of being discovered or
+    of breaking a lockpick. Use it only when necessary and at your own risk.
+    <success><click:run_command:'/thievery dismissfactionlock'><hover:show_text:'<hint>Click to dismiss<newline><text>This warning will not show again.'>[Got it]</hover></click></success>
+  faction-warning-dismissed: "Got it."
+  menu:
+    title: "Who may use this?"
+    name: "<accent>{state}"
+    current: "<success>Current setting"
+    confirm: "<success>Confirm: {state}"
+    confirm-group: "You hand this to the whole {group}.\nOnly its leader can take it back."
+    confirm-release: "The group gives this up.\nIts members lose their say over it."
+    about-private: "Only the owner can use or break it."
+    about-guild: "Belongs to the guild, not to one member.\nEvery member can use, sort and break it.\nIt stays theirs when members leave or die."
+    about-faction: "Belongs to the faction, not to one member.\nEvery member can use, sort and break it.\nIt stays theirs when members leave or die."
+    about-public: "Anyone can use it. Outsiders can only\ncarry off so much from stored goods."
+
+door:
+  locked: { channel: action_bar, text: "Door locked" }
+  unlocked: { channel: action_bar, text: "Door unlocked" }
+  refused: "Locked<bar><text>You need a key"
+  wrong-key: "Wrong key<bar><text>It doesn't fit this lock"
+  paper-key: "Paper key<bar><text>It can only open doors"
+  separate-key: { sound: none, text: "Separate one key before locking a door." }
+  too-far: "Too far<bar><text>Move closer to the door"
+  inspect-open: "This door is not locked."
+  inspect-locked: "This door is locked."
+  inspect-staff: "Door locked by <val>{owner}</val>."
+
+# Lockpicking before and after the puzzle.
+pick:
+  too-weak:
+    sound: none
+    text: "Your lockpick is too weak for this lock. You need a pick at least <val>{percent}%</val> as strong as the lock."
+  wait-door: "<waiting>Ready in {seconds}s</waiting><bar><text>You can't pick this door again yet"
+  wait-display: "<waiting>Ready in {seconds}s</waiting><bar><text>You can't pick this again yet"
+  wait-long: { sound: none, text: "You must wait <val>{time}</val> before attempting to lockpick this again." }
+  shaking: "<waiting>Ready in {seconds}s</waiting><bar><text>Your hands are still shaking"
+  unpickable: { sound: none, text: "This lock can't be picked." }
+  owners-unknown: { sound: none, text: "There's no telling whether this lock's owners are about. Try again later." }
+  owners-away: { sound: none, text: "You can't pick this lock while its owners are away." }
+  owners-away-window: "This lock's owners are away. You have <val>{minutes}m {seconds}s</val> left to pick it."
+  already-working: "Busy<bar><text>You're already working a lock"
+  in-use: "In use<bar><text>Someone is already picking this lock"
+  cancel-door: "Walk away from the door to cancel."
+  cancel-display: "Walk away to cancel."
+  cancelled-door: { sound: none, text: "Lockpicking cancelled: you moved too far from the door." }
+  cancelled-display: { sound: none, text: "Lockpicking cancelled: you moved too far." }
+  worthless: "Nothing here is worth stealing"
+  picked: "<success>Picked!"
+  failed: "<error>Failed!"
+  broke: "<error>Lockpick broke!"
+  bar: { left: "<sep>[", right: "<sep>]", good: "<success>-", bad: "<warning>-", break: "<error>-", cursor: "<val>=" }
+  test-target: { sound: none, text: "Look at a container within 5 blocks." }
+  test-hold: { sound: none, text: "Hold a lockpick to test a pick." }
+
+# The floating rings, the bar above them and what happens in them.
+ring:
+  steady: "Steady..."
+  give-up: "<muted><key:key.sneak> to give up"
+  mash: "<muted>Mash <key:key.jump> · <key:key.sneak> to give up"
+  set: "<success>Set"
+  too-late: "<error>Too late"
+  too-soon: "<error>Too soon"
+  fumbled: "<error>Fumbled"
+  wrong-key: "<error>Wrong key"
+  lock:
+    feet: "Not now<bar><text>You need both feet on the ground to work this lock"
+    ready: "Pick the lock"
+    turning: "<warning>Pick the lock {direction}"
+    solved: "<success>The lock gives way"
+    failed: "<error>The pins slip"
+    flinched: { sound: none, text: "You flinch and lose the pins." }
+    pulled-away: "You were pulled away from the lock."
+    gave-up: "You ease the pick back out."
+    slipped: { sound: none, text: "The pins slip back into place." }
+    snapped: { sound: none, text: "The pins slip and your lockpick snaps!" }
+  pocket:
+    feet: { type: error, sound: none, text: "You need both feet on the ground to pick a pocket." }
+    ready: "Pick their pocket"
+    turning: "<warning>Pick their pocket"
+    phase-1: "Phase I"
+    phase-2: "Phase II"
+    solved: "<success>You're into their pocket"
+    failed: "<error>Your mark felt that"
+    solved-short: "<success>Got it"
+    failed-short: "<error>Noticed"
+    flinched: { sound: none, text: "You flinch and your hand slips." }
+    pulled-away: "You were pulled away from your mark."
+    gave-up: "You draw your hand back."
+    out-of-reach: "Your mark is out of reach."
+    felt: { sound: none, text: "Your mark felt your hand!" }
+
+# Choosing who or what to act on. Refusals meanwhile go to chat, because the prompt fills the action bar.
+target:
+  robbery: "Robbery"
+  pickpocket: "Pickpocket"
+  clues: "Clear clues"
+  choose: "<busy>{action}</busy><bar><text>Right-click a target or sneak to cancel"
+  cancelled: "Target selection cancelled."
+  expired: "{action} selection expired."
+  too-far: { sound: none, text: "They are too far away." }
+  guild-wait: { sound: none, text: "Your guild must wait <val>{time}</val> before targeting them again." }
+
+pickpocket:
+  start: "Right-click a player within <val>{distance}</val> blocks to pickpocket them."
+  self: { sound: none, text: "You can't pickpocket yourself." }
+  on-guard: { sound: none, text: "Your mark is still on guard. Try again in <val>{seconds}s</val>." }
+  out-of-reach: "Your mark is out of reach"
+  probe: "Left-click a slot to probe their pockets."
+  slipped-away: { sound: none, text: "Your mark has slipped away." }
+  moved-away: { sound: none, text: "Your target moved too far away." }
+  # Shown to the mark.
+  noticed: { type: danger, channel: action_bar, sound: none, text: "You catch {character_name} going through your pockets" }
+
+robbery:
+  start: "Right-click a player within <val>{distance}</val> blocks to begin a robbery."
+  self: { sound: none, text: "You can't rob yourself." }
+  waiting: "Waiting for <val>{victim}</val> to accept your robbery request..."
+  # Keep the click part with {id}: it is the only way to accept.
+  request: >-
+    <val>{robber}</val> wants to rob you. Click
+    <success><click:run_command:'/robbery accept {id}'><hover:show_text:'<hint>Click to accept the robbery request'>[Accept]</hover></click></success>
+    within <val>{seconds}</val> seconds.
+  none-pending: { sound: none, text: "You have no pending robbery request." }
+  request-expired: { sound: none, text: "That robbery request has expired." }
+  request-ran-out: "The robbery request has expired."
+  request-timed-out: { sound: none, text: "Your robbery request timed out." }
+  request-cancelled: { sound: none, text: "Your robbery request was cancelled." }
+  request-guild-wait: { sound: none, text: "Your guild robbed them too recently. Your request was cancelled." }
+  robber-gone: { sound: none, text: "The robber has gone." }
+  robber-busy: "The robber is busy. Try again before the request expires."
+  robber-far: { sound: none, text: "You are too far from the robber to accept." }
+  started-robber: "Robbery started! Take what you can before time runs out."
+  started-victim: "You accepted the robbery and cannot move until it ends."
+  ended: "The robbery has ended."
+  time-up: { sound: none, text: "The robbery window has ended." }
+  victim-gone: { sound: none, text: "Your victim has slipped away." }
+  pouch-failed: { sound: none, text: "The pouch transfer could not be completed." }
+
+# The theft menus.
+steal:
+  probe: "Left-click to probe a slot. Each probe counts the seized pins around it. Right-click a slot to mark one."
+  pick-broken: { sound: none, text: "Your lockpick is broken. Take what you revealed or close the chest." }
+  hit-pin: { sound: none, text: "You hit a seized pin and your lockpick broke!" }
+  item-gone: { sound: none, text: "The item is no longer there." }
+  risk: "Risk: <val>{percent}"
+  critical: "<error>Crit:</error> <val>{percent}"
+  title-seized: "<warning>Seized: {count}"
+  title-time: "<accent>{time}"
+  title-budget: "<success>{used}/{capacity}"
+  unknown: "<val>???"
+  nothing-found: "<error>Nothing found"
+  nothing-here: "Nothing here"
+  hidden: "Hidden"
+  pin: "<error>Seized pin"
+  pin-marked: "<error>Marked as seized"
+  pin-unmark: "Right-click to unmark"
+  pins-none: "No seized pins nearby"
+  pins-one: "<warning>1 seized pin nearby"
+  pins-many: "<warning>{count} seized pins nearby"
+  pouch: "<accent>Pouch"
+  pouch-balance: "Balance: <val>{amount}d"
+  pouch-click: "Left-click: <val>{amount}d"
+  pouch-shift: "Shift-left-click: <val>{amount}d"
+  contents: "Items:"
+  content: "<val>- {item}</val> x{amount}"
+  total: "Total value: <val>{value}"
+  budget: "Can take up to <val>{amount}</val> with current budget"
+  take-one: "<hint>Left-click</hint> to take one"
+  take-one-item: "<hint>Left-click</hint> to take one item"
+  take-all: "<hint>Shift-left-click</hint> to take all you can"
+  first-clue: "First take: guaranteed clue"
+  clue-chance: "Clue chance: <val>{chance}</val> (critical <val>{critical}</val>)"
+  clue-chance-all: "Clue chance (all): <val>{chance}</val> (critical <val>{critical}</val>)"
+
+grave:
+  took-one: "You took <accent>1 stack</accent> from {owner}'s grave."
+  took-many: "You took <accent>{count} stacks</accent> from {owner}'s grave."
+  nobody: "someone"
+  full: "Your inventory is full."
+
+# Public chests and barrels. The action bar texts show while the chest is open.
+storage:
+  access: { channel: action_bar, text: "Container access: <val>{state}" }
+  outsider: "These stores belong to another. Taking too much may draw attention."
+  outsider-tip: "Use <accent>/storage</accent> for public chest and barrel controls."
+  exposed: "You leave your belongings within easy reach of passing hands. Perhaps it would be wise to secure them."
+  exposed-tip: "Sneak and left-click your container to change its lock. Use <accent>/storage</accent> for more information."
+  no-deposit: { sound: none, text: "You can't leave anything in these stores." }
+  no-taking: { sound: none, text: "You can't take from these stores." }
+  unknown-worth: { sound: none, text: "You can't quite judge its worth. Best leave it where it is." }
+  too-valuable: "Something so valuable would hardly go missing unnoticed."
+  limit: "You have carried away as much as you dare for now. Come back in <val>{time}</val>."
+  credit: { channel: action_bar, text: "Having contributed to these stores, you may take a little more without drawing suspicion" }
+  pick-slot: { channel: action_bar, text: "Choose an empty slot or a matching stack with room" }
+  one-inventory: { channel: action_bar, text: "Drag within one inventory at a time" }
+  inventory-full: { channel: action_bar, text: "Your inventory is full" }
+  took-part-full: { channel: action_bar, text: "Took <val>{moved}</val> of <val>{requested}</val> (inventory full)" }
+  took-part-limit: { channel: action_bar, text: "Took <val>{moved}</val> of <val>{requested}</val> (withdrawal limit)" }
+  refuses-deposits: { channel: action_bar, text: "This container cannot accept deposits" }
+  container-full: { channel: action_bar, text: "This container is full" }
+  deposited-part: { channel: action_bar, text: "Deposited <val>{moved}</val> of <val>{amount}</val> (container full)" }
+  help-locks: >-
+    <accent>Container locks:</accent> Sneak and left-click your container to choose Private (you), Guild (your guild),
+    Faction (your faction) or Public (anyone). New containers start public.
+  help-groups: >-
+    <accent>Guild and faction storage:</accent> Belongs to the group, whoever placed it. Every member can sort, extend
+    and break it. Only the group's leader can take it back as their own.
+  help-public: >-
+    <accent>Public storage:</accent> Others can take your belongings. Outsiders share a limit across the same owner's
+    stores. Contributing goods can let you take more from that owner's public stores.
+  help-controls: >-
+    <accent>Public chests and barrels (/storage):</accent> Left-click takes a stack, right takes half, Shift-right takes
+    one. Items go straight into your inventory. Hold items to place them, right-click to place one, or Shift-click your
+    stack to deposit it.
+
+key:
+  mold-made: "Key mold created."
+  copy-made: "Key copy created."
+  paper-made: "Paper key created."
+  no-paper-from-paper: { sound: none, text: "You can't copy a paper key to paper." }
+  no-mold: { sound: none, text: "That key can't be used for a mold." }
+  no-paper: { sound: none, text: "That key can't be copied to paper." }
+  unused: { sound: none, text: "That key has not been used yet." }
+  paper-wait: { sound: none, text: "You can't copy that key to paper for another <val>{minutes}</val> minute(s)." }
+  chain-empty: "Empty keychain. Click it with a key to add one."
+  chain-full: { sound: none, text: "This keychain is full." }
+  chain-duplicate: { sound: none, text: "That key is already on this keychain." }
+  chain-unused-key: { sound: none, text: "Use this key on a door first." }
+  chain-added: { channel: action_bar, text: "Right-click the keychain to remove the last key" }
+
+loadout:
+  title: "Loadout (<success>{bank}</success> bank · <warning>{used}</warning>/<success>{max}</success>)"
+  discard: "Discard changes"
+  apply: "Apply loadout"
+  spend: "<warning>Spend {cost} bank points?"
+  spend-again: "Left-click again to confirm"
+  too-many: { sound: none, text: "You can't allocate more than <val>{max}</val> points." }
+  too-poor: { sound: none, text: "You don't have enough bank points for that category." }
+  unknown: { sound: none, text: "Unknown category." }
+  changed: { sound: none, text: "Your loadout changed. Please reopen it." }
+  cannot-confirm: { sound: none, text: "You can't confirm this loadout." }
+  cost: "Cost: <val>{cost}"
+  line: "<sep>------------------------"
+  items: "Items:"
+  active: "<success>Active"
+  inactive: "<muted>Inactive"
+  money: "<val>- Pouch and coins"
+  money-value: "  Steal value: <val>{value}</val> per denar"
+  item: "<val>- {item}</val> (value: <val>{value}</val>/item)"
+  no-craft-data: "<muted>Crafting data unavailable"
+
+clues:
+  start: "Right-click a door or container to clear linked clues."
+  not-lockable: "That block is not a door or container"
+  refused: { sound: none, text: "You can't clear clues from this block." }
+  cleared: "Removed <val>{count}</val> clue(s)."
+
+command:
+  unknown: { sound: none, text: "Unknown subcommand. Try <accent>/thievery loadout</accent>." }
+  storage: "<accent>/storage</accent> - Container locks and public storage controls"
+  loadout: "<accent>/thievery loadout</accent> - Open thievery category loadout"
+  clearclues: "<accent>/thievery clearclues</accent> - Clear clues on a door or container"
+  robbery: |-
+    <header>Robbery commands</header>
+    <bullet><accent>/robbery start</accent> - Begin targeting a player (/robbery cancel to stop)
+    <bullet><accent>/robbery accept</accent> - Show pending robbery requests
+  pickpocket: |-
+    <header>Pickpocket commands</header>
+    <bullet><accent>/pickpocket start</accent> - Begin targeting a player (/pickpocket cancel to stop)
+
+# Staff only from here on.
+staff:
+  help: |-
+    <accent>/thievery feedback</accent> - Toggle feedback alerts
+    <accent>/thievery reload</accent> - Reload plugin config
+    <accent>/thievery resetcooldowns <player|all></accent> - Reset thievery cooldowns
+    <accent>/thievery setrisk <player|all> <0.0-1.0></accent> - Set thievery risk level
+    <accent>/thievery itemvalue</accent> - Inspect held item steal value
+    <accent>/thievery keychain</accent> - Get an empty keychain
+    <accent>/thievery testpick [pocket]</accent> - Test-pick the container you look at, or a pocket
+    <accent>/thievery locks quarantine</accent> - List locks that need staff
+    <accent>/thievery locks setowner <character|uuid|server></accent> - Set the owner of the lock you look at
+  help-unlock: "<accent>/thievery locks unlock <owner|faction> <target> [radius <blocks>] [dryrun]</accent> - Bulk-unlock orphaned locks"
+  reloading: "Reloading..."
+  reloaded: "Reloaded."
+  cooldowns-reset: "Reset cooldowns for <val>{player}</val>."
+  everyone: "all players"
+  risk-invalid: { sound: none, text: "Invalid risk value. Use a number from <val>0.0</val> to <val>1.0</val>." }
+  risk-range: { sound: none, text: "Risk must be between <val>0.0</val> and <val>1.0</val>." }
+  risk-set: "Set risk to <val>{risk}</val> for <val>{player}</val>."
+  feedback-on: "Feedback <success>enabled</success>."
+  feedback-off: "Feedback <error>disabled</error>."
+  keychain: "Keychain given."
+  pocket-picked: "Pocket picked."
+  testpick-usage: "Usage: <accent>/thievery testpick [pocket]"
+  alert-take: >-
+    <val>{player}</val> is taking from a chest they do not own at <val>x{x} y{y} z{z}</val>
+    <hint><click:run_command:'/tp {player}'><hover:show_text:'<hint>Click to teleport to the thief'>[TP]</hover></click></hint>
+  alert-break: >-
+    <val>{player}</val> broke a container they do not own at <val>x{x} y{y} z{z}</val>
+    <hint><click:run_command:'/tp {player}'><hover:show_text:'<hint>Click to teleport to the player'>[TP]</hover></click></hint>
+
+# /thievery allowance
+allowance:
+  usage: "Usage: <accent>/thievery allowance <character|uuid> [reset]"
+  no-character: { sound: none, text: "No single character is called <val>{name}</val>. Use the character's UUID instead." }
+  reset: "Reset the public-take allowance of <val>{name}</val>."
+  status: >-
+    <val>{name}</val>: <val>{used}</val> of <val>{allowance}</val> taken by outsiders in the last <val>{hours}</val>
+    hours, <val>{left}</val> left.
+  status-used: >-
+    <val>{name}</val>: <val>{used}</val> of <val>{allowance}</val> taken by outsiders in the last <val>{hours}</val>
+    hours, <val>{left}</val> left. All of it is back in <val>{time}</val>.
+  no-credit: "Nobody holds deposit credit with <val>{name}</val>."
+  credit: "<bullet><val>{name}</val> may take back <val>{value}</val>."
+
+# /thievery locks
+locks:
+  usage: >-
+    Usage: <accent>/thievery locks quarantine</accent> | <accent>/thievery locks groups</accent> |
+    <accent>/thievery locks setowner <character|uuid|server></accent> |
+    <accent>/thievery locks unlock <owner|faction> <target> [radius <blocks>] [dryrun]</accent>
+  more: "  <muted>...and {count} more."
+  groups-unavailable: { sound: none, text: "SimpleFactions is unavailable, so lock groups cannot be checked now." }
+  groups-failed: { sound: none, text: "The check failed. The server log says why." }
+  groups: "Lock groups (nothing changed): <val>{result}</val>."
+  groups-file: "The full list is in plugins/Thievery/migrations/{file}."
+  quarantine: "Locks: <val>{mode}"
+  quarantine-guarded: "Locks: <val>{mode}</val> <error>({reason})"
+  quarantine-degraded: { sound: none, text: "Guild and faction locks deny everyone: SimpleFactions lockGuild is missing." }
+  quarantine-counts: >-
+    <val>{quarantined}</val> quarantined, <val>{unreadable}</val> unreadable, <val>{missing}</val> missing after replay,
+    <val>{diverged}</val> double chests with two owners.
+  quarantine-owner: "  {owner}: <val>{count}"
+  list-quarantined: "<header>Quarantined:"
+  list-unreadable: "<header>Unreadable:"
+  list-missing: "<header>Missing after replay:"
+  list-diverged: "<header>Two owners:"
+  list-entry: "  {path} ({reason})"
+  list-more: "  <muted>...and {count} more in plugins/Thievery/migrations/quarantine.json"
+  two-owners: "two owners"
+  in-game-only: { sound: none, text: "Look at the lock in game to set its owner." }
+  no-target: { sound: none, text: "Look at a container, locked door or lockable display within 5 blocks." }
+  no-such-id: { sound: none, text: "No character has the ID <val>{id}</val>." }
+  owner-dead: { sound: none, text: "<val>{name}</val> is dead. Give the lock to a living character." }
+  owner-missing: { sound: none, text: "<val>{name}</val> is missing. Give the lock to a living character." }
+  names-unavailable: { sound: none, text: "Character names need TLibs 2.5.0. Use the character's UUID instead." }
+  no-single-character: { sound: none, text: "No single living character is called <val>{name}</val>. Use the character's UUID instead." }
+  door-open: { sound: none, text: "That door is not locked." }
+  door-broken: { sound: none, text: "This door's record has lost its key or strength. Break the door in Creative to remove the lock." }
+  owner-set: "The {lock} now belongs to <val>{owner}</val> (was {before})."
+  owner-set-server: "The {lock} now belongs to <val>{owner}</val> (was {before}). Server locks are private, so it is now private."
+
+# /thievery locks unlock
+unlock:
+  usage: "Usage: <accent>/thievery locks unlock <owner|faction> <target> [radius <blocks>] [dryrun]"
+  unknown-option: "Unknown option: <val>{option}</val>. Usage: <accent>/thievery locks unlock <owner|faction> <target> [radius <blocks>] [dryrun]"
+  radius-positive: { sound: none, text: "Radius must be a positive number." }
+  radius-invalid: { sound: none, text: "Invalid radius: <val>{radius}</val>." }
+  radius-in-game: { sound: none, text: "Radius scoping requires running the command in game." }
+  failed: { sound: none, text: "Could not scan lock files: {reason}" }
+  none: "No matching locks found for <val>{target}</val>."
+  none-dry: "[Dry run] No matching locks found for <val>{target}</val>."
+  done: "Unlocked <val>{count}</val> lock(s) for <val>{target}</val>: {details}."
+  would: "[Dry run] Would unlock <val>{count}</val> lock(s) for <val>{target}</val>: {details}."
+  sample: "  {lock}"
+  skipped-groups: "Skipped <val>{count}</val> active guild/faction lock(s)."
+  skipped-displays: "Skipped <val>{count}</val> unloaded display lock(s) (radius requires loaded entities)."
+  skipped-unreadable: "Skipped <val>{count}</val> unreadable lock file(s) (see <accent>/thievery locks quarantine</accent>)."
+  server-locks: { sound: none, text: "Server locks cannot be bulk-unlocked by helpers." }
+  owner-active:
+    sound: none
+    text: "<val>{owner}</val> is an active living character. Helpers can only bulk-unlock orphaned (dead, missing, banned, or inactive) owners."
+  owner-unverified:
+    sound: none
+    text: "Owner <val>{owner}</val> could not be confirmed dead, missing, banned, or inactive. Only admins can bulk-unlock unverified UUIDs."
+  owner-ambiguous: { sound: none, text: "Multiple living characters are named <val>{name}</val>. Use the character's UUID instead:" }
+  owner-match: "  {owner} - <val>{id}"
+  player-active: { sound: none, text: "Player <val>{name}</val> is not banned or inactive. Helpers can only bulk-unlock orphaned owners." }
+  player-no-orphans:
+    sound: none
+    text: "Player <val>{name}</val> has no orphaned (dead, missing, banned, or inactive) characters. Only admins can bulk-unlock active owners' locks."
+  nobody:
+    sound: none
+    text: "No living character or cached player named <val>{name}</val>. For dead/missing characters, use their Minecraft username or character UUID."
+  faction-active: { sound: none, text: "Faction '<val>{faction}</val>' is still active. Helpers can only bulk-unlock disbanded factions." }
+  faction-gone: "No active faction matches '<val>{faction}</val>'; scanning stored disbanded faction locks."
+  factions-unavailable: { sound: none, text: "SimpleFactions is unavailable. Only admins can bulk-unlock faction locks right now." }
+  factions-tags-only: "SimpleFactions is unavailable; matching stored faction lock tags only."
+
+# /thievery itemvalue
+report:
+  header: "<header>Item Value Inspector"
+  line: "<sep>----------------------------"
+  no-item: "<error>No item in hand."
+  item: "Item: <val>{value}"
+  path: "Path: <val>{value}"
+  type: "Type: <val>{value}"
+  amount: "Amount: <val>{value}"
+  clue-item: "Clue items are never stealable."
+  total: "Total: <accent>{value}"
+  per-item: "Per item: <accent><bold>{value}"
+  stack-total: "Stack total (×{amount}): <accent><bold>{value}"
+  grand-total: "Total: <accent><bold>{value}"
+  bundle: "<warning>Bundle:</warning> <accent>{value}"
+  bundle-empty: "  Empty bundle shell only."
+  bundle-item: "  • <val>{item}</val> ×{amount} → <accent>{value}"
+  bundle-shell: "Bundle shell: <accent>{value}"
+  bundle-contents: "Contents: <accent>{value}"
+  categories: "Categories: <working>{value}"
+  no-categories: "Categories: <val>none (uncategorized)"
+  primary: "{category} (primary)"
+  category-match: "<warning>Category match:</warning> <accent>{value}"
+  category-base: "<warning>Category base:</warning> <accent>{value}"
+  weight-ignored: "  Slug weight ignored, value is composition below"
+  default-value: "  No category match, using default_item_value"
+  category: "  Category: <working>{value}"
+  craft: "  Craft: <working>{id}</working> ({kind} tier {tier})"
+  aura: "<warning>Aura {band}:</warning> <accent>{value}"
+  aura-percent: "  Aura <val>{band}</val> → <accent>{percent}"
+  alloy: "<warning>Alloy:</warning> <accent>{value}"
+  alloy-id: "  Alloy: <val>{value}"
+  alloy-base: "  • Base <val>{id}</val> → <accent>{value}"
+  alloy-catalyst: "  • Catalyst <val>{id}</val> → <accent>{value}"
+  crafted: "<warning>Crafted:</warning> <accent>{value}"
+  recipe: "  Recipe: <val>{id}</val> ({category})"
+  input: "  • <val>{id} ×{amount}</val> → <accent>{value}"
+  input-alloy: "  • Alloy <val>{id} ×{amount}</val> → <accent>{value}"
+  quality: "  Quality: <val>{quality}</val> → <accent>{percent}"
+  quality-extra: "  Quality extra → <accent>{value}"
+  gems: "<warning>Socketed gems:</warning> <accent>{value}"
+  gem: "  • <val>{gem}</val> [<working>{category}</working>] → <accent>{value}"
+  gem-default: "  • <val>{gem}</val> [default] → <accent>{value}"
+  gem-path: "    <muted>{path}"
+  gem-path-infused: "    <muted>{path} (infused: +{share} ticket share)"
+  infusion: "<warning>Infusion ticket share:</warning> <accent>{value}"
+  infusion-detail: "  Infused gem: ticket {ticket} / {gems} gems"
+  type-crafted: "Crafted"
+  type-alloy: "Alloy"
+  type-material: "Material ({type})"
+  type-socketed: "MMO Item (socketed)"
+  type-mmo: "MMO Item"
+  type-itemsadder: "ItemsAdder"
+  type-vanilla: "Vanilla / Other"

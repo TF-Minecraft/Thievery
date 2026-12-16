@@ -3,6 +3,7 @@ package net.tfminecraft.thievery.steal;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import net.tfminecraft.thievery.testsupport.Said;
 import java.util.*;
 import net.tfminecraft.thievery.Thievery;
 import net.tfminecraft.thievery.category.*;
@@ -54,7 +55,7 @@ class StealGuiTest {
     }
     @Test void panesHaveDistinctPersistentMarkersAndInteractionRules() {
         var unknown=StealGui.createUnknownPane(); var filler=StealGui.createFillerPane(); var nothing=StealGui.createNothingPane(); var hidden=StealGui.createHiddenPane();
-        assertTrue(StealGui.isUnknownPane(unknown)); assertEquals("???",unknown.getItemMeta().getDisplayName());
+        assertTrue(StealGui.isUnknownPane(unknown)); assertEquals("???",Said.plain(unknown.getItemMeta().getDisplayName()));
         assertTrue(StealGui.isFillerPane(filler)); assertTrue(StealGui.isNothingPane(nothing)); assertTrue(StealGui.isHiddenPane(hidden));
         assertTrue(StealGui.isNonInteractivePane(filler)); assertTrue(StealGui.isNonInteractivePane(nothing)); assertFalse(StealGui.isNonInteractivePane(hidden));
         var vanilla = mock(ItemStack.class);
@@ -115,15 +116,15 @@ class StealGuiTest {
         assertEquals(" ",StealGui.formatTitle(new StealGui.TitleOptions(null,null,null,null,null)));
         assertEquals(" ",StealGui.formatTitle(new StealGui.TitleOptions(.2,null,null,null,null)));
         assertEquals(" ",StealGui.formatTitle(new StealGui.TitleOptions(0.0,0.0,null,null,null)));
-        assertEquals("§6Seized: 3",StealGui.formatTitle(new StealGui.TitleOptions(null,null,null,null,3)));
+        assertEquals("Seized: 3",Said.plain(StealGui.formatTitle(new StealGui.TitleOptions(null,null,null,null,3))));
         var budget=new StealBudget(10.4); budget.addUsed(2.6);
-        assertEquals("§a3/10",StealGui.formatTitle(new StealGui.TitleOptions(null,null,null,budget,null)));
-        String title=StealGui.formatTitle(new StealGui.TitleOptions(.2,.1,65_000L,budget,3));
-        assertTrue(title.contains("Risk: §720%")); assertTrue(title.contains("Crit: §710%")); assertTrue(title.contains(" §6Seized: 3")); assertTrue(title.endsWith(" §a3/10"));
-        assertTrue(StealGui.forRobbery(65_000,budget).endsWith(" §a3/10"));
+        assertEquals("3/10",Said.plain(StealGui.formatTitle(new StealGui.TitleOptions(null,null,null,budget,null))));
+        String title=Said.plain(StealGui.formatTitle(new StealGui.TitleOptions(.2,.1,65_000L,budget,3)));
+        assertTrue(title.contains("Risk: 20%")); assertTrue(title.contains("Crit: 10%")); assertTrue(title.contains(" Seized: 3")); assertTrue(title.endsWith(" 3/10"));
+        assertTrue(Said.plain(StealGui.forRobbery(65_000,budget)).endsWith(" 3/10"));
         assertFalse(StealGui.formatTitle(new StealGui.TitleOptions(null,null,65_000L,null,null)).isBlank());
         var data=mock(PlayerData.class); when(data.getRisk()).thenReturn(.2); when(data.getCriticalChance(20,0)).thenReturn(.1); when(data.getCriticalChance(20,.5)).thenReturn(.15);
-        assertTrue(StealGui.forPickpocket(data,20,budget).contains("Crit: §710%"));
+        assertTrue(Said.plain(StealGui.forPickpocket(data,20,budget)).contains("Crit: 10%"));
         assertTrue(StealGui.forChest(data,20,.5,budget,2,false,true).contains("Seized: 2"));
         String broken=StealGui.forChest(data,20,.5,budget,2,true,false); assertFalse(broken.contains("Seized:")); assertFalse(broken.contains("Crit:"));
     }
@@ -134,7 +135,7 @@ class StealGuiTest {
         var view=player.getOpenInventory(); var top=view.getTopInventory(); when(top.getHolder(false)).thenReturn(null); StealGui.updateTitle(player,holder,"new"); verify(view,never()).setTitle(anyString());
         when(top.getHolder(false)).thenReturn(new StealGuiHolder(UUID.randomUUID(),StealGuiHolder.Kind.CHEST)); StealGui.updateTitle(player,holder,"new"); verify(view,never()).setTitle(anyString());
         when(top.getHolder(false)).thenReturn(new StealGuiHolder(id,StealGuiHolder.Kind.ROBBERY)); StealGui.updateTitle(player,holder,"new"); verify(view,never()).setTitle(anyString());
-        when(top.getHolder(false)).thenReturn(holder); when(view.getTitle()).thenReturn("new"); StealGui.updateTitle(player,holder,"new"); verify(view,never()).setTitle(anyString());
-        when(view.getTitle()).thenReturn("old"); StealGui.updateTitle(player,holder,"new"); verify(view).setTitle("new");
+        when(top.getHolder(false)).thenReturn(holder); holder.setShownTitle("new"); StealGui.updateTitle(player,holder,"new"); verify(view,never()).setTitle(anyString());
+        holder.setShownTitle("old"); StealGui.updateTitle(player,holder,"new"); StealGui.updateTitle(player,holder,"new"); verify(view,times(1)).setTitle("new");
     }
 }

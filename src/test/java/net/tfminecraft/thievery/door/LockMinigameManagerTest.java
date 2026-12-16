@@ -9,6 +9,7 @@ import net.tfminecraft.thievery.Thievery;
 import net.tfminecraft.thievery.cache.Parameters;
 import net.tfminecraft.thievery.player.RiskCalculator;
 import net.tfminecraft.thievery.utils.Keys;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -139,8 +140,8 @@ class LockMinigameManagerTest {
     void aThiefOnCooldownIsSentAwayAndStartingAgainReplacesTheLastGame() {
         lockPicks.applyCooldown(player.getUniqueId(), LockMinigameManager.targetId(chest.getLocation()));
         assertFalse(start());
-        String message = ((PlayerMock) player).nextMessage();
-        assertTrue(message.startsWith("§cYour hands are still shaking. Try this lock again in "), message);
+        String message = Said.next(player);
+        assertTrue(message.endsWith("s | Your hands are still shaking"), message);
         assertFalse(manager.isPlaying(player.getUniqueId()));
         lockPicks.clearCooldown(player.getUniqueId());
         assertTrue(start());
@@ -155,11 +156,11 @@ class LockMinigameManagerTest {
     void theRingNeedsBothFeetOnTheGround() {
         doReturn(true).when(player).isInsideVehicle();
         assertFalse(start());
-        assertEquals("§cYou need both feet on the ground to work this lock.", ((PlayerMock) player).nextMessage());
+        assertEquals("Not now | You need both feet on the ground to work this lock", Said.next(player));
         doReturn(false).when(player).isInsideVehicle();
         doReturn(true).when(player).isGliding();
         assertFalse(start());
-        assertEquals("§cYou need both feet on the ground to work this lock.", ((PlayerMock) player).nextMessage());
+        assertEquals("Not now | You need both feet on the ground to work this lock", Said.next(player));
         assertFalse(manager.isPlaying(player.getUniqueId()));
     }
 
@@ -206,13 +207,13 @@ class LockMinigameManagerTest {
         RingDialGame game = (RingDialGame) manager.game(player.getUniqueId());
         manager.onInput(new PlayerInputEvent(player, RingDialGameTest.input(false, false, false, false, true)));
         assertEquals(LockMinigame.Outcome.FAILED, game.outcome);
-        assertEquals("§7You ease the pick back out.", ((PlayerMock) player).nextMessage());
+        assertEquals("You ease the pick back out.", Said.next(player));
         manager.onInput(new PlayerInputEvent(player, RingDialGameTest.input(false, false, false, false, false)));
         manager.onInput(new PlayerInputEvent(player, RingDialGameTest.input(false, false, false, false, true)));
         manager.giveUp(player, game);
         PlayerMock stranger = server.addPlayer();
         manager.onInput(new PlayerInputEvent(stranger, RingDialGameTest.input(true, false, false, false, false)));
-        assertNull(stranger.nextMessage());
+        assertNull(Said.next(stranger));
     }
 
     @Test
@@ -265,7 +266,7 @@ class LockMinigameManagerTest {
         when(hit.getFinalDamage()).thenReturn(2.0);
         manager.onDamage(hit);
         assertEquals(LockMinigame.Outcome.FAILED, game.outcome);
-        assertEquals("§cYou flinch and lose the pins.", ((PlayerMock) player).nextMessage());
+        assertEquals("You flinch and lose the pins.", Said.next(player));
         manager.onDamage(hit);
         EntityDamageEvent animal = mock(EntityDamageEvent.class);
         when(animal.getEntity()).thenReturn(mock(Entity.class));
@@ -275,7 +276,7 @@ class LockMinigameManagerTest {
         when(elsewhere.getEntity()).thenReturn(bystander);
         when(elsewhere.getFinalDamage()).thenReturn(5.0);
         manager.onDamage(elsewhere);
-        assertNull(bystander.nextMessage());
+        assertNull(Said.next(bystander));
     }
 
     @Test
@@ -288,7 +289,7 @@ class LockMinigameManagerTest {
         manager.onTeleport(new PlayerTeleportEvent(player, here, here.clone().add(5, 0, 0)));
         assertFalse(manager.isPlaying(player.getUniqueId()));
         assertFalse(lockPicks.isOnCooldown(player.getUniqueId(), game.targetId));
-        assertEquals("§7You were pulled away from the lock.", ((PlayerMock) player).nextMessage());
+        assertEquals("You were pulled away from the lock.", Said.next(player));
 
         assertTrue(start());
         World other = server.addSimpleWorld("elsewhere");
@@ -311,8 +312,8 @@ class LockMinigameManagerTest {
         manager.onTeleport(new PlayerTeleportEvent(player, here, away, PlayerTeleportEvent.TeleportCause.COMMAND));
         assertFalse(manager.isPlaying(player.getUniqueId()));
         assertTrue(lockPicks.isOnCooldown(player.getUniqueId(), game.targetId));
-        assertEquals("§cThe pins slip back into place.", ((PlayerMock) player).nextMessage());
-        assertEquals("§7You were pulled away from the lock.", ((PlayerMock) player).nextMessage());
+        assertEquals("The pins slip back into place.", Said.next(player));
+        assertEquals("You were pulled away from the lock.", Said.next(player));
 
         for (PlayerTeleportEvent.TeleportCause cause : new PlayerTeleportEvent.TeleportCause[] {
                 PlayerTeleportEvent.TeleportCause.ENDER_PEARL, PlayerTeleportEvent.TeleportCause.CONSUMABLE_EFFECT}) {
@@ -433,16 +434,16 @@ class LockMinigameManagerTest {
         assertEquals(1, player.getInventory().getItemInMainHand().getAmount());
         manager.penalise(player, game);
         assertTrue(player.getInventory().getItemInMainHand().getType().isAir());
-        assertEquals("§cThe pins slip and your lockpick snaps!", ((PlayerMock) player).nextMessage());
-        ((PlayerMock) player).nextMessage();
+        assertEquals("The pins slip and your lockpick snaps!", Said.next(player));
+        Said.next(player);
         manager.penalise(player, game);
-        assertEquals("§cThe pins slip back into place.", ((PlayerMock) player).nextMessage());
+        assertEquals("The pins slip back into place.", Said.next(player));
         assertTrue(lockPicks.isOnCooldown(player.getUniqueId(), game.targetId));
         // Only the pick the thief started with can snap, never whatever else ends up in hand.
         player.getInventory().setItemInMainHand(new ItemStack(Material.DIAMOND_SWORD));
         manager.penalise(player, game);
         assertEquals(Material.DIAMOND_SWORD, player.getInventory().getItemInMainHand().getType());
-        assertEquals("§cThe pins slip back into place.", ((PlayerMock) player).nextMessage());
+        assertEquals("The pins slip back into place.", Said.next(player));
     }
 
     @Test

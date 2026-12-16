@@ -3,14 +3,14 @@ package net.tfminecraft.thievery.player;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-
 import net.tfminecraft.rpcharacters.managers.PlayerManager;
 import net.tfminecraft.rpcharacters.objects.RPCharacter;
 import net.tfminecraft.thievery.Thievery;
 import net.tfminecraft.thievery.player.PlayerData;
 import net.tfminecraft.thievery.database.Database;
-import net.tfminecraft.thievery.loader.PickpocketLoader;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.tlibs.feedback.MessageType;
 
 public final class PickpocketVictimAlerter {
 
@@ -34,8 +34,8 @@ public final class PickpocketVictimAlerter {
                 thiefData.recordCriticalClue(targetKey);
                 Database.savePlayerData(thiefData);
                 rummage(victim);
-                victim.sendActionBar(LegacyComponentSerializer.legacySection().deserialize(
-                        PickpocketLoader.getAlertCritical().replace("{character_name}", character.getName())));
+                Texts.get("pickpocket.noticed", MessageType.DANGER, Arg.text("character_name", character.getName()))
+                        .send(victim);
                 return;
             }
         }

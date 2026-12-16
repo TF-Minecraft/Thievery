@@ -28,6 +28,7 @@ import net.tfminecraft.thievery.Thievery;
 import net.tfminecraft.thievery.owner.LockGuard;
 import net.tfminecraft.thievery.owner.LockOwner;
 import net.tfminecraft.thievery.testsupport.FactionFixture;
+import net.tfminecraft.thievery.testsupport.Said;
 
 class LockMenuTest {
     static final int PRIVATE = 1;
@@ -103,8 +104,9 @@ class LockMenuTest {
     void refused(String line) {
         LockMenu.open(player, target);
         verify(player, never()).openInventory(any(Inventory.class));
-        verify(player).sendMessage(line);
+        assertEquals(List.of(line), Said.all(player));
         clearInvocations(player);
+        Said.clear();
     }
 
     @Test
@@ -118,7 +120,7 @@ class LockMenuTest {
         assertNull(menu.getItem(LockMenu.CONFIRM));
         click(player, menu, PRIVATE);
         click(player, menu, FACTION);
-        verify(player).sendMessage("§cYou have no faction.");
+        Said.once(player, "You have no faction");
         assertTrue(written.isEmpty());
     }
 
@@ -136,7 +138,7 @@ class LockMenuTest {
         click(player, menu, LockMenu.CONFIRM);
         assertEquals(List.of(new Lock(mine, LockState.FACTION, "realm")), written);
         log.verify(() -> LockStateLog.record(player, at, LockState.FACTION, false));
-        verify(player).sendMessage(contains("This now belongs to your faction. Only its leader can take it back."));
+        Said.once(player, "This now belongs to your faction. Only its leader can take it back");
         // Clicks in the moment before the menu closes do nothing.
         click(player, menu, PUBLIC);
         assertEquals(1, written.size());
@@ -152,7 +154,7 @@ class LockMenuTest {
         factions.guilds.member(me, "other", null);
         click(player, menu, LockMenu.CONFIRM);
         assertTrue(written.isEmpty());
-        verify(player).sendMessage("§cThis lock has changed. Try again.");
+        Said.once(player, "This lock has changed. Try again");
     }
 
     @Test
@@ -180,12 +182,12 @@ class LockMenuTest {
         assertTrue(text(menu, GUILD).endsWith("Current setting"));
         click(player, menu, GUILD);
         click(player, menu, FACTION);
-        verify(player).sendMessage("§cTake it into your own keeping first.");
+        Said.once(player, "Take it into your own keeping first");
         click(player, menu, PUBLIC);
         assertTrue(text(menu, LockMenu.CONFIRM).contains("The group gives this up."));
         click(player, menu, LockMenu.CONFIRM);
         assertEquals(List.of(new Lock(mine, LockState.PUBLIC, null)), written);
-        verify(player).sendMessage(contains("You take this into your own keeping."));
+        Said.once(player, "You take this into your own keeping");
     }
 
     @Test
@@ -205,13 +207,13 @@ class LockMenuTest {
         lock(new Lock(theirs, LockState.PRIVATE, null));
         Inventory menu = open();
         click(player, menu, GUILD);
-        verify(player).sendMessage("§cIts owner has no guild.");
+        Said.once(player, "Its owner has no guild");
         factions.guilds.member(other, "their-inc", null);
         click(player, menu, GUILD);
         click(player, menu, LockMenu.CONFIRM);
         assertEquals(List.of(new Lock(theirs, LockState.GUILD, "their-inc")), written);
         log.verify(() -> LockStateLog.record(player, at, LockState.GUILD, true));
-        verify(player).sendMessage(contains("is now Guild."));
+        Said.once(player, "is now Guild");
         // A bound lock shows as current to staff even when its character belongs elsewhere now.
         lock(new Lock(theirs, LockState.GUILD, "older"));
         assertTrue(text(open(), GUILD).endsWith("Current setting"));
@@ -220,24 +222,24 @@ class LockMenuTest {
     @Test
     void everyoneElseIsToldWhyNot() {
         reading = null;
-        refused("§cOnly the owner can change this lock.");
+        refused("Only the owner can change this lock.");
         lock();
-        refused("§cOnly the owner can change this lock.");
+        refused("Only the owner can change this lock.");
         lock(new Lock(theirs, LockState.PRIVATE, null));
-        refused("§cOnly the owner can change this lock.");
+        refused("Only the owner can change this lock.");
         factions.guilds.member(other, "inc", "realm").member(me, "inc", "realm");
         lock(new Lock(mine, LockState.GUILD, "inc"));
-        refused("§cThis belongs to a guild. Only the guild's leader can change its lock.");
+        refused("This belongs to a guild. Only the guild's leader can change its lock.");
         lock(new Lock(mine, LockState.FACTION, "realm"));
-        refused("§cThis belongs to a faction. Only the faction's leader can change its lock.");
+        refused("This belongs to a faction. Only the faction's leader can change its lock.");
         lock(new Lock(mine, LockState.PRIVATE, null), new Lock(theirs, LockState.PRIVATE, null));
-        refused("§cOnly the owner can change this lock.");
+        refused("Only the owner can change this lock.");
         when(player.hasPermission("thievery.admin")).thenReturn(true);
-        refused("§c" + LockMenu.DIVERGED);
+        refused("The halves of this chest have different owners. Use /thievery locks setowner first.");
         lock(new Lock(LockOwner.unreadable(), LockState.PRIVATE, null));
-        refused("§c" + LockMenu.UNREADABLE);
+        refused("This lock's record is unreadable. Use /thievery locks setowner to replace it.");
         LockGuard.enter("test");
-        refused("§cLocks are starting up. Try again shortly.");
+        refused("Starting up | Locks will be ready shortly");
     }
 
     @Test
@@ -258,9 +260,9 @@ class LockMenuTest {
         change.run();
         click(player, menu, PUBLIC);
         assertTrue(written.isEmpty());
-        verify(player).sendMessage("§cThis lock has changed. Try again.");
+        Said.once(player, "This lock has changed. Try again");
         undo.run();
-        clearInvocations(player);
+        clearInvocations(player); Said.clear();
     }
 
     @Test

@@ -10,9 +10,12 @@ import net.tfminecraft.thievery.player.InventoryManager;
 import net.tfminecraft.thievery.player.RiskSetService;
 import net.tfminecraft.thievery.category.ItemValue;
 import net.tfminecraft.thievery.key.KeychainHandler;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import net.tfminecraft.thievery.player.TraitChecker;
 import net.tfminecraft.thievery.owner.LockGuard;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.tlibs.feedback.MessageType;
+import net.tfminecraft.tlibs.feedback.Channel;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -51,57 +54,51 @@ public class CommandManager implements CommandExecutor, TabCompleter {
         this.lockAdminCommand = lockAdminCommand;
     }
 
-    private static void msg(CommandSender sender, String raw) {
-        sender.sendMessage(ThieveryTexts.msg(raw));
-    }
-
     // Existing configuration identifies offline profiles by player name, not UUID.
     @SuppressWarnings("deprecation")
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length >= 1 && args[0].equalsIgnoreCase("dismissfactionlock")) {
             if (!(sender instanceof Player player)) {
-                msg(sender, ThieveryTexts.ERROR + "This command can only be used by players.");
+                Texts.error(sender, "general.players-only");
                 return true;
             }
             FactionLockTutorial.dismiss(player);
-            msg(player, ThieveryTexts.SUCCESS + "Got it.");
+            Texts.success(player, "lock.faction-warning-dismissed");
             return true;
         }
 
         if (args.length >= 1 && args[0].equalsIgnoreCase("itemvalue")) {
             if (!sender.hasPermission("thievery.admin")) {
-                msg(sender, ThieveryTexts.ERROR + "You don't have permission to use this command.");
+                Texts.error(sender, "general.no-permission");
                 return true;
             }
             if (!(sender instanceof Player player)) {
-                msg(sender, ThieveryTexts.ERROR + "This command can only be used by players.");
+                Texts.error(sender, "general.players-only");
                 return true;
             }
             ItemStack item = player.getInventory().getItemInMainHand();
-            for (String line : ItemValue.buildReport(item)) {
-                player.sendMessage(line);
-            }
+            ItemValue.buildReport(item).forEach(line -> line.send(player));
             return true;
         }
 
         if (args.length >= 1 && args[0].equalsIgnoreCase("reload")) {
             if (!sender.hasPermission("thievery.admin")) {
-                msg(sender, ThieveryTexts.ERROR + "You don't have permission to use this command.");
+                Texts.error(sender, "general.no-permission");
                 return true;
             }
             if (sender instanceof Player player) {
                 Thievery.getInstance().reloadMessage(player);
             } else {
                 Thievery.getInstance().reload();
-                msg(sender, ThieveryTexts.SUCCESS + "[Thievery] " + ThieveryTexts.WARN + "Reloaded.");
+                Texts.staff(sender, "staff.reloaded");
             }
             return true;
         }
 
         if (args.length >= 1 && args[0].equalsIgnoreCase("allowance")) {
             if (!sender.hasPermission("thievery.admin")) {
-                msg(sender, ThieveryTexts.ERROR + "You don't have permission to use this command.");
+                Texts.error(sender, "general.no-permission");
                 return true;
             }
             AllowanceCommand.handle(sender, Arrays.copyOfRange(args, 1, args.length));
@@ -115,64 +112,58 @@ public class CommandManager implements CommandExecutor, TabCompleter {
 
         if (args.length >= 2 && args[0].equalsIgnoreCase("resetcooldowns")) {
             if (!sender.hasPermission("thievery.admin")) {
-                msg(sender, ThieveryTexts.ERROR + "You don't have permission to use this command.");
+                Texts.error(sender, "general.no-permission");
                 return true;
             }
             if (LockGuard.guarded()) {
                 // Cooldowns live in the lock files, which stay frozen until locks are ready.
-                msg(sender, ThieveryTexts.ERROR + LockGuard.STARTING);
+                Texts.get("general.locks-starting", MessageType.DENIED).on(Channel.CHAT).send(sender);
                 return true;
             }
             if (args[1].equalsIgnoreCase("all")) {
                 cooldownResetService.resetAll();
-                msg(sender, ThieveryTexts.SUCCESS + "[Thievery] Reset cooldowns for " + ThieveryTexts.WARN
-                        + "all players" + ThieveryTexts.SUCCESS + ".");
+                Texts.staff(sender, "staff.cooldowns-reset", Arg.text("player", Texts.plain("staff.everyone")));
                 return true;
             }
             OfflinePlayer target = Bukkit.getOfflinePlayer(args[1]);
             cooldownResetService.resetForPlayer(target.getUniqueId());
-            msg(sender, ThieveryTexts.SUCCESS + "[Thievery] Reset cooldowns for " + ThieveryTexts.WARN
-                    + CooldownResetService.resolveTargetName(args[1]) + ThieveryTexts.SUCCESS + ".");
+            Texts.staff(sender, "staff.cooldowns-reset",
+                    Arg.text("player", CooldownResetService.resolveTargetName(args[1])));
             return true;
         }
 
         if (args.length >= 3 && args[0].equalsIgnoreCase("setrisk")) {
             if (!sender.hasPermission("thievery.admin")) {
-                msg(sender, ThieveryTexts.ERROR + "You don't have permission to use this command.");
+                Texts.error(sender, "general.no-permission");
                 return true;
             }
             double risk;
             try {
                 risk = Double.parseDouble(args[2]);
             } catch (NumberFormatException e) {
-                msg(sender, ThieveryTexts.ERROR + "[Thievery] Invalid risk value. Use a number from "
-                        + ThieveryTexts.WARN + "0.0 " + ThieveryTexts.ERROR + "to " + ThieveryTexts.WARN + "1.0"
-                        + ThieveryTexts.ERROR + ".");
+                Texts.error(sender, "staff.risk-invalid");
                 return true;
             }
             if (!Double.isFinite(risk) || risk < 0.0 || risk > 1.0) {
-                msg(sender, ThieveryTexts.ERROR + "[Thievery] Risk must be between " + ThieveryTexts.WARN + "0.0 "
-                        + ThieveryTexts.ERROR + "and " + ThieveryTexts.WARN + "1.0" + ThieveryTexts.ERROR + ".");
+                Texts.error(sender, "staff.risk-range");
                 return true;
             }
             if (args[1].equalsIgnoreCase("all")) {
                 riskSetService.setForAll(risk);
-                msg(sender, ThieveryTexts.SUCCESS + "[Thievery] Set risk to " + ThieveryTexts.WARN
-                        + RiskSetService.formatRisk(risk) + " " + ThieveryTexts.SUCCESS + "for " + ThieveryTexts.WARN
-                        + "all players" + ThieveryTexts.SUCCESS + ".");
+                Texts.staff(sender, "staff.risk-set", Arg.text("risk", RiskSetService.formatRisk(risk)),
+                        Arg.text("player", Texts.plain("staff.everyone")));
                 return true;
             }
             OfflinePlayer target = Bukkit.getOfflinePlayer(args[1]);
             riskSetService.setForPlayer(target.getUniqueId(), risk);
-            msg(sender, ThieveryTexts.SUCCESS + "[Thievery] Set risk to " + ThieveryTexts.WARN
-                    + RiskSetService.formatRisk(risk) + " " + ThieveryTexts.SUCCESS + "for " + ThieveryTexts.WARN
-                    + CooldownResetService.resolveTargetName(args[1]) + ThieveryTexts.SUCCESS + ".");
+            Texts.staff(sender, "staff.risk-set", Arg.text("risk", RiskSetService.formatRisk(risk)),
+                    Arg.text("player", CooldownResetService.resolveTargetName(args[1])));
             return true;
         }
 
         if (args.length >= 1 && args[0].equalsIgnoreCase("clearclues")) {
             if (!(sender instanceof Player player)) {
-                msg(sender, ThieveryTexts.ERROR + "This command can only be used by players.");
+                Texts.error(sender, "general.players-only");
                 return true;
             }
             if (args.length == 2 && args[1].equalsIgnoreCase("cancel")) clearCluesManager.cancelTarget(player);
@@ -181,34 +172,20 @@ public class CommandManager implements CommandExecutor, TabCompleter {
         }
 
         if (!(sender instanceof Player player)) {
-            msg(sender, ThieveryTexts.ERROR + "This command can only be used by players.");
+            Texts.error(sender, "general.players-only");
             return true;
         }
 
         if (args.length == 0) {
             if (player.hasPermission("thievery.admin")) {
-                msg(player, ThieveryTexts.WARN + "/thievery feedback " + ThieveryTexts.MUTED + "- Toggle feedback alerts");
-                msg(player, ThieveryTexts.WARN + "/thievery reload " + ThieveryTexts.MUTED + "- Reload plugin config");
-                msg(player, ThieveryTexts.WARN + "/thievery resetcooldowns <player|all> "
-                        + ThieveryTexts.MUTED + "- Reset thievery cooldowns");
-                msg(player, ThieveryTexts.WARN + "/thievery setrisk <player|all> <0.0-1.0> "
-                        + ThieveryTexts.MUTED + "- Set thievery risk level");
-                msg(player, ThieveryTexts.WARN + "/thievery itemvalue " + ThieveryTexts.MUTED + "- Inspect held item steal value");
-                msg(player, ThieveryTexts.WARN + "/thievery keychain " + ThieveryTexts.MUTED + "- Get an empty keychain");
-                msg(player, ThieveryTexts.WARN + "/thievery testpick [pocket] " + ThieveryTexts.MUTED
-                        + "- Test-pick the container you look at, or a pocket");
-                msg(player, ThieveryTexts.WARN + "/thievery locks quarantine " + ThieveryTexts.MUTED
-                        + "- List locks that need staff");
-                msg(player, ThieveryTexts.WARN + "/thievery locks setowner <character|uuid|server> " + ThieveryTexts.MUTED
-                        + "- Set the owner of the lock you look at");
+                Texts.list(player, "staff.help");
             }
             if (LockAdminCommand.canBulkUnlock(player)) {
-                msg(player, ThieveryTexts.WARN + "/thievery locks unlock <owner|faction> <target> [radius <blocks>] [dryrun] "
-                        + ThieveryTexts.MUTED + "- Bulk-unlock orphaned locks");
+                Texts.list(player, "staff.help-unlock");
             }
-            msg(player, ThieveryTexts.WARN + "/storage - Container locks and public storage controls");
-            msg(player, ThieveryTexts.WARN + "/thievery loadout " + ThieveryTexts.MUTED + "- Open thievery category loadout");
-            msg(player, ThieveryTexts.WARN + "/thievery clearclues " + ThieveryTexts.MUTED + "- Clear clues on a door or container");
+            Texts.list(player, "command.storage");
+            Texts.list(player, "command.loadout");
+            Texts.list(player, "command.clearclues");
             return true;
         }
 
@@ -228,20 +205,19 @@ public class CommandManager implements CommandExecutor, TabCompleter {
 
         if (args[0].equalsIgnoreCase("feedback")) {
             if (!player.hasPermission("thievery.admin")) {
-                msg(player, ThieveryTexts.ERROR + "You don't have permission to use this command.");
+                Texts.error(player, "general.no-permission");
                 return true;
             }
             UUID uuid = player.getUniqueId();
             boolean current = containerManager.getFeedbackState(uuid);
             containerManager.setFeedbackState(uuid, !current);
-            msg(player, ThieveryTexts.WARN + "[Thievery] Feedback "
-                    + (!current ? ThieveryTexts.SUCCESS + "enabled" : ThieveryTexts.ERROR + "disabled"));
+            Texts.staff(player, current ? "staff.feedback-off" : "staff.feedback-on");
             return true;
         }
 
         if (args[0].equalsIgnoreCase("keychain")) {
             if (!player.hasPermission("thievery.admin")) {
-                msg(player, ThieveryTexts.ERROR + "You don't have permission to use this command.");
+                Texts.error(player, "general.no-permission");
                 return true;
             }
             ItemStack keychain = KeychainHandler.createKeychain();
@@ -249,30 +225,30 @@ public class CommandManager implements CommandExecutor, TabCompleter {
             if (!leftovers.isEmpty()) {
                 player.getWorld().dropItemNaturally(player.getLocation(), keychain);
             }
-            msg(player, ThieveryTexts.SUCCESS + "[Thievery] " + ThieveryTexts.WARN + "Keychain given.");
+            Texts.staff(player, "staff.keychain");
             return true;
         }
 
         if (args[0].equalsIgnoreCase("testpick")) {
             if (!player.hasPermission("thievery.admin")) {
-                msg(player, ThieveryTexts.ERROR + "You don't have permission to use this command.");
+                Texts.error(player, "general.no-permission");
                 return true;
             }
             if (args.length >= 2 && args[1].equalsIgnoreCase("pocket")) {
                 // No mark: the ring plays on its own and nothing opens.
                 Thievery.getInstance().getLockMinigameManager().startPickpocket(player, null,
-                        () -> msg(player, ThieveryTexts.SUCCESS + "[Thievery] " + ThieveryTexts.WARN + "Pocket picked."));
+                        () -> Texts.staff(player, "staff.pocket-picked"));
                 return true;
             }
             if (args.length >= 2) {
-                msg(player, ThieveryTexts.ERROR + "Usage: " + ThieveryTexts.WARN + "/thievery testpick [pocket]");
+                Texts.usage(player, "staff.testpick-usage");
                 return true;
             }
             containerManager.testPick(player, player.getTargetBlockExact(5));
             return true;
         }
 
-        msg(player, ThieveryTexts.ERROR + "Unknown subcommand. Try " + ThieveryTexts.WARN + "/thievery loadout");
+        Texts.error(player, "command.unknown");
         return true;
     }
 

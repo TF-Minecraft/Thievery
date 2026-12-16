@@ -3,6 +3,7 @@ package net.tfminecraft.thievery.category;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import net.tfminecraft.tlibs.feedback.Message;
 import java.lang.reflect.Field;
 import java.util.*;
 
@@ -126,7 +127,7 @@ class ItemValueTest {
     }
 
     private String report(ItemStack item) {
-        return String.join("\n", ItemValue.buildReport(item)).replaceAll("§.", "");
+        return String.join("\n", ItemValue.buildReport(item).stream().map(Message::plain).toList());
     }
 
     @Test
@@ -136,7 +137,7 @@ class ItemValueTest {
         categories.when(() -> CategoryHandler.resolveGgMatch(gun)).thenReturn(gunRef);
         categories.when(() -> CategoryHandler.resolveItemWeight(gun)).thenReturn(3.0);
         assertTrue(report(gun).contains("Craft: gg_rifle_tier_2 (rifle tier 2)"));
-        assertTrue(report(gun).replaceAll(" +", " ").contains("Category base 3.00"));
+        assertTrue(report(gun).replaceAll(" +", " ").contains("Category base: 3.00"));
 
         magic.when(() -> MagicCraftRef.parse("magic_staff_tier_2")).thenCallRealMethod();
         MagicCraftRef staffRef = MagicCraftRef.parse("magic_staff_tier_2").orElseThrow();
@@ -145,7 +146,7 @@ class ItemValueTest {
         categories.when(() -> CategoryHandler.resolveItemWeight(staff)).thenReturn(4.0);
         magic.when(() -> MagicCraftRef.fromItem(staff)).thenReturn(Optional.of(staffRef));
         assertTrue(report(staff).contains("Craft: magic_staff_tier_2 (staff tier 2)"));
-        assertTrue(report(staff).replaceAll(" +", " ").contains("Category base 4.00"));
+        assertTrue(report(staff).replaceAll(" +", " ").contains("Category base: 4.00"));
     }
 
     @Test
@@ -295,8 +296,8 @@ class ItemValueTest {
         assertTrue(report.contains("Category: weapons"));
         assertTrue(report.contains("Recipe: recipe (weapons)"));
         assertTrue(report.contains("iron ×3"));
-        assertTrue(report.contains("Quality: Polished steel  →  +25%"));
-        assertTrue(report.contains("Quality extra  →  1.50"));
+        assertTrue(report.contains("Quality: Polished steel → +25%"));
+        assertTrue(report.contains("Quality extra → 1.50"));
         assertTrue(report.contains("Per item: 7.50"));
     }
 
@@ -335,7 +336,7 @@ class ItemValueTest {
         bridge.when(() -> ThieveryBridge.readProvenance(item)).thenReturn(provenance);
         String report = report(item);
         assertTrue(report.contains("Alloy steel ×2"));
-        assertTrue(report.contains("Quality: damaged  →  -12.5%"));
+        assertTrue(report.contains("Quality: damaged → -12.5%"));
         assertTrue(report.contains("Per item: 7.00"));
         bridge.when(() -> ThieveryBridge.readProvenance(item)).thenReturn(provenance("tempered", new CraftInput("alloy", "steel", 1, 1)));
         assertFalse(report(item).contains("Quality extra"));
@@ -435,7 +436,7 @@ class ItemValueTest {
         clues.when(() -> ClueChecker.isClueItem(paper)).thenReturn(false);
         String ordinary = report(paper);
         assertTrue(ordinary.contains("Categories: none (uncategorized)"));
-        assertTrue(ordinary.contains("No category match - using default_item_value"));
+        assertTrue(ordinary.contains("No category match, using default_item_value"));
         assertTrue(ordinary.contains("Amount: 3"));
         assertTrue(ordinary.contains("Stack total (×3): 0.30"));
         money.when(() -> DenarMoney.isMoney(paper)).thenReturn(true);
@@ -502,7 +503,7 @@ class ItemValueTest {
         meta.setItems(List.of(diamonds));
         bundle.setItemMeta(meta);
         String report = report(bundle);
-        assertTrue(report.contains("DIAMOND ×3  →  6.00"));
+        assertTrue(report.contains("DIAMOND ×3 → 6.00"));
         assertTrue(report.contains("Bundle shell: 1.00"));
         assertTrue(report.contains("Contents: 6.00"));
         assertTrue(report.contains("Total: 7.00"));
@@ -526,7 +527,7 @@ class ItemValueTest {
         categories.when(() -> CategoryHandler.resolveItemWeight(infused)).thenReturn(8.0);
         assertEquals(13.0, ItemValue.compute(infused), 1e-12);
         String report = report(infused);
-        assertTrue(report.replaceAll(" +", " ").contains("Infusion ticket share 5.00"));
+        assertTrue(report.replaceAll(" +", " ").contains("Infusion ticket share: 5.00"));
         assertTrue(report.contains("ticket 50.00 / 10 gems"));
         assertTrue(report.contains("Per item: 13.00"));
         assertTrue(report.contains("Stack total (×3): 39.00"));
@@ -578,7 +579,7 @@ class ItemValueTest {
         assertEquals(0.1 + 37 + 1 + 1, ItemValue.compute(sword), 1e-12);
         String report = report(sword);
         assertTrue(report.contains("m.gemstones.ruby (infused: +5.00 ticket share)"));
-        assertTrue(report.replaceAll(" +", " ").contains("Socketed gems 39.00"));
+        assertTrue(report.replaceAll(" +", " ").contains("Socketed gems: 39.00"));
         assertTrue(report.contains("Per item: 39.10"));
         assertFalse(report.contains("Infusion ticket share"), "the sword itself is not an infused gem");
     }

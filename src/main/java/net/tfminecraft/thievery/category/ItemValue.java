@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 import org.bukkit.entity.Player;
@@ -35,14 +34,16 @@ import net.tfminecraft.thievery.steal.StealGui;
 import net.tfminecraft.thievery.steal.StealItemDisplay;
 import net.tfminecraft.thievery.clue.ClueChecker;
 import net.tfminecraft.thievery.steal.StealTakeHandler;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.tlibs.feedback.Message;
+import net.tfminecraft.tlibs.feedback.MessageType;
+import java.util.Arrays;
 
 public final class ItemValue {
 
     private ItemValue() {
     }
-
-
 
     public static double compute(ItemStack item) {
         if (item == null || item.getType().isAir()) {
@@ -200,7 +201,6 @@ public final class ItemValue {
                 ? Cache.infusedGemShare() : 0;
     }
 
-
     public static boolean hasType(ItemStack item) {
         if (item == null || item.getType().isAir()) {
             return false;
@@ -313,8 +313,8 @@ public final class ItemValue {
             if (!CategoryHandler.canRevealItem(thiefData, inner)) {
                 continue;
             }
-            lore.add(ThieveryTexts.formatDisplay(ThieveryTexts.WHITE + "- " + StringFormatter.getName(inner)
-                    + " " + ThieveryTexts.MUTED + "x" + inner.getAmount()));
+            lore.add(Texts.legacy("steal.content", Texts.name("item", StringFormatter.getName(inner)),
+                    Arg.text("amount", inner.getAmount())));
         }
         return lore;
     }
@@ -666,40 +666,34 @@ public final class ItemValue {
         }
     }
 
-    private static final String DIVIDER = ThieveryTexts.DARK + "§m" + repeat('─', 28);
-    private static final String HEADER = ThieveryTexts.DARK + "§m" + repeat('━', 28);
-
-
-    public static List<String> buildReport(ItemStack item) {
-        List<String> lines = new ArrayList<>();
-        lines.add(ThieveryTexts.formatDisplay(HEADER));
-        lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.ACCENT + "§lItem Value Inspector"));
-        lines.add(ThieveryTexts.formatDisplay(HEADER));
+    public static List<Message> buildReport(ItemStack item) {
+        List<Message> lines = new ArrayList<>();
+        lines.add(text("report.header"));
 
         if (item == null || item.getType().isAir()) {
-            lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.ERROR + "No item in hand."));
-            lines.add(ThieveryTexts.formatDisplay(HEADER));
+            lines.add(text("report.no-item"));
+            lines.add(text("report.line"));
             return lines;
         }
 
         if (ClueChecker.isClueItem(item)) {
-            lines.add(line("Item", StringFormatter.getName(item)));
-            lines.add(line("Path", pathOf(item)));
-            lines.add(ThieveryTexts.formatDisplay(DIVIDER));
-            lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "Clue items are never stealable."));
-            lines.add(valueLine("Total", 0));
-            lines.add(ThieveryTexts.formatDisplay(HEADER));
+            lines.add(text("report.item", Texts.name("value", StringFormatter.getName(item))));
+            lines.add(text("report.path", Arg.text("value", pathOf(item))));
+            lines.add(text("report.line"));
+            lines.add(text("report.clue-item"));
+            lines.add(value("report.total", 0));
+            lines.add(text("report.line"));
             return lines;
         }
 
         if (ItemValue.isBundle(item)) {
             appendBundleReport(lines, item);
-            lines.add(ThieveryTexts.formatDisplay(HEADER));
+            lines.add(text("report.line"));
             return lines;
         }
 
         appendItemHeader(lines, item);
-        lines.add(ThieveryTexts.formatDisplay(DIVIDER));
+        lines.add(text("report.line"));
 
         double categoryBase = appendCategorySection(lines, item);
         double composition = appendCompositionSection(lines, item);
@@ -713,24 +707,25 @@ public final class ItemValue {
             perItem = computed;
         }
 
-        lines.add(ThieveryTexts.formatDisplay(DIVIDER));
-        lines.add(totalLine("Per item", perItem));
+        lines.add(text("report.line"));
+        lines.add(value("report.per-item", perItem));
         if (item.getAmount() > 1) {
-            lines.add(totalLine("Stack total (×" + item.getAmount() + ")", perItem * item.getAmount()));
+            lines.add(value("report.stack-total", perItem * item.getAmount(),
+                    Arg.text("amount", item.getAmount())));
         }
-        lines.add(ThieveryTexts.formatDisplay(HEADER));
+        lines.add(text("report.line"));
         return lines;
     }
 
-    private static void appendBundleReport(List<String> lines, ItemStack bundle) {
+    private static void appendBundleReport(List<Message> lines, ItemStack bundle) {
         appendItemHeader(lines, bundle);
-        lines.add(ThieveryTexts.formatDisplay(DIVIDER));
-        lines.add(sectionTitle("Bundle", CategoryHandler.getPerItemValue(bundle)));
+        lines.add(text("report.line"));
+        lines.add(value("report.bundle", CategoryHandler.getPerItemValue(bundle)));
 
         BundleMeta meta = (BundleMeta) bundle.getItemMeta();
         if (!meta.hasItems()) {
-            lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  Empty bundle shell only."));
-            lines.add(totalLine("Total", CategoryHandler.getTotalValue(bundle)));
+            lines.add(text("report.bundle-empty"));
+            lines.add(value("report.grand-total", CategoryHandler.getTotalValue(bundle)));
             return;
         }
 
@@ -738,29 +733,27 @@ public final class ItemValue {
         for (ItemStack inner : meta.getItems()) {
             double innerValue = CategoryHandler.getPerItemValue(inner) * inner.getAmount();
             innerTotal += innerValue;
-            lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  • " + ThieveryTexts.WHITE
-                    + StringFormatter.getName(inner) + ThieveryTexts.MUTED + " ×" + inner.getAmount()
-                    + ThieveryTexts.MUTED + "  →  " + ThieveryTexts.ACCENT
-                    + StealItemDisplay.formatValue(innerValue)));
+            lines.add(value("report.bundle-item", innerValue, Texts.name("item", StringFormatter.getName(inner)),
+                    Arg.text("amount", inner.getAmount())));
         }
         double shell = CategoryHandler.getPerItemValue(bundle);
-        lines.add(ThieveryTexts.formatDisplay(DIVIDER));
-        lines.add(valueLine("Bundle shell", shell));
-        lines.add(valueLine("Contents", innerTotal));
-        lines.add(totalLine("Total", shell + innerTotal));
+        lines.add(text("report.line"));
+        lines.add(value("report.bundle-shell", shell));
+        lines.add(value("report.bundle-contents", innerTotal));
+        lines.add(value("report.grand-total", shell + innerTotal));
     }
 
-    private static void appendItemHeader(List<String> lines, ItemStack item) {
-        lines.add(line("Item", StringFormatter.getName(item)));
-        lines.add(line("Path", pathOf(item)));
-        lines.add(line("Type", itemTypeLabel(item)));
+    private static void appendItemHeader(List<Message> lines, ItemStack item) {
+        lines.add(text("report.item", Texts.name("value", StringFormatter.getName(item))));
+        lines.add(text("report.path", Arg.text("value", pathOf(item))));
+        lines.add(text("report.type", Arg.text("value", itemTypeLabel(item))));
         if (item.getAmount() > 1) {
-            lines.add(line("Amount", String.valueOf(item.getAmount())));
+            lines.add(text("report.amount", Arg.text("value", item.getAmount())));
         }
         appendMatchingCategories(lines, item);
     }
 
-    private static void appendMatchingCategories(List<String> lines, ItemStack item) {
+    private static void appendMatchingCategories(List<Message> lines, ItemStack item) {
         String primaryId = CategoryHandler.resolveBestEntry(item)
                 .map(resolved -> resolved.category().getId())
                 .orElse(null);
@@ -769,21 +762,19 @@ public final class ItemValue {
             if (CategoryHandler.matches(category, item)) {
                 String id = category.getId();
                 if (id.equals(primaryId)) {
-                    id = id + " (primary)";
+                    id = Texts.plain("report.primary", Arg.text("category", id));
                 }
                 matches.add(id);
             }
         }
         if (matches.isEmpty()) {
-            lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "Categories: "
-                    + ThieveryTexts.WHITE + "none (uncategorized)"));
+            lines.add(text("report.no-categories"));
         } else {
-            lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "Categories: "
-                    + ThieveryTexts.INFO + String.join(ThieveryTexts.MUTED + ", " + ThieveryTexts.INFO, matches)));
+            lines.add(text("report.categories", Arg.text("value", String.join(", ", matches))));
         }
     }
 
-    private static double appendCategorySection(List<String> lines, ItemStack item) {
+    private static double appendCategorySection(List<Message> lines, ItemStack item) {
         ItemCategory category = CategoryHandler.resolveCategory(item);
         AcCraftRef crafted = CategoryHandler.resolveCraftedMatch(item);
         GgCraftRef gg = CategoryHandler.resolveGgMatch(item);
@@ -793,58 +784,52 @@ public final class ItemValue {
 
         if (category == null && crafted == null && gg == null && magic == null) {
             if (compositionOnly) {
-                lines.add(sectionTitle("Category match", 0));
-                lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED
-                        + "  Slug weight ignored - value is composition below"));
+                lines.add(value("report.category-match", 0));
+                lines.add(text("report.weight-ignored"));
                 return 0;
             }
-            lines.add(sectionTitle("Category base", Cache.defaultItemValue));
-            lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  No category match - using default_item_value"));
+            lines.add(value("report.category-base", Cache.defaultItemValue));
+            lines.add(text("report.default-value"));
             return Cache.defaultItemValue;
         }
 
-        lines.add(sectionTitle(compositionOnly ? "Category match" : "Category base", base));
+        lines.add(value(compositionOnly ? "report.category-match" : "report.category-base", base));
         if (category != null) {
-            lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  Category: " + ThieveryTexts.INFO + category.getId()));
+            lines.add(text("report.category", Arg.text("value", category.getId())));
         }
         if (crafted != null) {
-            lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  Craft: " + ThieveryTexts.INFO
-                    + crafted.getRawId() + ThieveryTexts.MUTED + " ("
-                    + crafted.getStatTemplate() + " tier " + crafted.getTier() + ")"));
+            lines.add(text("report.craft", Arg.text("id", crafted.getRawId()),
+                    Arg.text("kind", crafted.getStatTemplate()), Arg.text("tier", crafted.getTier())));
         }
         if (gg != null) {
-            lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  Craft: " + ThieveryTexts.INFO
-                    + gg.getRawId() + ThieveryTexts.MUTED + " ("
-                    + gg.getGunType() + " tier " + gg.getTier() + ")"));
+            lines.add(text("report.craft", Arg.text("id", gg.getRawId()),
+                    Arg.text("kind", gg.getGunType()), Arg.text("tier", gg.getTier())));
         }
         if (magic != null) {
-            lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  Craft: " + ThieveryTexts.INFO
-                    + magic.getRawId() + ThieveryTexts.MUTED + " ("
-                    + magic.getGearType() + " tier " + magic.getTier() + ")"));
+            lines.add(text("report.craft", Arg.text("id", magic.getRawId()),
+                    Arg.text("kind", magic.getGearType()), Arg.text("tier", magic.getTier())));
         }
         if (compositionOnly) {
-            lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED
-                    + "  Slug weight ignored - value is composition below"));
+            lines.add(text("report.weight-ignored"));
         }
         return base;
     }
 
-    private static double appendAuraSection(List<String> lines, ItemStack item, double slugBase) {
+    private static double appendAuraSection(List<Message> lines, ItemStack item, double slugBase) {
         if (MagicCraftRef.fromItem(item).isEmpty()) {
             return 0;
         }
         int band = MagicCraftRef.highestAuraBand(item);
         double percent = Cache.auraPercent(band);
         double extra = slugBase * percent;
-        lines.add(ThieveryTexts.formatDisplay(DIVIDER));
-        lines.add(sectionTitle("Aura " + auraNumeral(band), extra));
-        lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  Aura "
-                + ThieveryTexts.WHITE + auraNumeral(band)
-                + ThieveryTexts.MUTED + "  →  " + ThieveryTexts.ACCENT + formatPercent(percent)));
+        lines.add(text("report.line"));
+        lines.add(value("report.aura", extra, Arg.text("band", auraNumeral(band))));
+        lines.add(text("report.aura-percent", Arg.text("band", auraNumeral(band)),
+                Arg.text("percent", formatPercent(percent))));
         return extra;
     }
 
-    private static double appendCompositionSection(List<String> lines, ItemStack item) {
+    private static double appendCompositionSection(List<Message> lines, ItemStack item) {
         if (MagicCraftRef.fromItem(item).isPresent()) {
             return 0;
         }
@@ -865,40 +850,38 @@ public final class ItemValue {
         return 0;
     }
 
-    private static double appendAlloyAc(List<String> lines, Alloy alloy) {
-        lines.add(ThieveryTexts.formatDisplay(DIVIDER));
+    private static double appendAlloyAc(List<Message> lines, Alloy alloy) {
+        lines.add(text("report.line"));
         AlloyRecipe recipe = alloy.getData() != null ? alloy.getData().getRecipe() : null;
         double total = compositionForAlloy(alloy);
 
-        lines.add(sectionTitle("Alloy", total));
-        lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  Alloy: " + ThieveryTexts.WHITE + alloy.getId()));
+        lines.add(value("report.alloy", total));
+        lines.add(text("report.alloy-id", Arg.text("value", alloy.getId())));
         if (recipe != null) {
             Ingredient base = ThieveryBridge.getIngredientById(recipe.getBaseId());
             if (base != null) {
-                lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  • Base " + ThieveryTexts.WHITE
-                        + recipe.getBaseId() + ThieveryTexts.MUTED + "  →  " + ThieveryTexts.ACCENT
-                        + StealItemDisplay.formatValue(categoryWeightForIngredient(base))));
+                lines.add(value("report.alloy-base", categoryWeightForIngredient(base),
+                        Arg.text("id", recipe.getBaseId())));
             }
             for (String catalystId : recipe.getCatalystIds()) {
                 Ingredient catalyst = ThieveryBridge.getIngredientById(catalystId);
                 if (catalyst != null) {
-                    lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  • Catalyst " + ThieveryTexts.WHITE
-                            + catalystId + ThieveryTexts.MUTED + "  →  " + ThieveryTexts.ACCENT
-                            + StealItemDisplay.formatValue(categoryWeightForIngredient(catalyst))));
+                    lines.add(value("report.alloy-catalyst", categoryWeightForIngredient(catalyst),
+                            Arg.text("id", catalystId)));
                 }
             }
         }
         return total;
     }
 
-    private static double appendCraftedAc(List<String> lines, CraftProvenance provenance) {
-        List<String> details = new ArrayList<>();
+    private static double appendCraftedAc(List<Message> lines, CraftProvenance provenance) {
+        List<Message> details = new ArrayList<>();
         double materials = 0;
 
         CraftingRecipe recipe = ThieveryBridge.getRecipeById(provenance.getRecipeId());
         if (recipe != null) {
-            details.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  Recipe: " + ThieveryTexts.WHITE
-                    + provenance.getRecipeId() + ThieveryTexts.MUTED + " (" + recipe.getCategoryId() + ")"));
+            details.add(text("report.recipe", Arg.text("id", provenance.getRecipeId()),
+                    Arg.text("category", recipe.getCategoryId())));
         }
 
         for (CraftInput input : provenance.getInputs()) {
@@ -908,18 +891,16 @@ public final class ItemValue {
                 if (ing != null) {
                     double part = categoryWeightForIngredient(ing) * input.getAmount();
                     materials += part;
-                    details.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  • " + ThieveryTexts.WHITE
-                            + input.getId() + " ×" + input.getAmount() + ThieveryTexts.MUTED + "  →  "
-                            + ThieveryTexts.ACCENT + StealItemDisplay.formatValue(part)));
+                    details.add(value("report.input", part, Arg.text("id", input.getId()),
+                            Arg.text("amount", input.getAmount())));
                 }
             } else if (kind.equals("alloy")) {
                 Alloy alloy = AlloyManager.getAlloyById(input.getId());
                 if (alloy != null) {
                     double part = compositionForAlloy(alloy) * input.getAmount();
                     materials += part;
-                    details.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  • Alloy " + ThieveryTexts.WHITE
-                            + input.getId() + " ×" + input.getAmount() + ThieveryTexts.MUTED + "  →  "
-                            + ThieveryTexts.ACCENT + StealItemDisplay.formatValue(part)));
+                    details.add(value("report.input-alloy", part, Arg.text("id", input.getId()),
+                            Arg.text("amount", input.getAmount())));
                 }
             }
         }
@@ -928,23 +909,22 @@ public final class ItemValue {
         Quality qualityDef = ThieveryBridge.getQualityById(provenance.getQualityId());
         if (qualityDef != null || percent != 0) {
             String label = qualityDef != null ? qualityDef.getName() : provenance.getQualityId();
-            details.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  Quality: " + ThieveryTexts.WHITE
-                    + label + ThieveryTexts.MUTED + "  →  " + ThieveryTexts.ACCENT + formatPercent(percent)));
+            details.add(text("report.quality", Texts.name("quality", label),
+                    Arg.text("percent", formatPercent(percent))));
         }
 
         double extra = materials * percent;
         double total = applyPercent(materials, percent);
-        lines.add(ThieveryTexts.formatDisplay(DIVIDER));
-        lines.add(sectionTitle("Crafted", total));
+        lines.add(text("report.line"));
+        lines.add(value("report.crafted", total));
         lines.addAll(details);
         if (extra != 0) {
-            lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  Quality extra  →  "
-                    + ThieveryTexts.ACCENT + StealItemDisplay.formatValue(extra)));
+            lines.add(value("report.quality-extra", extra));
         }
         return total;
     }
 
-    private static double appendGemSection(List<String> lines, ItemStack item) {
+    private static double appendGemSection(List<Message> lines, ItemStack item) {
         if (!ItemValue.hasType(item)) {
             return 0;
         }
@@ -954,7 +934,7 @@ public final class ItemValue {
         }
 
         java.util.Set<String> infused = InfusedGems.infusedSocketIds(item);
-        List<String> details = new ArrayList<>();
+        List<Message> details = new ArrayList<>();
         double total = 0;
         for (GemstoneData gem : sockets.getGems()) {
             String path = "m." + gem.getMMOItemType().toLowerCase(Locale.ROOT) + "." + gem.getMMOItemID().toLowerCase(Locale.ROOT);
@@ -969,33 +949,30 @@ public final class ItemValue {
             }
 
             ItemCategory gemCategory = probe != null ? CategoryHandler.resolveFirstMatch(probe) : null;
-            String categoryNote = gemCategory != null
-                    ? ThieveryTexts.MUTED + " [" + ThieveryTexts.INFO + gemCategory.getId() + ThieveryTexts.MUTED + "]"
-                    : ThieveryTexts.MUTED + " [default]";
-
-            details.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  • " + ThieveryTexts.WHITE + gemName
-                    + categoryNote + ThieveryTexts.MUTED + "  →  " + ThieveryTexts.ACCENT
-                    + StealItemDisplay.formatValue(gemValue)));
-            details.add(ThieveryTexts.formatDisplay(ThieveryTexts.DARK + "    " + path
-                    + (share > 0 ? " (infused: +" + StealItemDisplay.formatValue(share) + " ticket share)" : "")));
+            Arg gemLabel = Texts.name("gem", gemName);
+            details.add(gemCategory != null
+                    ? value("report.gem", gemValue, gemLabel, Arg.text("category", gemCategory.getId()))
+                    : value("report.gem-default", gemValue, gemLabel));
+            details.add(text(share > 0 ? "report.gem-path-infused" : "report.gem-path", Arg.text("path", path),
+                    Arg.text("share", StealItemDisplay.formatValue(share))));
         }
 
-        lines.add(ThieveryTexts.formatDisplay(DIVIDER));
-        lines.add(sectionTitle("Socketed gems", total));
+        lines.add(text("report.line"));
+        lines.add(value("report.gems", total));
         lines.addAll(details);
         return total;
     }
 
-    private static double appendInfusionSection(List<String> lines, ItemStack item) {
+    private static double appendInfusionSection(List<Message> lines, ItemStack item) {
         double share = InfusedGems.shareFor(item);
         if (share <= 0) {
             return 0;
         }
-        lines.add(ThieveryTexts.formatDisplay(DIVIDER));
-        lines.add(sectionTitle("Infusion ticket share", share));
-        lines.add(ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + "  Infused gem: ticket "
-                + StealItemDisplay.formatValue(Cache.infusedGemTicketValue) + " / "
-                + Cache.infusedGemsPerTicket + " gems"));
+        lines.add(text("report.line"));
+        lines.add(value("report.infusion", share));
+        lines.add(text("report.infusion-detail",
+                Arg.text("ticket", StealItemDisplay.formatValue(Cache.infusedGemTicketValue)),
+                Arg.text("gems", Cache.infusedGemsPerTicket)));
         return share;
     }
 
@@ -1006,53 +983,41 @@ public final class ItemValue {
     private static String itemTypeLabel(ItemStack item) {
         if (ThieveryBridge.isPluginReady()) {
             if (ThieveryBridge.readProvenance(item) != null) {
-                return "Crafted";
+                return Texts.plain("report.type-crafted");
             }
             if (ThieveryBridge.resolveAlloy(item) != null) {
-                return "Alloy";
+                return Texts.plain("report.type-alloy");
             }
             Ingredient ing = ThieveryBridge.resolveIngredient(item);
             if (ing != null) {
-                return "Material (" + ing.getIngredientData().getType().getId() + ")";
+                return Texts.plain("report.type-material",
+                        Arg.text("type", ing.getIngredientData().getType().getId()));
             }
         }
         if (ItemValue.hasType(item)) {
             var sockets = GemSocketsNbtEditor.getSockets(item);
             if (sockets != null && !sockets.getGems().isEmpty()) {
-                return "MMO Item (socketed)";
+                return Texts.plain("report.type-socketed");
             }
-            return "MMO Item";
+            return Texts.plain("report.type-mmo");
         }
         String path = pathOf(item);
         if (path.startsWith("m.")) {
-            return "MMO Item";
+            return Texts.plain("report.type-mmo");
         }
         if (path.startsWith("ia.")) {
-            return "ItemsAdder";
+            return Texts.plain("report.type-itemsadder");
         }
-        return "Vanilla / Other";
+        return Texts.plain("report.type-vanilla");
     }
 
-    private static String line(String label, String value) {
-        return ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + label + ": " + ThieveryTexts.WHITE + value);
+    private static Message text(String key, Arg... args) {
+        return Texts.get(key, MessageType.LIST, args);
     }
 
-    private static String sectionTitle(String label, double value) {
-        return ThieveryTexts.formatDisplay(ThieveryTexts.WARN + label + repeat(' ', Math.max(1, 18 - label.length()))
-                + ThieveryTexts.ACCENT + StealItemDisplay.formatValue(value));
-    }
-
-    private static String valueLine(String label, double value) {
-        return ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + label + ": " + ThieveryTexts.ACCENT
-                + StealItemDisplay.formatValue(value));
-    }
-
-    private static String totalLine(String label, double value) {
-        return ThieveryTexts.formatDisplay(ThieveryTexts.MUTED + label + ": §l" + ThieveryTexts.ACCENT
-                + StealItemDisplay.formatValue(value));
-    }
-
-    private static String repeat(char c, int count) {
-        return String.valueOf(c).repeat(count);
+    private static Message value(String key, double value, Arg... more) {
+        Arg[] args = Arrays.copyOf(more, more.length + 1);
+        args[more.length] = Arg.text("value", StealItemDisplay.formatValue(value));
+        return text(key, args);
     }
 }

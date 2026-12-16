@@ -2,6 +2,7 @@ package net.tfminecraft.thievery.door;
 
 import static net.tfminecraft.thievery.door.LockMenuClicks.pick;
 import static net.tfminecraft.thievery.testsupport.FactionFixture.co;
+import net.tfminecraft.tlibs.feedback.MessageType;
 import net.tfminecraft.thievery.owner.LockOwner;
 
 import net.tfminecraft.thievery.testsupport.FactionFixture;
@@ -11,6 +12,7 @@ import java.util.*;
 import net.tfminecraft.rpcharacters.grave.GraveManager;
 import net.tfminecraft.thievery.utils.ToolResolver;
 import net.tfminecraft.thievery.TestInventories;
+import net.tfminecraft.thievery.testsupport.Said;
 import net.tfminecraft.tlibs.character.*;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.*;
@@ -61,13 +63,13 @@ class ContainerManagerTest {
     @Test void openingUnclaimedContainerClaimsItButPrivateLocksRequireAccessOrStaff() {
         var block=block(0,Material.BARREL); var inventory=TestInventories.withHolderLookup(((Container)block.getState()).getInventory()); var event=open(inventory); manager.onInventoryOpen(event); assertEquals(co(player.getUniqueId()),data.get(block.getLocation()).getOwner()); verify(event,never()).setCancelled(true);
         var privateData=lock(block,UUID.randomUUID()); clearInvocations(storage); manager.onInventoryOpen(event); verify(event).setCancelled(true); verify(storage,never()).saveContainerData(any());
-        when(player.hasPermission("thievery.admin")).thenReturn(true); clearInvocations(event); manager.onInventoryOpen(event); verify(event,never()).setCancelled(true); verify(player).sendMessage("§cBypassing lock due to staff"); assertNotEquals(co(player.getUniqueId()),privateData.getOwner());
+        when(player.hasPermission("thievery.admin")).thenReturn(true); clearInvocations(event); manager.onInventoryOpen(event); verify(event,never()).setCancelled(true); Said.once(player, "Bypassing this lock as staff"); assertNotEquals(co(player.getUniqueId()),privateData.getOwner());
         var unrelated=open(mock(Inventory.class)); manager.onInventoryOpen(unrelated); verify(unrelated,never()).setCancelled(true);
         when(unrelated.getPlayer()).thenReturn(mock(HumanEntity.class)); manager.onInventoryOpen(unrelated);
     }
     @Test void rightClickAccessGuardDoesNotInterceptLockpickToolsOrNoncontainers() {
         var barrel=block(0,Material.BARREL); lock(barrel,UUID.randomUUID()); var event=interact(barrel,Action.RIGHT_CLICK_BLOCK); manager.onContainerRightClickAccessCheck(event); verify(event).setCancelled(true);
-        clearInvocations(event); when(player.hasPermission("thievery.admin")).thenReturn(true); manager.onContainerRightClickAccessCheck(event); verify(event,never()).setCancelled(true); verify(player,never()).sendMessage("§cBypassing lock due to staff");
+        clearInvocations(event); when(player.hasPermission("thievery.admin")).thenReturn(true); manager.onContainerRightClickAccessCheck(event); verify(event,never()).setCancelled(true); Said.times(0, player, "Bypassing this lock as staff");
         when(player.hasPermission("thievery.admin")).thenReturn(false); tools.when(()->ToolResolver.isLockpick(any())).thenReturn(true); manager.onContainerRightClickAccessCheck(event); verify(event,never()).setCancelled(true);
         tools.when(()->ToolResolver.isLockpick(any())).thenReturn(false); graves.when(()->GraveManager.get().isGrave(barrel)).thenReturn(true); manager.onContainerRightClickAccessCheck(event); verify(event,never()).setCancelled(true);
         for(var other:List.of(interact(barrel,Action.LEFT_CLICK_BLOCK),interact(null,Action.RIGHT_CLICK_BLOCK),interact(block(4,Material.STONE),Action.RIGHT_CLICK_BLOCK))) { manager.onContainerRightClickAccessCheck(other); verify(other,never()).setCancelled(true); }
@@ -82,14 +84,14 @@ class ContainerManagerTest {
         when(player.isSneaking()).thenReturn(true); var locked=lock(barrel,UUID.randomUUID()); manager.onShiftLeftClickContainer(event); verify(event).setCancelled(true); neverOpened();
         locked.setOwner(co(player.getUniqueId())); stage5Factions.guilds.member(player.getUniqueId(),"inc","realm");
         choose(barrel,LockState.FACTION); assertEquals(new Lock(co(player.getUniqueId()),LockState.FACTION,"realm"),locked.lock()); verify(storage).saveContainerData(locked); tutorial.verify(()->FactionLockTutorial.onLockState(player,LockState.FACTION));
-        clearInvocations(player);
+        clearInvocations(player); Said.clear();
         manager.onShiftLeftClickContainer(interact(barrel,Action.RIGHT_CLICK_BLOCK)); manager.onShiftLeftClickContainer(interact(null,Action.LEFT_CLICK_BLOCK)); manager.onShiftLeftClickContainer(interact(block(2,Material.STONE),Action.LEFT_CLICK_BLOCK));
         graves.when(()->GraveManager.get().isGrave(barrel)).thenReturn(true); manager.onShiftLeftClickContainer(event); neverOpened();
     }
     @Test void aContainerRemovedWhileItsMenuIsOpenIsNotWritten() {
         var barrel=block(0,Material.BARREL); lock(barrel,player.getUniqueId()); menu(barrel);
         barrel.setType(Material.AIR); pick(player,LockState.PUBLIC);
-        verify(player).sendMessage("§cThis lock has changed. Try again."); verify(storage,never()).saveContainerData(any());
+        Said.once(player, "This lock has changed. Try again"); verify(storage,never()).saveContainerData(any());
     }
     @Test void breakingDeniedContainerPreservesMetadataAndAllowedBreakDeletesIt() {
         var barrel=block(0,Material.BARREL); var locked=lock(barrel,UUID.randomUUID()); var event=new BlockBreakEvent(barrel,player); manager.onBlockBreak(event); assertTrue(event.isCancelled()); verify(storage,never()).deleteContainerData(any());
@@ -150,7 +152,7 @@ class ContainerManagerTest {
         manager.onInventoryClick(event);
 
         verifyNoInteractions(storage);
-        verify(player,never()).sendMessage(anyString());
+        Said.nothing(player);
         verify(event,never()).setCancelled(true);
     }
 
@@ -198,7 +200,7 @@ class ContainerManagerTest {
         var allowed=interact(chest.block(),Action.RIGHT_CLICK_BLOCK);
         manager.onContainerRightClickAccessCheck(allowed);
         verify(allowed,never()).setCancelled(true);
-        verify(player,never()).sendMessage("§cBypassing lock due to staff");
+        Said.times(0, player, "Bypassing this lock as staff");
         assertEquals(co(player.getUniqueId()),left.getOwner());
         assertEquals(rightOwner,right.getOwner());
         verify(storage,never()).saveContainerData(any());
@@ -231,7 +233,7 @@ class ContainerManagerTest {
         data.clear(); var right=new ContainerData(chest.right().getLocation(),co(player.getUniqueId())); right.setLockState(LockState.PRIVATE); data.put(right.getLocation(),right);
         manager.onInventoryOpen(event); assertEquals(co(player.getUniqueId()),data.get(chest.left().getLocation()).getOwner()); assertEquals(LockState.PRIVATE,data.get(chest.left().getLocation()).getLockState());
         var foreign=new ContainerData(chest.left().getLocation(),co(UUID.randomUUID())); foreign.setLockState(LockState.PRIVATE); data.put(foreign.getLocation(),foreign); clearInvocations(storage); manager.onInventoryOpen(event); verify(event).setCancelled(true); verify(storage,never()).saveContainerData(any());
-        when(player.hasPermission("thievery.admin")).thenReturn(true); clearInvocations(event); manager.onInventoryOpen(event); verify(event,never()).setCancelled(true); verify(player).sendMessage("§cBypassing lock due to staff");
+        when(player.hasPermission("thievery.admin")).thenReturn(true); clearInvocations(event); manager.onInventoryOpen(event); verify(event,never()).setCancelled(true); Said.once(player, "Bypassing this lock as staff");
         // Halves with different owners are never synced; the chest is listed for staff instead.
         assertNotEquals(foreign.getOwner(),right.getOwner()); verify(storage,never()).saveContainerData(any());
         assertEquals(List.of("containers-double 10 64 0 / containers-double 11 64 0"),net.tfminecraft.thievery.owner.LockQuarantine.snapshot().diverged());
@@ -262,38 +264,38 @@ class ContainerManagerTest {
         verify(leftOnly).closeInventory();
         verify(rightOnly).closeInventory();
         verify(shared).closeInventory();
-        left.setOwner(co(UUID.randomUUID())); right.setOwner(left.getOwner()); clearInvocations(player); menu(chest.block()); neverOpened();
+        left.setOwner(co(UUID.randomUUID())); right.setOwner(left.getOwner()); clearInvocations(player); Said.clear(); menu(chest.block()); neverOpened();
     }
     @Test void deniedPlayersHearHowTheLockBarsThemAndOnlyPickableChestsHintAtPicking() {
         var barrel=block(0,Material.BARREL); var locked=lock(barrel,UUID.randomUUID()); var inventory=TestInventories.withHolderLookup(((Container)barrel.getState()).getInventory());
         manager.onContainerRightClickAccessCheck(interact(barrel,Action.RIGHT_CLICK_BLOCK));
-        verify(player).sendMessage("§cIt's locked. Only its owner holds the key, though a steady hand and a pick might manage.");
+        Said.once(player, "Locked | Only its owner holds the key, though a steady hand and a pick might manage");
         locked.setLockState(LockState.GUILD); manager.onInventoryOpen(open(inventory));
-        verify(player).sendMessage("§cIt's sealed for members of its guild alone.");
+        Said.once(player, "Locked | It's sealed for members of its guild alone");
         locked.setLockState(LockState.FACTION); manager.onContainerRightClickAccessCheck(interact(barrel,Action.RIGHT_CLICK_BLOCK));
-        verify(player).sendMessage("§cIt's barred to all outside its faction.");
+        Said.once(player, "Locked | It's barred to all outside its faction");
         var saved=net.tfminecraft.thievery.cache.Parameters.excludedContainerMaterials;
         try {
             net.tfminecraft.thievery.cache.Parameters.excludedContainerMaterials=EnumSet.of(Material.BARREL); locked.setLockState(LockState.PRIVATE);
             manager.onInventoryOpen(open(inventory));
-            verify(player).sendMessage("§cIt's locked. Only its owner holds the key.");
+            assertEquals("Locked | Only its owner holds the key", Said.all(player).getLast());
         } finally { net.tfminecraft.thievery.cache.Parameters.excludedContainerMaterials=saved; }
     }
     @Test void mismatchedDoubleChestHalvesReportTheStricterLockThatBarsThePlayer() {
         var chest=doubleChest(); var left=lock(chest.block(),UUID.randomUUID()); var right=lock(chest.right().getBlock(),UUID.randomUUID());
         right.setLockState(LockState.GUILD); manager.onInventoryOpen(open(chest.inventory()));
         left.setLockState(LockState.FACTION); right.setLockState(LockState.PRIVATE); manager.onContainerRightClickAccessCheck(interact(chest.block(),Action.RIGHT_CLICK_BLOCK));
-        verify(player,times(2)).sendMessage("§cIt's locked. Only its owner holds the key, though a steady hand and a pick might manage.");
+        Said.times(2, player, "Locked | Only its owner holds the key, though a steady hand and a pick might manage");
         data.put(chest.left().getLocation(),new ContainerData(chest.left().getLocation())); right.setLockState(LockState.GUILD);
         manager.onInventoryOpen(open(chest.inventory()));
-        verify(player).sendMessage("§cIt's sealed for members of its guild alone.");
+        Said.once(player, "Locked | It's sealed for members of its guild alone");
     }
     @Test void staffSetForeignLocksWithoutTakingOwnershipOrShowingTheirTutorial() {
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         var barrel=block(0,Material.BARREL); UUID placer=MockBukkit.getMock().addPlayer("builder").getUniqueId(); var single=lock(barrel,placer);
         try(var log=mockStatic(LockStateLog.class)) { choose(barrel,LockState.PUBLIC); log.verify(()->LockStateLog.record(player,barrel.getLocation(),LockState.PUBLIC,true)); }
         assertEquals(new Lock(co(placer),LockState.PUBLIC,null),single.lock()); verify(storage).saveContainerData(single);
-        verify(player).sendMessage(argThat((String line) -> line.startsWith("§eStaff override: lock owned by Char-") && line.endsWith("(builder) is now Public.")));
+        assertTrue(Said.all(player).stream().anyMatch(line -> line.startsWith("Lock owned by Char-") && line.endsWith("(builder) is now Public.")));
         // Staff bind the recorded character's guild, never their own.
         stage5Factions.guilds.member(placer,"theirs","realm").member(player.getUniqueId(),"mine","other");
         var chest=doubleChest(); var left=new ContainerData(chest.left().getLocation()); data.put(left.getLocation(),left); var right=lock(chest.right().getBlock(),placer);
@@ -305,7 +307,7 @@ class ContainerManagerTest {
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         var barrel=block(0,Material.BARREL); data.put(barrel.getLocation(),new ContainerData(barrel.getLocation())); menu(barrel);
         menu(doubleChest().block()); neverOpened();
-        verify(player,times(2)).sendMessage("§cOnly the owner can change this lock.");
+        Said.times(2, player, "Only the owner can change this lock");
     }
     @Test void halvesWithDifferentOwnersCannotBeSetByEitherOwnerOrStaffAndAreListed() {
         var chest = doubleChest();
@@ -323,8 +325,8 @@ class ContainerManagerTest {
         assertEquals(co(player.getUniqueId()), left.getOwner());
         assertEquals(co(otherOwner), right.getOwner());
         verify(storage, never()).saveContainerData(any());
-        verify(player).sendMessage("§cOnly the owner can change this lock.");
-        verify(player).sendMessage(contains("halves of this chest have different owners"));
+        Said.once(player, "Only the owner can change this lock");
+        Said.once(player, "halves of this chest have different owners");
         assertEquals(1, net.tfminecraft.thievery.owner.LockQuarantine.snapshot().diverged().size());
     }
 
@@ -337,7 +339,7 @@ class ContainerManagerTest {
         assertEquals(new Lock(co(player.getUniqueId()), LockState.PUBLIC, null), left.lock());
         assertEquals(left.lock(), right.lock());
         stage5Factions.plays(player, UUID.randomUUID());
-        clearInvocations(player);
+        clearInvocations(player); Said.clear();
         menu(chest.block());
         neverOpened();
     }
@@ -350,7 +352,7 @@ class ContainerManagerTest {
         manager.onBlockBreak(denied);
 
         assertTrue(denied.isCancelled());
-        verify(player).sendMessage("§cIt's locked. Only its owner holds the key.");
+        Said.once(player, "Locked | Only its owner holds the key");
         locked.setOwner(co(player.getUniqueId()));
         BlockBreakEvent allowed = new BlockBreakEvent(chest, player);
         manager.onBlockBreak(allowed);
@@ -375,8 +377,8 @@ class ContainerManagerTest {
         var event=mock(InventoryClickEvent.class); when(event.getWhoClicked()).thenReturn(player); when(event.getInventory()).thenReturn(inventory); when(event.getClick()).thenReturn(ClickType.LEFT); when(event.getCurrentItem()).thenReturn(new ItemStack(Material.DIAMOND));
         try(var bukkit=mockStatic(Bukkit.class,CALLS_REAL_METHODS)) {
             bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of(staff,disabled,ordinary)); manager.onInventoryClick(event); manager.onInventoryClick(event);
-            var message=ArgumentCaptor.forClass(net.kyori.adventure.text.Component.class); verify(staff).sendMessage(message.capture()); assertTrue(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(message.getValue()).contains("thief is taking from a chest")); verify(disabled,never()).sendMessage(any(net.kyori.adventure.text.Component.class)); verify(ordinary,never()).sendMessage(any(net.kyori.adventure.text.Component.class));
-            manager.onBlockBreak(new BlockBreakEvent(barrel,player)); verify(staff,times(2)).sendMessage(any(net.kyori.adventure.text.Component.class));
+            Said.once(staff, "thief is taking from a chest"); Said.nothing(disabled); Said.nothing(ordinary);
+            manager.onBlockBreak(new BlockBreakEvent(barrel,player)); Said.once(staff, "broke a container"); Said.nothing(disabled); Said.nothing(ordinary);
         }
         when(event.getClick()).thenReturn(ClickType.RIGHT); manager.onInventoryClick(event); when(event.getClick()).thenReturn(ClickType.SHIFT_LEFT); when(event.getCurrentItem()).thenReturn(null); manager.onInventoryClick(event); when(event.getCurrentItem()).thenReturn(new ItemStack(Material.AIR)); manager.onInventoryClick(event);
         when(event.getCurrentItem()).thenReturn(new ItemStack(Material.DIAMOND)); lock.setOwner(co(null)); manager.onInventoryClick(event); lock.setOwner(co(player.getUniqueId())); manager.onInventoryClick(event); lock.setOwner(co(UUID.randomUUID())); when(player.hasPermission("thievery.admin")).thenReturn(true); manager.onInventoryClick(event);
@@ -402,12 +404,12 @@ class ContainerManagerTest {
 
         assertTrue(denied.isCancelled());
         verify(storage, never()).deleteContainerData(any());
-        verify(player).sendMessage("§cIt's locked. Only its owner holds the key.");
+        Said.once(player, "Locked | Only its owner holds the key");
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         BlockBreakEvent allowed = new BlockBreakEvent(chest.block(), player);
         manager.onBlockBreak(allowed);
         assertFalse(allowed.isCancelled());
-        verify(player).sendMessage("§cBypassing lock due to staff");
+        Said.once(player, "Bypassing this lock as staff");
         when(chest.block().getState()).thenReturn(mock(BlockState.class));
         when(chest.block().getType()).thenReturn(Material.AIR);
         MockBukkit.getMock().getScheduler().performTicks(2);
@@ -472,7 +474,7 @@ class ContainerManagerTest {
             sessions.when(net.tfminecraft.thievery.steal.StealManager::getInstance).thenReturn(stealManager); menus.when(()->net.tfminecraft.thievery.steal.StealGui.buildHiddenGui(any(),any(),anyString())).thenReturn(gui);
             var event=interact(barrel,Action.RIGHT_CLICK_BLOCK); manager.onRightClickChest(event); verify(event,atLeastOnce()).setCancelled(true); assertEquals(1,references.constructed().size()); verify(stealManager).openSession(player,references.constructed().getFirst(),gui); assertEquals("2026-09-26",locked.getLastAccess(player.getUniqueId())); evil.verify(()->net.tfminecraft.thievery.utils.EvilRpPlays.record(player));
             verify(storage,times(nearbyRadius < 0 ? 1 : 2)).saveContainerData(locked);
-            manager.onRightClickChest(event); verify(player).sendMessage("§4Someone is already picking this lock!"); verify(stealManager,times(1)).openSession(any(),any(),any());
+            manager.onRightClickChest(event); Said.once(player, "In use | Someone is already picking this lock"); verify(stealManager,times(1)).openSession(any(),any(),any());
             Player other=mock(Player.class,RETURNS_DEEP_STUBS); when(other.getUniqueId()).thenReturn(UUID.randomUUID()); when(other.getName()).thenReturn("other thief"); when(other.getInventory().getItemInMainHand()).thenReturn(new ItemStack(Material.STICK));
             var second=lockpickBlock(4);var secondData=lock(second,UUID.randomUUID());var secondEvent=interact(second,Action.RIGHT_CLICK_BLOCK);when(secondEvent.getPlayer()).thenReturn(other);
             clues.when(()->net.tfminecraft.thievery.clue.ClueChecker.hasEnoughClues(other)).thenReturn(true);
@@ -480,7 +482,7 @@ class ContainerManagerTest {
             assertEquals(2,references.constructed().size());verify(stealManager).openSession(other,references.constructed().get(1),gui);
             assertEquals("2026-09-26",secondData.getLastAccess(other.getUniqueId()));
             assertEquals("2026-09-26",locked.getLastAccess(player.getUniqueId()));
-            manager.onRightClickChest(event);verify(player,times(2)).sendMessage("§4Someone is already picking this lock!");verify(stealManager,times(2)).openSession(any(),any(),any());
+            manager.onRightClickChest(event);Said.times(2, player, "In use | Someone is already picking this lock");verify(stealManager,times(2)).openSession(any(),any(),any());
         } finally { net.tfminecraft.thievery.cache.Cache.radius=radius; net.tfminecraft.thievery.cache.Cache.debugAllowOwnChest=own; net.tfminecraft.thievery.cache.Cache.requireOwnerOnline=online; net.tfminecraft.thievery.cache.Cache.traits=traits; }
     }
     @Test void lockpickingOpensTheProbeMenuOnlyAfterTheRingIsSolved() {
@@ -497,7 +499,7 @@ class ContainerManagerTest {
 
             when(minigames.isPicking(barrel)).thenReturn(true);
             manager.onRightClickChest(event);
-            verify(player).sendMessage("§4Someone is already picking this lock!"); assertTrue(solved.isEmpty());
+            Said.once(player, "In use | Someone is already picking this lock"); assertTrue(solved.isEmpty());
 
             when(minigames.isPicking(barrel)).thenReturn(false);
             manager.onRightClickChest(event);
@@ -511,7 +513,7 @@ class ContainerManagerTest {
             tools.when(()->ToolResolver.resolveLockpick(any())).thenReturn(pick);
             // A guildmate's pick nearby started the access cooldown while this lock was being worked.
             cooldown.when(()->net.tfminecraft.thievery.player.GuildAccessCooldown.isOnCooldown(anyMap(),eq(player),anyInt())).thenReturn(true); cooldown.when(()->net.tfminecraft.thievery.player.GuildAccessCooldown.formatRemaining(anyLong())).thenReturn("a day");
-            solved.getFirst().accept(0); verifyNoInteractions(stealManager); verify(player).sendMessage("\u00a7cYou must wait a day before attempting to lockpick this again.");
+            solved.getFirst().accept(0); verifyNoInteractions(stealManager); Said.once(player, "You must wait a day before attempting to lockpick this again");
             cooldown.when(()->net.tfminecraft.thievery.player.GuildAccessCooldown.isOnCooldown(anyMap(),eq(player),anyInt())).thenReturn(false);
             // A 27-slot barrel at a full break chance hides 8 pins, plus one per slip on the ring.
             solved.getFirst().accept(2);
@@ -544,7 +546,7 @@ class ContainerManagerTest {
             clues.when(()->net.tfminecraft.thievery.clue.ClueChecker.hasEnoughClues(player)).thenReturn(true);
             manager.onRightClickChest(interact(barrel,Action.RIGHT_CLICK_BLOCK));
             manager.testPick(player,barrel);
-            verify(player,times(2)).sendMessage("\u00a7cYou're already working a lock.");
+            Said.times(2, player, "You're already working a lock");
             verify(minigames,never()).start(any(),any(),any());
             verify(minigames,never()).start(any(),any(),anyBoolean(),any());
         } finally { net.tfminecraft.thievery.cache.Cache.traits=traits; net.tfminecraft.thievery.cache.Cache.requireOwnerOnline=online; net.tfminecraft.thievery.cache.Cache.debugAllowOwnChest=own; }
@@ -559,10 +561,10 @@ class ContainerManagerTest {
             manager.testPick(player,null);
             manager.testPick(player,block(6,Material.STONE));
             net.tfminecraft.thievery.cache.Parameters.excludedContainerMaterials=Set.of(Material.BARREL); manager.testPick(player,barrel); net.tfminecraft.thievery.cache.Parameters.excludedContainerMaterials=saved;
-            verify(player,times(3)).sendMessage("§cLook at a container within 5 blocks.");
-            manager.testPick(player,barrel); verify(player).sendMessage("§cHold a lockpick to test a pick.");
+            Said.times(3, player, "Look at a container within 5 blocks");
+            manager.testPick(player,barrel); Said.once(player, "Hold a lockpick to test a pick");
             tools.when(()->ToolResolver.resolveLockpick(any())).thenReturn(pick);
-            when(minigames.isPicking(barrel)).thenReturn(true); manager.testPick(player,barrel); verify(player).sendMessage("§4Someone is already picking this lock!");
+            when(minigames.isPicking(barrel)).thenReturn(true); manager.testPick(player,barrel); Said.once(player, "In use | Someone is already picking this lock");
             when(minigames.isPicking(barrel)).thenReturn(false); verify(minigames,never()).start(any(),any(),anyBoolean(),any());
             manager.testPick(player,barrel);
             verify(minigames).start(eq(player),eq(barrel),eq(true),any());
@@ -610,8 +612,8 @@ class ContainerManagerTest {
             manager.onRightClickChest(event);
 
             verify(event).setCancelled(true);
-            verify(player).sendMessage("§cNo need for picks, it's already open to you.");
-            verify(player, never()).sendMessage("§cBypassing lock due to staff");
+            Said.once(player, "Already open | No need for picks here");
+            Said.times(0, player, "Bypassing this lock as staff");
             clues.verifyNoInteractions();
             guilds.verifyNoInteractions();
             evil.verifyNoInteractions();
@@ -627,11 +629,11 @@ class ContainerManagerTest {
         boolean online=net.tfminecraft.thievery.cache.Cache.requireOwnerOnline; var traits=net.tfminecraft.thievery.cache.Cache.traits; net.tfminecraft.thievery.cache.Cache.requireOwnerOnline=false; net.tfminecraft.thievery.cache.Cache.traits=List.of();
         var barrel=lockpickBlock(); var locked=lock(barrel,player.getUniqueId()); var event=interact(barrel,Action.RIGHT_CLICK_BLOCK); tools.when(()->ToolResolver.isLockpick(any())).thenReturn(true);
         try(var clues=mockStatic(net.tfminecraft.thievery.clue.ClueChecker.class); var cooldown=mockStatic(net.tfminecraft.thievery.player.GuildAccessCooldown.class)) {
-            manager.onRightClickChest(event); verify(player).sendMessage("§cNo need for picks, it's already open to you."); clues.verifyNoInteractions();
+            manager.onRightClickChest(event); Said.once(player, "Already open | No need for picks here"); clues.verifyNoInteractions();
             locked.setOwner(co(UUID.randomUUID())); manager.onRightClickChest(event); clues.verify(()->net.tfminecraft.thievery.clue.ClueChecker.sendInsufficientCluesMessage(player));
             clues.when(()->net.tfminecraft.thievery.clue.ClueChecker.hasEnoughClues(player)).thenReturn(true); manager.onRightClickChest(event); verify(storage,never()).saveContainerData(any());
             var pick=mock(net.tfminecraft.thievery.player.LockpickDefinition.class); tools.when(()->ToolResolver.resolveLockpick(any())).thenReturn(pick); cooldown.when(()->net.tfminecraft.thievery.player.GuildAccessCooldown.isOnCooldown(anyMap(),eq(player),anyInt())).thenReturn(true); cooldown.when(()->net.tfminecraft.thievery.player.GuildAccessCooldown.formatRemaining(anyLong())).thenReturn("one day");
-            manager.onRightClickChest(event); verify(player).sendMessage(contains("one day before attempting")); verify(storage,never()).saveContainerData(any());
+            manager.onRightClickChest(event); Said.once(player, "one day before attempting"); verify(storage,never()).saveContainerData(any());
         } finally { net.tfminecraft.thievery.cache.Cache.requireOwnerOnline=online; net.tfminecraft.thievery.cache.Cache.traits=traits; }
     }
     @Test void lockpickGuardIgnoresOtherActionsGravesNoncontainersAndExcludedMaterials() {
@@ -706,17 +708,17 @@ class ContainerManagerTest {
             manager.onRightClickChest(event);
             verify(event).setCancelled(true);
             clues.verifyNoInteractions();
-            verify(player, never()).sendMessage(anyString());
+            Said.nothing(player);
             MockBukkit.getMock().getServicesManager().register(CharacterIdentity.class, provider, providerPlugin, ServicePriority.Normal);
             manager.onRightClickChest(event);
             clues.verifyNoInteractions();
-            verify(player, never()).sendMessage(anyString());
+            Said.nothing(player);
             when(provider.currentSession(player)).thenReturn(Optional.of(session));
             when(provider.isCurrent(session)).thenReturn(true);
             when(provider.info(session.ref().characterId())).thenReturn(Optional.of(
                     new CharacterInfo(session.ref(), "Scholar", CharacterStatus.ALIVE, null, Set.of("scholar"), 0, null)));
             manager.onRightClickChest(event);
-            verify(player).sendMessage("§cYou lack the training to pick locks!");
+            Said.once(player, "You lack the training to pick locks");
             clues.verifyNoInteractions();
             when(provider.info(session.ref().characterId())).thenReturn(Optional.of(
                     new CharacterInfo(session.ref(), "Thief", CharacterStatus.ALIVE, null, Set.of("scholar", "thief"), 0, null)));
@@ -731,14 +733,14 @@ class ContainerManagerTest {
         var chest=doubleChest();var left=lock(chest.block(),player.getUniqueId());var right=lock(chest.right().getBlock(),player.getUniqueId());var event=interact(chest.block(),Action.RIGHT_CLICK_BLOCK);
         tools.when(()->ToolResolver.isLockpick(any())).thenReturn(true);
         try(var clues=mockStatic(net.tfminecraft.thievery.clue.ClueChecker.class)) {
-            manager.onRightClickChest(event);verify(player).sendMessage("§cNo need for picks, it's already open to you.");clues.verifyNoInteractions();
+            manager.onRightClickChest(event);Said.once(player, "Already open | No need for picks here");clues.verifyNoInteractions();
             left.setOwner(co(UUID.randomUUID()));right.setOwner(left.getOwner());right.setLockState(LockState.PUBLIC);manager.onRightClickChest(event);
             right.setLockState(LockState.PRIVATE);manager.onRightClickChest(event);
             clues.verify(()->net.tfminecraft.thievery.clue.ClueChecker.sendInsufficientCluesMessage(player),times(2));
             // Halves with different owners cannot be picked until staff settle the owner.
             right.setOwner(co(player.getUniqueId()));manager.onRightClickChest(event);
             left.setOwner(co(player.getUniqueId()));right.setOwner(co(UUID.randomUUID()));manager.onRightClickChest(event);
-            verify(player,times(2)).sendMessage("§cThis lock can't be picked.");
+            Said.times(2, player, "This lock can't be picked");
             clues.verify(()->net.tfminecraft.thievery.clue.ClueChecker.sendInsufficientCluesMessage(player),times(2));
             verify(storage,never()).saveContainerData(any());
         } finally {net.tfminecraft.thievery.cache.Cache.traits=savedTraits;net.tfminecraft.thievery.cache.Cache.requireOwnerOnline=online;net.tfminecraft.thievery.cache.Cache.debugAllowOwnChest=own;}
@@ -750,10 +752,10 @@ class ContainerManagerTest {
         tools.when(()->ToolResolver.isLockpick(any())).thenReturn(true);
         try(var window=mockStatic(net.tfminecraft.thievery.cache.LockpickTargetCache.class);var clues=mockStatic(net.tfminecraft.thievery.clue.ClueChecker.class)) {
             stage5Factions.guild(ownerId,"night-watch","realm");
-            manager.onRightClickChest(event);verify(player).sendMessage("§cCannot lockpick - this lock's owners are away.");clues.verifyNoInteractions();
+            manager.onRightClickChest(event);Said.once(player, "You can't pick this lock while its owners are away");clues.verifyNoInteractions();
             window.when(()->net.tfminecraft.thievery.cache.LockpickTargetCache.isActive("guild:night-watch")).thenReturn(true);
             window.when(()->net.tfminecraft.thievery.cache.LockpickTargetCache.getRemainingMs("guild:night-watch")).thenReturn(65000L);
-            manager.onRightClickChest(event);verify(player).sendMessage("§eThis lock's owners are away - 1m 5s remaining on lockpick window.");
+            manager.onRightClickChest(event);Said.once(player, "This lock's owners are away. You have 1m 5s left to pick it");
             clues.verify(()->net.tfminecraft.thievery.clue.ClueChecker.sendInsufficientCluesMessage(player));verify(storage,never()).saveContainerData(any());
         } finally {net.tfminecraft.thievery.cache.Cache.traits=savedTraits;net.tfminecraft.thievery.cache.Cache.requireOwnerOnline=online;}
     }
@@ -792,10 +794,7 @@ class ContainerManagerTest {
         try (var bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
             bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of(staff));
             manager.onInventoryClick(event);
-            var feedback = ArgumentCaptor.forClass(net.kyori.adventure.text.Component.class);
-            verify(staff).sendMessage(feedback.capture());
-            String message = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(feedback.getValue());
-            assertTrue(message.contains("thief is taking from a chest"));
+            Said.once(staff, "thief is taking from a chest");
             verify(storage).loadContainerData(chest.left().getLocation());
             verify(storage, never()).loadContainerData(chest.right().getLocation());
         }
@@ -804,7 +803,7 @@ class ContainerManagerTest {
 
     // --- Stage 6a: guard mode, hopper minecarts, writers ---
 
-    static final String STARTING="§cLocks are starting up. Try again shortly.";
+    static final String STARTING="Starting up | Locks will be ready shortly";
 
     @Test void guardModeRefusesBreakingPlacingRotatingPickingAndTestPicks() {
         net.tfminecraft.thievery.owner.LockGuard.enter("test");
@@ -815,7 +814,7 @@ class ContainerManagerTest {
         when(player.isSneaking()).thenReturn(true); var rotate=interact(barrel,Action.LEFT_CLICK_BLOCK); manager.onShiftLeftClickContainer(rotate); verify(rotate).setCancelled(true); assertEquals(LockState.PRIVATE,locked.getLockState());
         tools.when(()->ToolResolver.isLockpick(any())).thenReturn(true); var pick=interact(barrel,Action.RIGHT_CLICK_BLOCK); manager.onRightClickChest(pick); verify(pick).setCancelled(true);
         manager.testPick(player,barrel);
-        verify(player,times(5)).sendMessage(STARTING); verify(storage,never()).saveContainerData(any()); verify(minigames,never()).start(any(),any(),any());
+        Said.times(5, player, STARTING); verify(storage,never()).saveContainerData(any()); verify(minigames,never()).start(any(),any(),any());
     }
     @Test void guardModeKeepsPlayersOutOfLockedContainersOpensPublicOnesWithoutClaimingAndShowsStaffAReadOnlyCopy() {
         net.tfminecraft.thievery.owner.LockGuard.enter("test");
@@ -827,7 +826,7 @@ class ContainerManagerTest {
         locked.setLockState(LockState.GUILD);
         var denied=open(inventory); manager.onInventoryOpen(denied); verify(denied).setCancelled(true);
         var deniedCheck=interact(barrel,Action.RIGHT_CLICK_BLOCK); manager.onContainerRightClickAccessCheck(deniedCheck); verify(deniedCheck).setCancelled(true);
-        verify(player,times(2)).sendMessage(STARTING);
+        Said.times(2, player, STARTING);
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         var staffCheck=interact(barrel,Action.RIGHT_CLICK_BLOCK); manager.onContainerRightClickAccessCheck(staffCheck); verify(staffCheck,never()).setCancelled(true);
         var staff=open(inventory); manager.onInventoryOpen(staff); verify(staff).setCancelled(true);
@@ -921,7 +920,7 @@ class ContainerManagerTest {
         manager.onBlockPlace(place); verify(place).setCancelled(true);
         when(player.hasPermission("thievery.admin")).thenReturn(true); when(place.getBlockPlaced()).thenReturn(barrel);
         manager.onBlockPlace(place); assertEquals(LockOwner.server(),data.get(barrel.getLocation()).getOwner()); assertEquals(LockState.PRIVATE,data.get(barrel.getLocation()).getLockState());
-        verify(player).sendTitle("§6Lock State","§ePrivate",5,30,10);
+        Said.as(MessageType.SUCCESS, player, "Lock set | Private");
     }
     @Test void serverContainersOpenOnlyForStaffAndOnlyStaffSetThem() {
         var barrel=block(0,Material.BARREL); var server=lock(barrel,player.getUniqueId()); server.setOwner(LockOwner.server()); var inventory=TestInventories.withHolderLookup(((Container)barrel.getState()).getInventory());
@@ -929,9 +928,9 @@ class ContainerManagerTest {
         menu(barrel); neverOpened();
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         var staff=open(inventory); manager.onInventoryOpen(staff); verify(staff,never()).setCancelled(true);
-        choose(barrel,LockState.GUILD); verify(player).sendMessage("§cIts owner has no guild."); assertEquals(LockState.PRIVATE,server.getLockState());
+        choose(barrel,LockState.GUILD); Said.once(player, "Its owner has no guild"); assertEquals(LockState.PRIVATE,server.getLockState());
         pick(player,LockState.PUBLIC); assertEquals(new Lock(LockOwner.server(),LockState.PUBLIC,null),server.lock());
-        verify(player).sendMessage("§eStaff override: lock owned by the server is now Public.");
+        Said.once(player, "Lock owned by the server is now Public");
     }
     @Test void openingAChestWhoseHalvesShareAnOwnerKeepsBoth() {
         var chest=doubleChest(); var left=lock(chest.block(),player.getUniqueId()); var right=lock(chest.right().getBlock(),player.getUniqueId()); right.setLockState(LockState.GUILD);
@@ -949,7 +948,7 @@ class ContainerManagerTest {
         when(player.hasPermission("thievery.admin")).thenReturn(true); when(player.isSneaking()).thenReturn(true);
         var chest=doubleChest(); var left=new ContainerData(chest.left().getLocation()); data.put(left.getLocation(),left); data.put(chest.right().getLocation(),ContainerData.unreadable(chest.right().getLocation()));
         manager.onShiftLeftClickContainer(interact(chest.block(),Action.LEFT_CLICK_BLOCK));
-        verify(player).sendMessage("§cThis lock's record is unreadable. Use /thievery locks setowner to replace it."); assertEquals(LockState.DEFAULT,left.getLockState());
+        Said.once(player, "This lock's record is unreadable. Use /thievery locks setowner to replace it"); assertEquals(LockState.DEFAULT,left.getLockState());
     }
     @Test void unreadableRecordsCannotBeRotatedEvenByStaff() {
         when(player.hasPermission("thievery.admin")).thenReturn(true); when(player.isSneaking()).thenReturn(true);
@@ -957,7 +956,7 @@ class ContainerManagerTest {
         manager.onShiftLeftClickContainer(interact(barrel,Action.LEFT_CLICK_BLOCK));
         var chest=doubleChest(); var left=ContainerData.unreadable(chest.left().getLocation()); data.put(left.getLocation(),left); data.put(chest.right().getLocation(),ContainerData.unreadable(chest.right().getLocation()));
         manager.onShiftLeftClickContainer(interact(chest.block(),Action.LEFT_CLICK_BLOCK));
-        verify(player,times(2)).sendMessage("§cThis lock's record is unreadable. Use /thievery locks setowner to replace it.");
+        Said.times(2, player, "This lock's record is unreadable. Use /thievery locks setowner to replace it");
         verify(storage,never()).saveContainerData(any()); assertEquals(LockState.PRIVATE,left.getLockState());
     }
     @Test void anErrorWhileCheckingALockCancelsTheEvent() {
@@ -969,7 +968,7 @@ class ContainerManagerTest {
     @Test void onlyTheFactionsLeaderReleasesItsChestAndThenOwnsIt() {
         var barrel=block(0,Material.BARREL); UUID founder=UUID.randomUUID(); var locked=bind(lock(barrel,founder),LockState.FACTION,"realm");
         UUID me=player.getUniqueId(); stage5Factions.guilds.member(me,"inc","realm");
-        menu(barrel); neverOpened(); verify(player).sendMessage("§cThis belongs to a faction. Only the faction's leader can change its lock.");
+        menu(barrel); neverOpened(); Said.once(player, "This belongs to a faction. Only the faction's leader can change its lock");
         // Nor can the member on record.
         locked.setOwner(co(me)); menu(barrel); neverOpened(); locked.setOwner(co(founder));
         stage5Factions.guilds.leads(me,"realm");
@@ -985,7 +984,7 @@ class ContainerManagerTest {
         assertEquals(new Lock(co(me),LockState.PUBLIC,null),left.lock()); assertEquals(left.lock(),right.lock());
         // Halves of two factions belong to nobody who can change them together.
         bind(left,LockState.FACTION,"realm"); left.setOwner(co(UUID.randomUUID())); bind(right,LockState.FACTION,"other");
-        clearInvocations(player); menu(chest.block()); neverOpened();
+        clearInvocations(player); Said.clear(); menu(chest.block()); neverOpened();
     }
     @Test void aChestPlacedOntoAnotherTakesThatHalfsLock() {
         UUID me=player.getUniqueId(), founder=UUID.randomUUID(); stage5Factions.guilds.member(me,"inc","realm").member(founder,"theirs","realm");
@@ -995,7 +994,7 @@ class ContainerManagerTest {
             rules.when(()->ChestMergeRules.joinedHalf(chest)).thenReturn(beside.getLocation());
             manager.onBlockPlace(placed); verify(placed,never()).setCancelled(true);
             assertEquals(neighbour.lock(),data.get(chest.getLocation()).lock());
-            verify(player).sendTitle("§6Lock State","§eFaction",5,30,10);
+            Said.as(MessageType.SUCCESS, player, "Lock set | Faction");
             // A stand-alone chest beside it, and one joined to an unowned half, start as the placer's own.
             rules.when(()->ChestMergeRules.joinedHalf(chest)).thenReturn(null);
             manager.onBlockPlace(placed); assertEquals(new Lock(co(me),LockState.PUBLIC,null),data.get(chest.getLocation()).lock());
@@ -1085,10 +1084,10 @@ class ContainerManagerTest {
             when(takes.blocksBreak(any(),any(),any(ContainerData[].class))).thenReturn(true);
             var barrel=block(0,Material.BARREL); lock(barrel,UUID.randomUUID()).setLockState(LockState.PUBLIC);
             var single=new BlockBreakEvent(barrel,player); manager.onBlockBreak(single); assertTrue(single.isCancelled());
-            verify(player).sendMessage("§c"+net.tfminecraft.thievery.publictake.PublicTakes.NO_BREAKING);
+            Said.once(player, "You can't dismantle another's stores");
             var chest=doubleChest(); lock(chest.block(),UUID.randomUUID()).setLockState(LockState.PUBLIC);
             var pair=new BlockBreakEvent(chest.block(),player); manager.onBlockBreak(pair); assertTrue(pair.isCancelled());
-            verify(player,times(2)).sendMessage("§c"+net.tfminecraft.thievery.publictake.PublicTakes.NO_BREAKING);
+            Said.times(2, player, "You can't dismantle another's stores");
         }
     }
 }

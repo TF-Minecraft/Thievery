@@ -25,7 +25,7 @@ import net.tfminecraft.thievery.steal.RobberyUtil;
 import net.tfminecraft.thievery.steal.StealGui;
 import net.tfminecraft.thievery.steal.StealGui;
 import net.tfminecraft.thievery.steal.source.StealSource;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
 
 public class PickpocketReference extends HiddenStealReference {
 
@@ -53,8 +53,7 @@ public class PickpocketReference extends HiddenStealReference {
 
     @Override
     public void onOpen(Player thief, Inventory gui) {
-        thief.sendMessage(ThieveryTexts.msg("§o" + ThieveryTexts.CRITICAL
-                + "Left-click a slot to probe their pockets."));
+        Texts.info(thief, "pickpocket.probe");
         startDistanceWatch(thief);
     }
 
@@ -73,7 +72,7 @@ public class PickpocketReference extends HiddenStealReference {
     protected boolean validateTarget(Player thief) {
         Player victim = Bukkit.getPlayer(session.getVictimId());
         if (victim == null || !victim.isOnline()) {
-            thief.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your mark has slipped away."));
+            Texts.error(thief, "pickpocket.slipped-away");
             StealManager.getInstance().endSession(thief.getUniqueId(), true);
             return false;
         }
@@ -144,7 +143,7 @@ public class PickpocketReference extends HiddenStealReference {
             if (!victim.isOnline()
                     || !RobberyUtil.isWithinRange(pickpocket, victim, PickpocketLoader.getMaxDistance())) {
                 if (pickpocket.isOnline()) {
-                    pickpocket.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your target moved too far away."));
+                    Texts.error(pickpocket, "pickpocket.moved-away");
                     pickpocket.closeInventory();
                 }
                 StealManager.getInstance().endSession(pickpocketId, false);

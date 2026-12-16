@@ -29,8 +29,8 @@ import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.door.LockWriters;
 import net.tfminecraft.thievery.owner.LockGuard;
 import net.tfminecraft.thievery.owner.LockOwner;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import net.tfminecraft.thievery.utils.ToolResolver;
+import net.tfminecraft.thievery.utils.Texts;
 
 public class FurnitureDisplayListener implements Listener {
 
@@ -53,7 +53,7 @@ public class FurnitureDisplayListener implements Listener {
         Player player = event.getPlayer();
         if (LockGuard.guarded()) {
             event.setCancelled(true);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
+            Texts.denied(player, "general.locks-starting");
             return;
         }
         LockOwner owner = LockWriters.placementOwner(player);
@@ -96,7 +96,7 @@ public class FurnitureDisplayListener implements Listener {
         Player player = event.getPlayer();
         if (LockGuard.guarded() && !player.isSneaking()) {
             event.setCancelled(true);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
+            Texts.denied(player, "general.locks-starting");
             return;
         }
         FurnitureLockHelper.FurnitureLock lock = lockOf(furniture);
@@ -158,7 +158,7 @@ public class FurnitureDisplayListener implements Listener {
             boolean notifyBypass, boolean pickable) {
         if (deniedDuringGuard(player, lock)) {
             event.setCancelled(true);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
+            Texts.denied(player, "general.locks-starting");
             return;
         }
         if (!DisplayStealManager.canUse(player, lock.lock(), notifyBypass)) {

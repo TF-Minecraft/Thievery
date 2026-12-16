@@ -3,6 +3,7 @@ package net.tfminecraft.thievery.steal;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import net.tfminecraft.thievery.testsupport.Said;
 import java.util.List;
 import net.tfminecraft.thievery.Thievery;
 import org.bukkit.Material;
@@ -38,9 +39,9 @@ class SeizedPinPanesTest {
     @Test
     @SuppressWarnings("deprecation")
     void countPanesShowTheNearbyPinsByColourAndStackSize() {
-        assertEquals("No seized pins nearby", SeizedPinPanes.describe(0));
-        assertEquals("1 seized pin nearby", SeizedPinPanes.describe(1));
-        assertEquals("3 seized pins nearby", SeizedPinPanes.describe(3));
+        assertEquals("No seized pins nearby", Said.plain(SeizedPinPanes.describe(0)));
+        assertEquals("1 seized pin nearby", Said.plain(SeizedPinPanes.describe(1)));
+        assertEquals("3 seized pins nearby", Said.plain(SeizedPinPanes.describe(3)));
         Material[] expected = {
                 Material.WHITE_STAINED_GLASS_PANE, Material.LIGHT_BLUE_STAINED_GLASS_PANE,
                 Material.LIME_STAINED_GLASS_PANE, Material.YELLOW_STAINED_GLASS_PANE,
@@ -64,12 +65,12 @@ class SeizedPinPanesTest {
     void markedAndSeizedPanesAreDistinctFromHiddenSlots() {
         ItemStack marked = SeizedPinPanes.markedPane();
         assertEquals(Material.RED_STAINED_GLASS_PANE, marked.getType());
-        assertEquals("§cMarked as seized", marked.getItemMeta().getDisplayName());
+        assertEquals("Marked as seized", Said.plain(marked.getItemMeta().getDisplayName()));
         assertFalse(StealGui.isUnknownPane(marked));
         assertFalse(StealGui.isNonInteractivePane(marked));
         ItemStack seized = SeizedPinPanes.seizedPane();
         assertEquals(Material.IRON_BARS, seized.getType());
-        assertEquals("§cSeized pin", seized.getItemMeta().getDisplayName());
+        assertEquals("Seized pin", Said.plain(seized.getItemMeta().getDisplayName()));
         assertTrue(StealGui.isNonInteractivePane(seized));
     }
 

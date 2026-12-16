@@ -190,7 +190,7 @@ class ConfigLoaderTest {
         assertEquals(15, Cache.takeValueScale);
         assertEquals(0.4, Cache.takeValueMaxBonus);
         assertEquals(1, Cache.takeClueDivisor);
-        assertEquals(ThieveryTexts.formatGui("#56ccf2Clue {character_name}"), Cache.criticalClue);
+        assertEquals(ThieveryTexts.gui("#56ccf2Clue {character_name}"), Cache.criticalClue);
         assertEquals(0.8, Parameters.chestBaseSuccessChance);
         assertEquals(0.2, Parameters.chestSeizedDensity);
         assertEquals(2, Parameters.chestSeizedPerSlip);

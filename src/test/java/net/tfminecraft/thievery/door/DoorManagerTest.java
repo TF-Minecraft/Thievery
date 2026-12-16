@@ -1,6 +1,7 @@
 package net.tfminecraft.thievery.door;
 
 import static net.tfminecraft.thievery.testsupport.FactionFixture.co;
+import net.tfminecraft.tlibs.feedback.MessageType;
 import net.tfminecraft.thievery.owner.LockOwner;
 
 import net.tfminecraft.thievery.testsupport.FactionFixture;
@@ -26,6 +27,7 @@ import net.tfminecraft.thievery.player.RiskCalculator;
 import net.tfminecraft.thievery.player.RiskSource;
 import net.tfminecraft.thievery.utils.Keys;
 import net.tfminecraft.thievery.utils.ToolResolver;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
@@ -171,7 +173,7 @@ class DoorManagerTest {
         manager.onPlayerInteract(event);
 
         verify(event).setCancelled(true);
-        verify(player).sendTitle(contains("This door is locked."), eq(""), eq(5), eq(30), eq(10));
+        Said.as(MessageType.DENIED, player, "Locked | You need a key");
         verify(store, never()).saveDoorData(any());
         verify(store, never()).deleteDoorData(any());
         verifyNoInteractions(picks);
@@ -247,7 +249,7 @@ class DoorManagerTest {
         tools.when(() -> ToolResolver.isLockingKey(held)).thenReturn(true);
         manager.onPlayerInteract(interaction(door));
         verify(store, never()).deleteDoorData(any());
-        verify(player).sendTitle(contains("does not fit"), eq(""), eq(5), eq(30), eq(10));
+        Said.as(MessageType.DENIED, player, "Wrong key | It doesn't fit this lock");
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         keychains.when(() -> KeychainHandler.matchesDoor(held, "door-id", DoorKeyPurpose.UNLOCK_OR_BREAK)).thenReturn(true);
         manager.onPlayerInteract(interaction(door));
@@ -257,7 +259,7 @@ class DoorManagerTest {
         PlayerInteractEvent event = interaction(door);
         manager.onPlayerInteract(event);
         verify(event).setCancelled(true);
-        verify(player).sendTitle(contains("Paper keys can only open"), eq(""), eq(5), eq(30), eq(10));
+        Said.as(MessageType.DENIED, player, "Paper key | It can only open doors");
     }
 
     @ParameterizedTest
@@ -342,7 +344,7 @@ class DoorManagerTest {
         tools.when(() -> ToolResolver.isLockpick(held)).thenReturn(true);
         when(player.getLocation()).thenReturn(door.getLocation().clone().add(100, 0, 0));
         manager.onPlayerInteract(interaction(door));
-        verify(player).sendMessage(contains("too far"));
+        Said.as(MessageType.DENIED, player, "Too far | Move closer to the door");
         when(player.getLocation()).thenReturn(door.getLocation());
         clues.when(() -> ClueChecker.hasEnoughClues(player)).thenReturn(false);
         manager.onPlayerInteract(interaction(door));
@@ -351,11 +353,11 @@ class DoorManagerTest {
         when(picks.isOnCooldown(player.getUniqueId(), door.getLocation())).thenReturn(true);
         when(picks.getCooldownRemainingSeconds(player.getUniqueId(), door.getLocation())).thenReturn(30L);
         manager.onPlayerInteract(interaction(door));
-        verify(player).sendMessage(contains("wait 30s"));
+        Said.once(player, "Ready in 30s");
         when(picks.isOnCooldown(player.getUniqueId(), door.getLocation())).thenReturn(false);
         tools.when(() -> ToolResolver.getLockpickStrength(held)).thenReturn(0.1);
         manager.onPlayerInteract(interaction(door));
-        verify(player).sendMessage(contains("too weak"));
+        Said.once(player, "too weak");
         verify(picks, never()).startDoorSession(any(), any(), anyDouble(), anyInt(), anyDouble());
         tools.when(() -> ToolResolver.getLockpickStrength(held)).thenReturn(0.6);
         manager.onPlayerInteract(interaction(door));
@@ -380,13 +382,13 @@ class DoorManagerTest {
             manager.onPlayerInteract(interaction(door));
 
             if (cachedWindow) {
-                verify(player).sendMessage(contains("owners are away - 2m 5s remaining"));
+                Said.once(player, "owners are away. You have 2m 5s left");
                 verify(playerData).addRiskGain(12, 0.6, RiskSource.DOOR);
                 database.verify(() -> Database.savePlayerData(playerData));
                 verify(picks).startDoorSession(player, door.getLocation(),
                         0.8 * (1 - 0.6 * Parameters.lockpickMaxReduction), 12, 0.6);
             } else {
-                verify(player).sendMessage(contains("Cannot lockpick - this lock's owners are away."));
+                Said.once(player, "You can't pick this lock while its owners are away");
                 verify(picks, never()).startDoorSession(any(), any(), anyDouble(), anyInt(), anyDouble());
                 verifyNoInteractions(playerData);
                 database.verifyNoInteractions();
@@ -483,7 +485,7 @@ class DoorManagerTest {
         assertNull(lock.getUnlockExpiryMs());
         verify(store, times(2)).loadDoorData(door.getLocation());
         verify(store, never()).saveDoorData(any());
-        verify(player).sendTitle(contains("Picked!"), eq(""), eq(5), eq(40), eq(10));
+        Said.title(player, "Picked!", 5, 40, 10);
         drops.verify(() -> ClueDropper.tryDropDoorClue(player, door.getLocation(), null, 12, 0.6));
     }
 
@@ -579,7 +581,7 @@ class DoorManagerTest {
         verify(store).loadDoorData(door.getLocation());
         verify(store, never()).deleteDoorData(any());
         verify(store, never()).saveDoorData(any());
-        verify(player, never()).sendTitle(anyString(), anyString(), anyInt(), anyInt(), anyInt());
+        Said.nothing(player);
     }
 
     @Test
@@ -656,11 +658,11 @@ class DoorManagerTest {
         PlayerInteractEvent event = interaction(door);
         manager.onPlayerInteract(event);
         verify(event).setCancelled(true);
-        verify(player).sendMessage(contains("not locked"));
+        Said.once(player, "not locked");
         locked();
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         manager.onPlayerInteract(interaction(door));
-        verify(player).sendMessage(contains("Door was locked by"));
+        Said.once(player, "Door locked by");
     }
 
     @Test
@@ -673,7 +675,7 @@ class DoorManagerTest {
         manager.onPlayerInteract(event);
 
         verify(event).setCancelled(true);
-        verify(player).sendMessage(contains("This door is not locked."));
+        Said.once(player, "This door is not locked");
         verify(store, never()).saveDoorData(any());
         verify(store, never()).deleteDoorData(any());
         verifyNoInteractions(picks);
@@ -690,11 +692,11 @@ class DoorManagerTest {
             PlayerInteractEvent event = interaction(door);
             manager.onPlayerInteract(event);
             verify(event).setCancelled(true);
-            verify(player).sendMessage(contains("This door is locked."));
-            verify(player, never()).sendMessage(contains("Kira"));
+            Said.once(player, "This door is locked");
+            Said.times(0, player, "Kira");
             when(player.hasPermission("thievery.admin")).thenReturn(true);
             manager.onPlayerInteract(interaction(door));
-            verify(player).sendMessage(contains("Door was locked by §bKira (Steve)"));
+            Said.once(player, "Door locked by Kira (Steve)");
             verify(store, never()).saveDoorData(any());
             verifyNoInteractions(picks);
         }
@@ -708,7 +710,7 @@ class DoorManagerTest {
         stage5Factions.plays(player, null);
         manager.onPlayerInteract(interaction(door));
         verify(store, never()).saveDoorData(any());
-        verify(player).sendTitle("§cPlay a character to claim or change locks.", "", 5, 30, 10);
+        Said.as(MessageType.ERROR, player, "Play a character to claim or change locks.");
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         // Skip the 200 ms double-click guard rather than waiting it out.
         try {
@@ -733,7 +735,7 @@ class DoorManagerTest {
         PlayerInteractEvent toggle = interaction(door);
         manager.onPlayerInteract(toggle);
         verify(toggle).setCancelled(true);
-        verify(player).sendTitle("§cLocks are starting up. Try again shortly.", "", 5, 30, 10);
+        Said.as(MessageType.DENIED, player, "Starting up | Locks will be ready shortly");
         keychains.verify(() -> KeychainHandler.matchesDoor(any(), any(), any()), never());
         verify(store, never()).deleteDoorData(any());
         when(player.isSneaking()).thenReturn(false);
@@ -742,7 +744,7 @@ class DoorManagerTest {
         PlayerInteractEvent pick = interaction(door);
         manager.onPlayerInteract(pick);
         verify(pick).setCancelled(true);
-        verify(player).sendMessage("§cLocks are starting up. Try again shortly.");
+        Said.times(2, player, "Starting up | Locks will be ready shortly");
         verifyNoInteractions(picks);
         tools.when(() -> ToolResolver.isLockpick(held)).thenReturn(false);
         keychains.when(() -> KeychainHandler.resolveDoorMatch(held, "door-id", DoorKeyPurpose.OPEN)).thenReturn(mock(DoorKeyMatch.class));
@@ -810,7 +812,7 @@ class DoorManagerTest {
         when(player.isSneaking()).thenReturn(true);
         tools.when(() -> ToolResolver.isLockingKey(stack)).thenReturn(true);
         manager.onPlayerInteract(interaction(door));
-        verify(player).sendMessage(contains("Separate one key"));
+        Said.once(player, "Separate one key");
         verify(store, never()).saveDoorData(any());
     }
 
@@ -830,7 +832,7 @@ class DoorManagerTest {
         keychains.when(() -> KeychainHandler.matchesDoor(held, "door-id", DoorKeyPurpose.OPEN)).thenReturn(true);
         manager.onPlayerInteract(interaction(door));
         verify(store, never()).deleteDoorData(any());
-        verify(player).sendTitle(contains("Paper keys can only open"), eq(""), eq(5), eq(30), eq(10));
+        Said.as(MessageType.DENIED, player, "Paper key | It can only open doors");
     }
 
 

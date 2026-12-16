@@ -3,6 +3,7 @@ package net.tfminecraft.thievery.door;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import net.tfminecraft.thievery.utils.Texts;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -317,16 +318,9 @@ class LockPickLagCompensationTest {
 
     /** The bar's slots: 's', 'b', 'f', or '=' for the cursor, which hides the slot under it. */
     private static char[] slots(String bar) {
-        String inner = bar.substring(3, bar.length() - 3);
-        char[] slots = new char[inner.length() / 3];
-        for (int i = 0; i < slots.length; i++) {
-            slots[i] = switch (inner.substring(i * 3, i * 3 + 3)) {
-                case "§a-" -> 's';
-                case "§c-" -> 'b';
-                case "§e-" -> 'f';
-                default -> '=';
-            };
-        }
+        String codes = bar.replace(Texts.legacy("pick.bar.good"), "s").replace(Texts.legacy("pick.bar.break"), "b")
+                .replace(Texts.legacy("pick.bar.bad"), "f").replace(Texts.legacy("pick.bar.cursor"), "=");
+        char[] slots = org.bukkit.ChatColor.stripColor(codes).replaceAll("[\\[\\]]", "").toCharArray();
         return slots;
     }
 

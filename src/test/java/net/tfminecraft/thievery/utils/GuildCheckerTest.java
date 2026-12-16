@@ -34,7 +34,7 @@ class GuildCheckerTest {
         for (LockOwner never : new LockOwner[] { LockOwner.server(), LockOwner.legacy(owner), LockOwner.unresolved(owner), LockOwner.unreadable() }) {
             var result = GuildChecker.checkLockpickAccess(never);
             assertEquals(Type.DENY, result.type);
-            assertEquals(GuildChecker.UNPICKABLE, result.message);
+            assertEquals("This lock can't be picked.", result.message.plain());
         }
     }
 
@@ -47,12 +47,12 @@ class GuildCheckerTest {
     @Test void requiringOwnersOnlineChecksTheLockGuildThenTheOwningCharacterAndNeverNamesThem() {
         Cache.requireOwnerOnline = true;
         identity.guilds.ready = false;
-        assertEquals(GuildChecker.UNKNOWN, GuildChecker.checkLockpickAccess(lock).message);
+        assertEquals("There's no telling whether this lock's owners are about. Try again later.", GuildChecker.checkLockpickAccess(lock).message.plain());
         identity.guilds.ready = true;
 
         var away = GuildChecker.checkLockpickAccess(lock);
         assertEquals(Type.DENY, away.type);
-        assertEquals(GuildChecker.AWAY, away.message);
+        assertEquals("You can't pick this lock while its owners are away.", away.message.plain());
         identity.identity().when(() -> OwnerIdentity.playing(owner)).thenReturn(true);
         assertEquals(Type.ALLOWED, GuildChecker.checkLockpickAccess(lock).type);
         window.verify(() -> LockpickTargetCache.refresh("player:" + owner));
@@ -69,8 +69,8 @@ class GuildCheckerTest {
         window.when(() -> LockpickTargetCache.getRemainingMs("guild:night-watch")).thenReturn(125_000L);
         var warn = GuildChecker.checkLockpickAccess(lock);
         assertEquals(Type.WARN, warn.type);
-        assertTrue(warn.message.contains("2m 5s"));
-        assertFalse(warn.message.contains("night-watch"));
+        assertTrue(warn.message.plain().contains("2m 5s"));
+        assertFalse(warn.message.plain().contains("night-watch"));
     }
 
     @Test void aDeadOwnerWithoutALockGuildIsUnpickableWhenOwnersMustBeOnline() {

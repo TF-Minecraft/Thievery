@@ -9,6 +9,7 @@ import net.tfminecraft.thievery.door.LockMinigameManager;
 import net.tfminecraft.thievery.loader.PickpocketLoader;
 import net.tfminecraft.thievery.steal.*;
 import net.tfminecraft.thievery.utils.EvilRpPlays;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
@@ -109,7 +110,7 @@ class PickpocketManagerTest {
         manager.startAwaitingTarget(pickpocket);
         assertTrue(manager.isAwaitingTarget(pickpocket.getUniqueId()));
         verify(steals, never()).endSession(pickpocket.getUniqueId(), false);
-        verify(pickpocket).sendMessage(contains("within 4.0 blocks"));
+        Said.once(pickpocket, "within 4.0 blocks");
         click(mock(Entity.class));
         interactions.verifyNoInteractions();
         assertTrue(manager.isAwaitingTarget(pickpocket.getUniqueId()));
@@ -124,10 +125,10 @@ class PickpocketManagerTest {
         verifyNoInteractions(targets.constructed().getFirst());
         interactions.when(() -> PlayerInteractCooldown.tryAcquire(pickpocket.getUniqueId())).thenReturn(true);
         click(pickpocket);
-        verify(pickpocket).sendMessage(contains("cannot pickpocket yourself"));
+        Said.once(pickpocket, "can't pickpocket yourself");
         range.when(() -> RobberyUtil.isWithinRange(pickpocket, victim, 4)).thenReturn(false);
         click(victim);
-        verify(pickpocket).sendMessage(contains("too far away"));
+        Said.once(pickpocket, "They are too far away.");
         assertTrue(manager.isAwaitingTarget(pickpocket.getUniqueId()));
         assertTrue(references.constructed().isEmpty());
     }
@@ -139,7 +140,7 @@ class PickpocketManagerTest {
         guilds.when(() -> GuildAccessCooldown.getMillisRemainingMillis(data.getPickpocketAccessMap(), pickpocket, 60_000)).thenReturn(45_000L);
         guilds.when(() -> GuildAccessCooldown.formatRemaining(45_000)).thenReturn("45 seconds");
         click(victim);
-        verify(pickpocket).sendMessage(contains("wait 45 seconds"));
+        Said.once(pickpocket, "wait 45 seconds");
         verify(targets.constructed().getFirst(), never()).save(any());
         assertTrue(manager.isAwaitingTarget(pickpocket.getUniqueId()));
         assertTrue(references.constructed().isEmpty());
@@ -185,7 +186,7 @@ class PickpocketManagerTest {
         when(minigames.isPlaying(pickpocket.getUniqueId())).thenReturn(true);
         clearInvocations(minigames);
         click(victim);
-        verify(pickpocket).sendMessage(contains("hands are already busy"));
+        Said.once(pickpocket, "hands are already busy");
         verify(minigames, never()).startPickpocket(any(), any(), any());
         assertTrue(manager.isAwaitingTarget(pickpocket.getUniqueId()));
     }
@@ -196,16 +197,16 @@ class PickpocketManagerTest {
         click(victim);
         when(victim.isOnline()).thenReturn(false);
         picks.getFirst().run();
-        verify(pickpocket).sendMessage(contains("out of reach"));
+        Said.once(pickpocket, "out of reach");
         when(victim.isOnline()).thenReturn(true);
         range.when(() -> RobberyUtil.isWithinRange(pickpocket, victim, 4)).thenReturn(false);
         picks.getFirst().run();
-        verify(pickpocket, times(2)).sendMessage(contains("out of reach"));
+        Said.times(2, pickpocket, "out of reach");
         range.when(() -> RobberyUtil.isWithinRange(pickpocket, victim, 4)).thenReturn(true);
         guilds.when(() -> GuildAccessCooldown.isOnCooldownMillis(data.getPickpocketAccessMap(), pickpocket, 60_000)).thenReturn(true);
         guilds.when(() -> GuildAccessCooldown.formatRemaining(anyLong())).thenReturn("an hour");
         picks.getFirst().run();
-        verify(pickpocket).sendMessage(contains("wait an hour"));
+        Said.once(pickpocket, "wait an hour");
         assertTrue(references.constructed().isEmpty());
         guilds.verify(() -> GuildAccessCooldown.recordAccessMillis(any(), any(), anyLong()), never());
     }
@@ -237,7 +238,7 @@ class PickpocketManagerTest {
         assertFalse(manager.isAwaitingTarget(pickpocket.getUniqueId()));
         new PickpocketManager(minigames, new net.tfminecraft.thievery.Targeting(id -> true))
                 .startAwaitingTarget(pickpocket);
-        verify(pickpocket).sendMessage(contains("already busy"));
+        Said.once(pickpocket, "already busy");
     }
 
 }

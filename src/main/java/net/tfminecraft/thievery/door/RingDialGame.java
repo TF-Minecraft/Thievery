@@ -11,14 +11,13 @@ import org.bukkit.boss.BarColor;
 import org.bukkit.entity.Player;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 
 import net.tfminecraft.thievery.cache.Parameters;
 import net.tfminecraft.thievery.timing.FrameHistory;
 import net.tfminecraft.thievery.timing.LagCompensation;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 /**
  * Lockpick ring minigame, modelled on the NoPixel lockpick. A ring floats in front of the thief and a pointer
@@ -78,7 +77,7 @@ final class RingDialGame extends LockMinigame {
     void begin(Player player) {
         LockFreeze.freeze(player);
         held = keys(player.getCurrentInput());
-        status(ThieveryTexts.MUTED + "Pick the lock", BarColor.WHITE);
+        status(Texts.legacy("ring.lock.ready"), BarColor.WHITE);
         if (settled(player)) {
             open(player);
         }
@@ -91,7 +90,7 @@ final class RingDialGame extends LockMinigame {
 
     private void open(Player player) {
         view = views.open(player, tumblers, Parameters.chestDialMistakesToFail);
-        view.label(Component.text("Steady...", NamedTextColor.GRAY), 1.1f);
+        view.label(Texts.component("ring.steady"), 1.1f);
         phase = Phase.PREPARE;
         ticksLeft = ticks(Parameters.chestMinigamePrepareSeconds);
     }
@@ -114,7 +113,7 @@ final class RingDialGame extends LockMinigame {
         frames.record(LagCompensation.now(), turnTicks);
         // A laggy thief's press for the end of the zone arrives a few ticks late, so the pass waits for it.
         if (sweep.isOver(seenTicks(player, LagCompensation.rewind(player)))) {
-            slip(player, "Too late");
+            slip(player, "ring.too-late");
             return;
         }
         if (turnTicks % LEAD_TICKS == 0) {
@@ -164,7 +163,7 @@ final class RingDialGame extends LockMinigame {
         view.label(Component.keybind(KEYBINDS[sweep.key() - 1], RingView.GOLD).decoration(TextDecoration.BOLD, true),
                 2.2f);
         view.pick(sweep.angleAt(0), 0);
-        status(ThieveryTexts.WARN + (clockwise ? "Pick the lock \u21bb" : "Pick the lock \u21ba"), BarColor.YELLOW);
+        status(Texts.legacy("ring.lock.turning", Arg.text("direction", clockwise ? "\u21bb" : "\u21ba")), BarColor.YELLOW);
     }
 
     @Override
@@ -198,7 +197,7 @@ final class RingDialGame extends LockMinigame {
             return;
         }
         if (count > 1) {
-            slip(player, "Fumbled");
+            slip(player, "ring.fumbled");
         } else {
             press(player, pressed, rewind, seen);
         }
@@ -211,14 +210,14 @@ final class RingDialGame extends LockMinigame {
 
     void press(Player player, int key, LagCompensation.Rewind rewind, double seen) {
         if (key != sweep.key()) {
-            slip(player, "Wrong key");
+            slip(player, "ring.wrong-key");
             return;
         }
         Sweep.Result result = sweep.judge(seen);
         LagCompensation.judged(player, "ring", rewind, turnTicks - seen, result.name(),
                 () -> sweep.judge(turnTicks).name());
         if (result != Sweep.Result.HIT) {
-            slip(player, result == Sweep.Result.EARLY ? "Too soon" : "Too late");
+            slip(player, result == Sweep.Result.EARLY ? "ring.too-soon" : "ring.too-late");
             return;
         }
         view.pin(set);
@@ -230,7 +229,7 @@ final class RingDialGame extends LockMinigame {
             solve(player);
             return;
         }
-        pause(player, Component.text("Set", RingView.GREEN), BarColor.GREEN);
+        pause(player, Texts.component("ring.set"), BarColor.GREEN);
     }
 
     private void slip(Player player, String why) {
@@ -243,7 +242,7 @@ final class RingDialGame extends LockMinigame {
             fail(player);
             return;
         }
-        pause(player, Component.text(why, RingView.RED), BarColor.RED);
+        pause(player, Texts.component(why), BarColor.RED);
     }
 
     private void pause(Player player, Component text, BarColor colour) {
@@ -264,8 +263,7 @@ final class RingDialGame extends LockMinigame {
         if (view == null) {
             return;
         }
-        TextColor colour = outcome == Outcome.SOLVED ? RingView.GREEN : RingView.RED;
-        view.label(Component.text(outcome == Outcome.SOLVED ? "The lock gives way" : "The pins slip", colour), 0.9f);
+        view.label(Texts.component(outcome == Outcome.SOLVED ? "ring.lock.solved" : "ring.lock.failed"), 0.9f);
     }
 
     @Override
