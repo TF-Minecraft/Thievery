@@ -17,7 +17,7 @@ Protection and intrusion both have a place in the system: locks govern access, w
 
 ## Messages
 
-Every text players and staff see is in `plugins/Thievery/messages.yml`. A missing or removed key falls back to the text in the jar, and `/thievery reload` reads the file again. Needs TLibs 2.9.0 or newer.
+`plugins/Thievery/messages-default.yml` lists every text players and staff see. Put the ones you want to change in `messages.yml` beside it and run `/thievery reload`. Needs TLibs 2.9.0 or newer.
 
 ## Documentation
 
