@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
-import net.tfminecraft.thievery.utils.Texts;
 import net.tfminecraft.tlibs.feedback.MessageType;
 import java.lang.reflect.Field;
 import java.util.HashMap;
@@ -84,10 +83,10 @@ class FactionLockTutorialTest {
         FactionLockTutorial.onLockState(player, LockState.FACTION);
         Said.as(MessageType.WARNING, player, "The faction lock is useful but also riskier: thieves can steal more, with less "
                 + "risk of being discovered or of breaking a lockpick. Use it only when necessary and at your own risk. [Got it]");
-        Component warning = Texts.component("lock.faction-warning");
-        Component button = Said.parts(warning).filter(part -> part.clickEvent() != null).findFirst().orElseThrow();
+        List<Component> parts = Said.parts(player);
+        Component button = parts.stream().filter(part -> part.clickEvent() != null).findFirst().orElseThrow();
         assertEquals(ClickEvent.runCommand("/thievery dismissfactionlock"), button.clickEvent());
-        Component hover = (Component) Said.parts(warning).filter(part -> part.hoverEvent() != null).findFirst().orElseThrow()
+        Component hover = (Component) parts.stream().filter(part -> part.hoverEvent() != null).findFirst().orElseThrow()
                 .hoverEvent().value();
         assertEquals("Click to dismiss\nThis warning will not show again.",
                 PlainTextComponentSerializer.plainText().serialize(hover));

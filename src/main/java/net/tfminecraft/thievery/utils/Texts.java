@@ -19,12 +19,18 @@ import net.tfminecraft.tlibs.feedback.PluginMessages;
 public final class Texts {
 
 	private static volatile PluginMessages messages = PluginMessages.bundled(Thievery.class);
+	private static Plugin loadedFor;
 
 	private Texts() {}
 
-	/** Reads the server's {@code messages.yml}; a later call reads it again. */
+	/** Reads the server's {@code messages.yml}. A later call reads it again and keeps the old texts if it is broken. */
 	public static void load(Plugin plugin) {
+		if (plugin == loadedFor) {
+			messages.reload();
+			return;
+		}
 		messages = PluginMessages.load(plugin);
+		loadedFor = plugin;
 	}
 
 	public static Message get(String key, MessageType type, Arg... args) {

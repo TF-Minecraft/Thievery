@@ -91,8 +91,12 @@ public final class Said implements BeforeEachCallback, AfterEachCallback {
 
     /** What clicking the parts of the messages to this player does. */
     public static List<ClickEvent> clicks(CommandSender to) {
-        return sent.all().stream().filter(one -> one.to() == to).flatMap(one -> parts(one.message().component()))
-                .map(Component::clickEvent).filter(Objects::nonNull).toList();
+        return parts(to).stream().map(Component::clickEvent).filter(Objects::nonNull).toList();
+    }
+
+    /** Every part of the messages to this player. */
+    public static List<Component> parts(CommandSender to) {
+        return sent.all().stream().filter(one -> one.to() == to).flatMap(one -> parts(one.message().component())).toList();
     }
 
     public static Stream<Component> parts(Component part) {

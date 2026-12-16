@@ -169,6 +169,7 @@ robbery:
   start: "Right-click a player within <val>{distance}</val> blocks to begin a robbery."
   self: { sound: none, text: "You can't rob yourself." }
   waiting: "Waiting for <val>{victim}</val> to accept your robbery request..."
+  # Keep the click part with {id}: it is the only way to accept.
   request: >-
     <val>{robber}</val> wants to rob you. Click
     <success><click:run_command:'/robbery accept {id}'><hover:show_text:'<hint>Click to accept the robbery request'>[Accept]</hover></click></success>

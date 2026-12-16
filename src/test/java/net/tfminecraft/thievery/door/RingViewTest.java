@@ -3,6 +3,7 @@ package net.tfminecraft.thievery.door;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import net.tfminecraft.thievery.testsupport.Said;
 import net.tfminecraft.thievery.utils.Texts;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -312,7 +313,9 @@ class RingViewTest {
         assertEquals("key.jump", ((net.kyori.adventure.text.KeybindComponent) key.children().get(0)).keybind());
         Component hint = texts.get(gaugePartAt(RingLayout.RADIUS + 0.5f));
         assertEquals(Texts.component("ring.mash"), hint);
-        assertTrue(hint.toString().contains("key.jump") && hint.toString().contains("key.sneak"));
+        assertEquals(List.of("key.jump", "key.sneak"), Said.parts(hint)
+                .filter(net.kyori.adventure.text.KeybindComponent.class::isInstance)
+                .map(part -> ((net.kyori.adventure.text.KeybindComponent) part).keybind()).toList());
     }
 
     @Test
