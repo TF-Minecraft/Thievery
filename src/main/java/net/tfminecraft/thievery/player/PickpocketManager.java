@@ -73,11 +73,11 @@ public class PickpocketManager implements Listener {
             return;
         }
         if (victim.getUniqueId().equals(pickpocketId)) {
-            Texts.denied(pickpocket, "pickpocket.self");
+            Texts.error(pickpocket, "pickpocket.self");
             return;
         }
         if (!RobberyUtil.isWithinRange(pickpocket, victim, PickpocketLoader.getMaxDistance())) {
-            Texts.denied(pickpocket, "target.too-far");
+            Texts.error(pickpocket, "target.too-far");
             return;
         }
         if (minigames.isPlaying(pickpocketId)) {

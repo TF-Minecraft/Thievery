@@ -128,7 +128,7 @@ class PickpocketManagerTest {
         Said.once(pickpocket, "can't pickpocket yourself");
         range.when(() -> RobberyUtil.isWithinRange(pickpocket, victim, 4)).thenReturn(false);
         click(victim);
-        Said.once(pickpocket, "Too far | Move closer to them");
+        Said.once(pickpocket, "They are too far away.");
         assertTrue(manager.isAwaitingTarget(pickpocket.getUniqueId()));
         assertTrue(references.constructed().isEmpty());
     }

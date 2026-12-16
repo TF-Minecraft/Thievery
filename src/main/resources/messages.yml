@@ -128,7 +128,7 @@ ring:
     slipped: { sound: none, text: "The pins slip back into place." }
     snapped: { sound: none, text: "The pins slip and your lockpick snaps!" }
   pocket:
-    feet: "Not now<bar><text>You need both feet on the ground to pick a pocket"
+    feet: { type: error, sound: none, text: "You need both feet on the ground to pick a pocket." }
     ready: "Pick their pocket"
     turning: "<warning>Pick their pocket"
     phase-1: "Phase I"
@@ -143,7 +143,7 @@ ring:
     out-of-reach: "Your mark is out of reach."
     felt: { sound: none, text: "Your mark felt your hand!" }
 
-# Choosing who or what to act on.
+# Choosing who or what to act on. Refusals meanwhile go to chat, because the prompt fills the action bar.
 target:
   robbery: "Robbery"
   pickpocket: "Pickpocket"
@@ -151,13 +151,13 @@ target:
   choose: "<busy>{action}</busy><bar><text>Right-click a target or sneak to cancel"
   cancelled: "Target selection cancelled."
   expired: "{action} selection expired."
-  too-far: "Too far<bar><text>Move closer to them"
+  too-far: { sound: none, text: "They are too far away." }
   guild-wait: { sound: none, text: "Your guild must wait <val>{time}</val> before targeting them again." }
 
 pickpocket:
   start: "Right-click a player within <val>{distance}</val> blocks to pickpocket them."
-  self: "You can't pickpocket yourself"
-  on-guard: "<waiting>Ready in {seconds}s</waiting><bar><text>Your mark is still on guard"
+  self: { sound: none, text: "You can't pickpocket yourself." }
+  on-guard: { sound: none, text: "Your mark is still on guard. Try again in <val>{seconds}s</val>." }
   out-of-reach: "Your mark is out of reach"
   probe: "Left-click a slot to probe their pockets."
   slipped-away: { sound: none, text: "Your mark has slipped away." }
@@ -167,7 +167,7 @@ pickpocket:
 
 robbery:
   start: "Right-click a player within <val>{distance}</val> blocks to begin a robbery."
-  self: "You can't rob yourself"
+  self: { sound: none, text: "You can't rob yourself." }
   waiting: "Waiting for <val>{victim}</val> to accept your robbery request..."
   request: >-
     <val>{robber}</val> wants to rob you. Click

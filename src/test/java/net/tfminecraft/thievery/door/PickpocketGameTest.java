@@ -287,7 +287,7 @@ class PickpocketGameTest {
         assertFalse(manager.isPlaying(player.getUniqueId()));
         assertFalse(manager.startPickpocket(player, victim, picked::incrementAndGet));
         String refusal = Said.next(player);
-        assertTrue(refusal.endsWith("s | Your mark is still on guard"), refusal);
+        assertTrue(refusal.startsWith("Your mark is still on guard. Try again in "), refusal);
         assertEquals(0, picked.get());
     }
 
@@ -442,7 +442,7 @@ class PickpocketGameTest {
     void aMountedOrGlidingThiefCannotStart() {
         doReturn(true).when(player).isInsideVehicle();
         assertFalse(manager.startPickpocket(player, victim, picked::incrementAndGet));
-        assertEquals("Not now | You need both feet on the ground to pick a pocket", Said.next(player));
+        assertEquals("You need both feet on the ground to pick a pocket.", Said.next(player));
         doReturn(false).when(player).isInsideVehicle();
         doReturn(true).when(player).isGliding();
         assertFalse(manager.startPickpocket(player, victim, picked::incrementAndGet));

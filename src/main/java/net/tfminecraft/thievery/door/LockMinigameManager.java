@@ -116,7 +116,7 @@ public class LockMinigameManager implements Listener {
         UUID thiefId = thief.getUniqueId();
         String targetId = "pocket:" + (victim == null ? "test" : victim.getUniqueId());
         if (lockPickManager.isOnCooldown(thiefId, targetId)) {
-            Texts.denied(thief, "pickpocket.on-guard",
+            Texts.error(thief, "pickpocket.on-guard",
                     Arg.text("seconds", lockPickManager.getCooldownRemainingSeconds(thiefId, targetId)));
             return false;
         }

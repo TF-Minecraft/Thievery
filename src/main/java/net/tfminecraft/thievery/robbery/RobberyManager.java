@@ -145,11 +145,11 @@ public class RobberyManager implements Listener {
             return;
         }
         if (victim.getUniqueId().equals(robber.getUniqueId())) {
-            Texts.denied(robber, "robbery.self");
+            Texts.error(robber, "robbery.self");
             return;
         }
         if (!RobberyUtil.isWithinRange(robber, victim, RobberyLoader.getMaxDistance())) {
-            Texts.denied(robber, "target.too-far");
+            Texts.error(robber, "target.too-far");
             return;
         }
 

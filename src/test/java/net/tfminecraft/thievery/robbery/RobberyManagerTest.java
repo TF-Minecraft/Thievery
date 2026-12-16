@@ -186,7 +186,7 @@ class RobberyManagerTest {
         Said.once(robber, "can't rob yourself");
         range.when(() -> RobberyUtil.isWithinRange(robber, victim, 4)).thenReturn(false);
         click(victim);
-        Said.once(robber, "Too far | Move closer to them");
+        Said.once(robber, "They are too far away.");
         range.when(() -> RobberyUtil.isWithinRange(robber, victim, 4)).thenReturn(true);
         guilds.when(() -> GuildAccessCooldown.isOnCooldown(targetData.getRobberyAccessMap(), robber, 3)).thenReturn(true);
         guilds.when(() -> GuildAccessCooldown.getMillisRemaining(targetData.getRobberyAccessMap(), robber, 3)).thenReturn(120_000L);
