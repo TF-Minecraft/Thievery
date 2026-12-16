@@ -30,6 +30,7 @@ import net.tfminecraft.thievery.steal.FurnitureDisplayListener;
 import net.tfminecraft.thievery.steal.GraveStealListener;
 import net.tfminecraft.thievery.steal.StealManager;
 import net.tfminecraft.thievery.steal.StealGuiUpdater;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.PluginDescriptionFile;
@@ -361,9 +362,7 @@ class ThieveryTest {
         assertEquals(3, pluginTasks().size());
         Player sender = mock(Player.class);
         plugin.reloadMessage(sender);
-        var ordered = inOrder(sender);
-        ordered.verify(sender).sendMessage(contains("Reloading plugin..."));
-        ordered.verify(sender).sendMessage(contains("Reloading complete!"));
+        assertEquals(List.of("Reloading...", "Reloaded."), Said.all(sender));
         assertEquals(3, pluginTasks().size());
     }
 

@@ -15,6 +15,10 @@ Thievery gives criminal activity and property protection a shared set of game me
 
 Protection and intrusion both have a place in the system: locks govern access, while theft sessions govern the goods taken after an opportunity opens. Grave and display interactions extend the same mechanics to other parts of TF-Minecraft's world.
 
+## Messages
+
+Every text players and staff see is in `plugins/Thievery/messages.yml`. A missing or removed key falls back to the text in the jar, and `/thievery reload` reads the file again. Needs TLibs 2.9.0 or newer.
+
 ## Documentation
 
 [Project documentation](https://github.com/TF-Minecraft/Docs/blob/main/projects/Thievery/README.md)

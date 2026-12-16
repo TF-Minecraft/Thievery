@@ -3,6 +3,8 @@ package net.tfminecraft.thievery.command;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.MessageType;
 import java.util.*;
 import net.tfminecraft.thievery.Thievery;
 import net.tfminecraft.thievery.category.ItemValue;
@@ -16,6 +18,7 @@ import net.tfminecraft.thievery.player.RiskSetService;
 import net.tfminecraft.thievery.player.PlayerData;
 import net.tfminecraft.thievery.player.PlayerManager;
 import net.tfminecraft.thievery.player.TraitChecker;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -53,7 +56,7 @@ class CommandManagerTest {
                 {"setrisk", "all", "0.5"}, {"feedback"}, {"keychain"}, {"testpick", "dial"}}) {
             assertTrue(run(player, args));
         }
-        verify(player, times(7)).sendMessage(contains("don't have permission"));
+        Said.times(7, player, "don't have permission");
         verifyNoInteractions(containers, inventories, cooldowns, risks, clues);
     }
 
@@ -62,16 +65,16 @@ class CommandManagerTest {
         for (String[] args : new String[][]{{"dismissfactionlock"}, {"itemvalue"}, {"clearclues"}, {"loadout"}, {}}) {
             assertTrue(run(console, args));
         }
-        verify(console, times(5)).sendMessage(contains("only be used by players"));
+        Said.times(5, console, "Only players can use this command");
         assertTrue(run(player));
-        verify(player).sendMessage(contains("/thievery loadout"));
-        verify(player).sendMessage(contains("/thievery clearclues"));
-        verify(player, never()).sendMessage(contains("/thievery reload"));
-        clearInvocations(player);
+        Said.once(player, "/thievery loadout");
+        Said.once(player, "/thievery clearclues");
+        Said.times(0, player, "/thievery reload");
+        clearInvocations(player); Said.clear();
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         assertTrue(run(player));
         for (String action : List.of("feedback", "reload", "resetcooldowns", "setrisk", "itemvalue", "keychain", "testpick", "loadout", "clearclues")) {
-            verify(player).sendMessage(contains("/thievery " + action));
+            Said.once(player, "/thievery " + action);
         }
     }
 
@@ -79,7 +82,7 @@ class CommandManagerTest {
         try (var tutorial = mockStatic(FactionLockTutorial.class)) {
             assertTrue(run(player, "DISMISSFACTIONLOCK"));
             tutorial.verify(() -> FactionLockTutorial.dismiss(player));
-            verify(player).sendMessage("§aGot it.");
+            Said.once(player, "Got it");
         }
         assertTrue(run(player, "CLEARCLUES"));
         verify(clues).startAwaiting(player);
@@ -104,7 +107,7 @@ class CommandManagerTest {
             thievery.when(Thievery::getInstance).thenReturn(plugin);
             assertTrue(run(player, "ReLoAd")); verify(plugin).reloadMessage(player);
             assertTrue(run(console, "reload")); verify(plugin).reload();
-            verify(console).sendMessage(contains("Reloaded."));
+            Said.once(console, "Reloaded");
         }
     }
 
@@ -112,9 +115,9 @@ class CommandManagerTest {
         when(console.hasPermission("thievery.admin")).thenReturn(true);
         var target = server.addPlayer("Alice");
         assertTrue(run(console, "resetcooldowns", "ALL"));
-        verify(cooldowns).resetAll(); verify(console).sendMessage(contains("all players"));
+        verify(cooldowns).resetAll(); Said.once(console, "all players");
         assertTrue(run(console, "RESETCOOLDOWNS", "Alice"));
-        verify(cooldowns).resetForPlayer(target.getUniqueId()); verify(console).sendMessage(contains("Alice"));
+        verify(cooldowns).resetForPlayer(target.getUniqueId()); Said.once(console, "Alice");
     }
 
     @Test void cooldownResetsAreRefusedWhileLocksAreStartingUp() {
@@ -122,13 +125,13 @@ class CommandManagerTest {
         net.tfminecraft.thievery.owner.LockGuard.enter("test");
         assertTrue(run(console, "resetcooldowns", "all"));
         verifyNoInteractions(cooldowns);
-        verify(console).sendMessage("§cLocks are starting up. Try again shortly.");
+        Said.once(console, "Starting up | Locks will be ready shortly");
     }
 
     @Test void allowanceGoesToTheAllowanceCommandForStaffOnly() {
         try (var allowance = mockStatic(net.tfminecraft.thievery.publictake.AllowanceCommand.class)) {
             assertTrue(run(player, "allowance", "Kira"));
-            verify(player).sendMessage(contains("don't have permission"));
+            Said.once(player, "don't have permission");
             when(console.hasPermission("thievery.admin")).thenReturn(true);
             assertTrue(run(console, "ALLOWANCE", "Kira", "reset"));
             allowance.verify(() -> net.tfminecraft.thievery.publictake.AllowanceCommand.handle(console, new String[] {"Kira", "reset"}));
@@ -146,16 +149,16 @@ class CommandManagerTest {
     @Test void riskRejectsInvalidNumbersAndDispatchesValidatedBoundaryAndNamedValues() {
         when(console.hasPermission("thievery.admin")).thenReturn(true);
         assertTrue(run(console, "setrisk", "all", "invalid"));
-        verify(console).sendMessage(contains("Invalid risk value"));
+        Said.once(console, "Invalid risk value");
         for (String value : List.of("-0.1", "1.1", "Infinity", "-Infinity", "1e309", "-1e309")) assertTrue(run(console, "setrisk", "all", value));
-        verify(console, times(6)).sendMessage(contains("Risk must be between"));
+        Said.times(6, console, "Risk must be between");
         verifyNoInteractions(risks);
         assertTrue(run(console, "setrisk", "ALL", "0")); verify(risks).setForAll(0);
         assertTrue(run(console, "setrisk", "ALL", "1")); verify(risks).setForAll(1);
         var target = server.addPlayer("Alice");
         assertTrue(run(console, "SETRISK", "Alice", "0.5"));
         verify(risks).setForPlayer(target.getUniqueId(), 0.5);
-        verify(console).sendMessage(argThat((String message) -> message.contains("0.500") && message.contains("Alice")));
+        Said.once(console, "Set risk to 0.500 for Alice.");
     }
 
 
@@ -165,9 +168,8 @@ class CommandManagerTest {
         assertTrue(run(console, "setrisk", "all", "NaN"));
         assertTrue(run(console, "setrisk", "Alice", "NaN"));
         verifyNoInteractions(risks);
-        verify(console, times(2)).sendMessage(argThat((String message) ->
-                message.contains("Risk must be between") || message.contains("Invalid risk value")));
-        verify(console, never()).sendMessage(contains("Set risk to"));
+        assertEquals(2, Said.all(console).size());
+        Said.times(0, console, "Set risk to");
     }
 
     @Test void rejectedNanLeavesLoadedPlayersRiskAndDecayTimestampUnchanged() {
@@ -194,19 +196,20 @@ class CommandManagerTest {
         when(containers.getFeedbackState(player.getUniqueId())).thenReturn(false, true);
         assertTrue(run(player, "feedback"));
         verify(containers).setFeedbackState(player.getUniqueId(), true);
-        verify(player).sendMessage(contains("enabled"));
+        Said.once(player, "enabled");
         assertTrue(run(player, "FEEDBACK"));
         verify(containers).setFeedbackState(player.getUniqueId(), false);
-        verify(player).sendMessage(contains("disabled"));
+        Said.once(player, "disabled");
     }
 
     @Test void itemValueSendsEveryReportLineForTheHeldItem() {
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         ItemStack held = mock(ItemStack.class); when(player.getInventory().getItemInMainHand()).thenReturn(held);
         try (var values = mockStatic(ItemValue.class)) {
-            values.when(() -> ItemValue.buildReport(held)).thenReturn(List.of("Value details", "Total: 2"));
+            values.when(() -> ItemValue.buildReport(held)).thenReturn(List.of(
+                    Texts.get("staff.reloaded", MessageType.LIST), Texts.get("staff.keychain", MessageType.LIST)));
             assertTrue(run(player, "ITEMVALUE"));
-            verify(player).sendMessage("Value details"); verify(player).sendMessage("Total: 2");
+            assertEquals(List.of("Reloaded.", "Keychain given."), Said.all(player));
         }
     }
 
@@ -220,13 +223,13 @@ class CommandManagerTest {
             verify(player.getWorld(), never()).dropItemNaturally(any(), any());
             assertTrue(run(player, "KEYCHAIN"));
             verify(player.getWorld()).dropItemNaturally(player.getLocation(), keychain);
-            verify(player, times(2)).sendMessage(contains("Keychain given."));
+            Said.times(2, player, "Keychain given");
         }
     }
 
     @Test void unknownAndIncompleteCommandsOfferAUsefulNextAction() {
         for (String[] args : new String[][]{{"unknown"}, {"unknown", "player", "value"}, {"resetcooldowns"}, {"setrisk"}, {"setrisk", "all"}}) assertTrue(run(player, args));
-        verify(player, times(5)).sendMessage(argThat((String message) -> message.contains("Unknown subcommand") && message.contains("/thievery loadout")));
+        Said.times(5, player, "Unknown subcommand. Try /thievery loadout.");
         verifyNoInteractions(cooldowns, risks);
     }
 
@@ -273,7 +276,7 @@ class CommandManagerTest {
         assertTrue(run(player, "TestPick"));
         verify(containers).testPick(player, block);
         assertTrue(run(player, "testpick", "grid"));
-        verify(player).sendMessage("§cUsage: §e/thievery testpick [pocket]");
+        Said.once(player, "Usage: /thievery testpick [pocket]");
         verify(containers, times(1)).testPick(any(), any());
     }
 
@@ -289,7 +292,7 @@ class CommandManagerTest {
         var picked = org.mockito.ArgumentCaptor.forClass(Runnable.class);
         verify(minigames).startPickpocket(eq(player), isNull(), picked.capture());
         picked.getValue().run();
-        verify(player).sendMessage("§a[Thievery] §ePocket picked.");
+        Said.once(player, "Pocket picked");
         verifyNoInteractions(containers);
     }
 

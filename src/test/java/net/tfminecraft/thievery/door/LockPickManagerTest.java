@@ -3,6 +3,7 @@ package net.tfminecraft.thievery.door;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import net.tfminecraft.thievery.utils.Texts;
 import java.util.UUID;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
@@ -12,6 +13,7 @@ import net.tfminecraft.thievery.door.DoorLockpick.ProximityAnchor;
 import net.tfminecraft.thievery.player.PlayerData;
 import net.tfminecraft.thievery.player.PlayerManager;
 import net.tfminecraft.thievery.utils.EvilRpPlays;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
@@ -101,7 +103,7 @@ class LockPickManagerTest {
         verifyNoInteractions(data);
         // Once the bar is on screen the click is judged as usual.
         server.getScheduler().performOneTick();
-        var expected = lastBar.get().contains("§a-")
+        var expected = lastBar.get().contains(Texts.legacy("pick.bar.good"))
                 ? LockPickManager.SelectResult.FAIL : LockPickManager.SelectResult.SUCCESS;
         assertEquals(expected, manager.handleSelect(player));
         assertFalse(manager.isInSession(id));
@@ -117,8 +119,8 @@ class LockPickManagerTest {
         server.getScheduler().performOneTick();
         // Two slots contain exactly one success. If it is hidden by the cursor,
         // advance once to the other slot; otherwise the cursor already marks failure.
-        if (!lastBar.get().contains("§a-")) server.getScheduler().performOneTick();
-        assertTrue(lastBar.get().contains("§a-"));
+        if (!lastBar.get().contains(Texts.legacy("pick.bar.good"))) server.getScheduler().performOneTick();
+        assertTrue(lastBar.get().contains(Texts.legacy("pick.bar.good")));
         assertEquals(breakSlot ? LockPickManager.SelectResult.BREAK : LockPickManager.SelectResult.FAIL,
                 manager.handleSelect(player));
         assertTrue(manager.isOnCooldown(id, "target"));
@@ -147,7 +149,7 @@ class LockPickManagerTest {
         start("target");
         server.getScheduler().performOneTick();
         assertFalse(lastBar.get().isEmpty());
-        clearInvocations(player);
+        clearInvocations(player); Said.clear();
         try (var bukkit = mockStatic(org.bukkit.Bukkit.class, CALLS_REAL_METHODS)) {
             bukkit.when(() -> org.bukkit.Bukkit.getPlayer(id)).thenReturn(player);
             manager.cancelSession(id, false);
@@ -236,11 +238,11 @@ class LockPickManagerTest {
         assertTrue(manager.isOnCooldown(id, door));
         assertFalse(manager.isOnCooldown(id, door.clone().add(1, 0, 0)));
         assertTrue(manager.getCooldownRemainingSeconds(id, door) >= 58);
-        verify(player).sendMessage(contains("moved too far from the door"));
+        Said.once(player, "moved too far from the door");
         assertEquals("", lastBar.get());
         server.getScheduler().performTicks(5);
         verify(data, times(1)).applyRiskDecay(10);
-        verify(player, times(1)).sendMessage(anyString());
+        assertEquals(1, Said.all(player).size());
     }
 
     @Test
@@ -278,7 +280,7 @@ class LockPickManagerTest {
         String renderedBar = lastBar.get();
         assertEquals(2, org.bukkit.ChatColor.stripColor(renderedBar).indexOf('='));
         // The other slot reveals whether the cursor is on success or failure.
-        var expected = renderedBar.contains("§a-")
+        var expected = renderedBar.contains(Texts.legacy("pick.bar.good"))
                 ? LockPickManager.SelectResult.FAIL : LockPickManager.SelectResult.SUCCESS;
 
         Parameters.barLength = 1;
@@ -300,8 +302,8 @@ class LockPickManagerTest {
         assertTrue(manager.isInSession(id));
         assertNotNull(lastBar.get());
         assertEquals(5, org.bukkit.ChatColor.stripColor(lastBar.get()).length());
-        assertTrue(lastBar.get().contains("§f="));
-        assertTrue(lastBar.get().contains("§c-"));
+        assertTrue(lastBar.get().contains(Texts.legacy("pick.bar.cursor")));
+        assertTrue(lastBar.get().contains(Texts.legacy("pick.bar.break")));
     }
 
     @Test
@@ -314,10 +316,10 @@ class LockPickManagerTest {
 
         String bar = lastBar.get();
         assertEquals(7, org.bukkit.ChatColor.stripColor(bar).length()); // Brackets around five slots.
-        assertEquals(1, bar.split("§f=", -1).length - 1);
+        assertEquals(1, count(bar, "cursor"));
         // One success, one break and three failures; the cursor covers at most one failure.
-        assertTrue(bar.split("§e-", -1).length - 1 >= 2);
-        assertTrue(bar.split("§e-", -1).length - 1 <= 3);
+        assertTrue(count(bar, "bad") >= 2);
+        assertTrue(count(bar, "bad") <= 3);
     }
 
     @ParameterizedTest
@@ -347,5 +349,9 @@ class LockPickManagerTest {
 
     private void start(String target) {
         manager.startSession(player, anchor, LockPickManager.SessionKind.DISPLAY, target, 0.5, 10, 0.5, null);
+    }
+
+    private static int count(String bar, String part) {
+        return bar.split(java.util.regex.Pattern.quote(Texts.legacy("pick.bar." + part)), -1).length - 1;
     }
 }

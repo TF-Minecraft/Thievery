@@ -11,10 +11,10 @@ import java.util.Locale;
 import net.tfminecraft.thievery.cache.Cache;
 import net.tfminecraft.thievery.loader.PickpocketLoader;
 import net.tfminecraft.thievery.loader.RobberyLoader;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import net.tfminecraft.tlibs.character.CharacterInfo;
 import net.tfminecraft.tlibs.character.CharacterSession;
 import net.tfminecraft.tlibs.character.Characters;
+import net.tfminecraft.thievery.utils.Texts;
 
 public final class TraitChecker {
 
@@ -78,7 +78,7 @@ public final class TraitChecker {
             }
         }
         if (explainMissing) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You lack the training to pick locks!"));
+            Texts.error(player, "general.untrained-locks");
         }
         return false;
     }
@@ -98,11 +98,11 @@ public final class TraitChecker {
         return hasTraits(player, List.copyOf(traits));
     }
 
-    public static void sendMissingTraitMessage(Player player, String context) {
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You lack the training for " + context + "!"));
+    public static void sendMissingTraitMessage(Player player, String activity) {
+        Texts.error(player, "general.untrained-" + activity);
     }
 
     public static void sendMissingTraitMessage(Player player) {
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You lack the training for thievery!"));
+        Texts.error(player, "general.untrained");
     }
 }

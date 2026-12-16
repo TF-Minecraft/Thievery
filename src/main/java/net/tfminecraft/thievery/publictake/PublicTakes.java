@@ -40,7 +40,9 @@ import net.tfminecraft.thievery.owner.LockGuildBridge;
 import net.tfminecraft.thievery.owner.LockOwner;
 import net.tfminecraft.thievery.owner.OwnerIdentity;
 import net.tfminecraft.thievery.player.GuildAccessCooldown;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.thievery.door.LockMenu;
 
 /**
  * The public-take allowance. Anyone may open an owned PUBLIC container, but only its owner, the owner's faction (or
@@ -52,14 +54,6 @@ import net.tfminecraft.thievery.utils.ThieveryTexts;
  * a stack in hand cannot quietly spend the shared allowance.
  */
 public final class PublicTakes implements Listener {
-
-    static final String CREDIT = "Having contributed to these stores, you may take a little more without drawing suspicion.";
-    static final String LIMIT = "You have carried away as much as you dare for now. Come back in ";
-    static final String NEVER = "Something so valuable would hardly go missing unnoticed.";
-    static final String UNKNOWN = "You cannot quite judge its worth. Best leave it where it is.";
-    static final String BLOCKED = "You cannot take from these stores.";
-    static final String NO_DEPOSIT = "You cannot leave anything in these stores.";
-    public static final String NO_BREAKING = "You cannot dismantle another's stores while they hold anything.";
 
     private static final long DAY = 24L * 60L * 60L * 1000L;
     // Container kinds whose deposits earn no credit: they feed machines, not stores.
@@ -164,7 +158,7 @@ public final class PublicTakes implements Listener {
      */
     public void watch(Player player, Inventory top, Material type, ContainerData... halves) {
         if (halves[0].isControlledBy(player) || halves[0].lock().communal()) {
-            hint(player, "Container access: " + halves[0].getLockState().name().toLowerCase(java.util.Locale.ROOT));
+            Texts.info(player, "storage.access", Arg.text("state", LockMenu.title(halves[0].getLockState())));
         }
         if (!Cache.publicTakesEnabled) {
             return;
@@ -195,8 +189,8 @@ public final class PublicTakes implements Listener {
         sessions.put(player.getUniqueId(), session);
         if (plain(session) && standing(player, owner.id()).kind() == Kind.OUTSIDER
                 && introduced.add(player.getUniqueId())) {
-            say(player, ThieveryTexts.WARN + "These stores belong to another. Taking too much may draw attention.");
-            say(player, ThieveryTexts.MUTED + "Use /storage for public chest and barrel controls.");
+            Texts.warning(player, "storage.outsider");
+            Texts.tip(player, "storage.outsider-tip");
         }
     }
 
@@ -205,19 +199,10 @@ public final class PublicTakes implements Listener {
     }
 
     public static void showControls(Player player) {
-        say(player, ThieveryTexts.WARN + "Container locks " + ThieveryTexts.MUTED
-                + "Sneak and left-click your container to choose Private (you), Guild (your guild), "
-                + "Faction (your faction) or Public (anyone). New containers start public.");
-        say(player, ThieveryTexts.WARN + "Guild and faction storage " + ThieveryTexts.MUTED
-                + "Belongs to the group, whoever placed it. Every member can sort, extend and break it. "
-                + "Only the group's leader can take it back as their own.");
-        say(player, ThieveryTexts.WARN + "Public storage " + ThieveryTexts.MUTED
-                + "Others can take your belongings. Outsiders share a limit across the same owner's stores. "
-                + "Contributing goods can let you take more from that owner's public stores.");
-        say(player, ThieveryTexts.WARN + "Public chests and barrels (/storage) "
-                + ThieveryTexts.MUTED + "Left-click takes a stack, right takes half, Shift-right takes one. "
-                + "Items go straight into your inventory. Hold items to place them, right-click to place one, "
-                + "or Shift-click your stack to deposit it.");
+        Texts.list(player, "storage.help-locks");
+        Texts.list(player, "storage.help-groups");
+        Texts.list(player, "storage.help-public");
+        Texts.list(player, "storage.help-controls");
     }
 
     /** Whether the player takes from this owner's PUBLIC containers under the allowance (or not at all). */
@@ -330,14 +315,14 @@ public final class PublicTakes implements Listener {
     private void place(InventoryClickEvent event, Player player, Session session, Standing standing,
                        ItemStack cursor, int slot) {
         if (standing.kind() == Kind.BLOCKED) {
-            say(player, ThieveryTexts.ERROR + NO_DEPOSIT);
+            Texts.error(player, "storage.no-deposit");
             return;
         }
         ItemStack existing = session.top().getItem(slot);
         int count = empty(existing) ? 0 : existing.getAmount();
         int capacity = Math.min(cursor.getMaxStackSize(), session.top().getMaxStackSize()) - count;
         if (capacity <= 0 || count > 0 && !cursor.isSimilar(existing)) {
-            hint(player, "Choose an empty slot or a matching stack with room.");
+            Texts.info(player, "storage.pick-slot");
             return;
         }
         int moved = event.getClick() == ClickType.RIGHT ? 1 : Math.min(capacity, cursor.getAmount());
@@ -363,7 +348,7 @@ public final class PublicTakes implements Listener {
         if (standing.kind() == Kind.BLOCKED || !plain(session)
                 || event.getRawSlots().stream().anyMatch(slot -> slot >= size)) {
             event.setCancelled(true);
-            hint(player, "Drag within one inventory at a time.");
+            Texts.info(player, "storage.one-inventory");
         }
     }
 
@@ -412,10 +397,8 @@ public final class PublicTakes implements Listener {
             var data = player.getPersistentDataContainer();
             if (data.getOrDefault(key, PersistentDataType.LONG, 0L) != last) return;
             data.set(key, PersistentDataType.LONG, now);
-            say(player, ThieveryTexts.WARN + "You leave your belongings within easy reach of passing hands."
-                    + " Perhaps it would be wise to secure them.");
-            if (last == 0) say(player, ThieveryTexts.MUTED
-                    + "Sneak and left-click your container to change its lock. Use /storage for more information.");
+            Texts.warning(player, "storage.exposed");
+            if (last == 0) Texts.tip(player, "storage.exposed-tip");
         });
     }
 
@@ -466,12 +449,12 @@ public final class PublicTakes implements Listener {
             return;
         }
         if (standing.kind() == Kind.BLOCKED) {
-            say(player, ThieveryTexts.ERROR + BLOCKED);
+            Texts.error(player, "storage.no-taking");
             return;
         }
         double unit = PublicTakeValue.unit(stack);
         if (unit < 0) {
-            say(player, ThieveryTexts.ERROR + UNKNOWN);
+            Texts.error(player, "storage.unknown-worth");
             return;
         }
         long now = clock.getAsLong();
@@ -494,15 +477,17 @@ public final class PublicTakes implements Listener {
         int left = player.getInventory().addItem(moving).values().stream().mapToInt(ItemStack::getAmount).sum();
         int moved = allowed - left;
         if (moved <= 0) {
-            hint(player, "Your inventory is full.");
+            Texts.info(player, "storage.inventory-full");
             return;
         }
         ledger.take(session.owner(), standing.taker(), unit * moved, now);
         ItemStack rest = stack.clone();
         rest.setAmount(amount - moved);
         session.top().setItem(slot, amount == moved ? null : rest);
-        if (moved < requested) hint(player, "Took " + moved + " of " + requested
-                + (left > 0 ? " (inventory full)." : " (withdrawal limit)."));
+        if (moved < requested) {
+            Texts.info(player, left > 0 ? "storage.took-part-full" : "storage.took-part-limit",
+                    Arg.text("moved", moved), Arg.text("requested", requested));
+        }
         if (allowed < requested && left == 0) {
             refuse(player, session.owner(), standing.taker(), unit, now);
         }
@@ -511,23 +496,24 @@ public final class PublicTakes implements Listener {
     private void refuse(Player player, UUID owner, UUID taker, double unit, long now) {
         long wait = ledger.waitFor(owner, taker, unit, Cache.publicTakeAllowance, windowMillis(), now);
         if (wait < 0) {
-            say(player, ThieveryTexts.WARN + NEVER);
+            Texts.warning(player, "storage.too-valuable");
             return;
         }
         // Rounded up, so the wait never reads as zero minutes.
-        say(player, ThieveryTexts.WARN + LIMIT + GuildAccessCooldown.formatRemaining(wait + 59_999L) + ".");
+        Texts.warning(player, "storage.limit",
+                Arg.text("time", GuildAccessCooldown.formatRemaining(wait + 59_999L)));
     }
 
     private void deposit(Player player, Session session, Standing standing, Inventory from, int slot) {
         ItemStack stack = from.getItem(slot);
         if (empty(stack)) return;
         if (!GRIDS.contains(session.top().getType())) {
-            hint(player, "This container cannot accept deposits.");
+            Texts.info(player, "storage.refuses-deposits");
             return;
         }
         if (standing.kind() == Kind.BLOCKED) {
             // Nothing could be credited back, so nothing goes in.
-            say(player, ThieveryTexts.ERROR + NO_DEPOSIT);
+            Texts.error(player, "storage.no-deposit");
             return;
         }
         int amount = stack.getAmount();
@@ -535,14 +521,15 @@ public final class PublicTakes implements Listener {
         int left = session.top().addItem(stack.clone()).values().stream().mapToInt(ItemStack::getAmount).sum();
         int moved = amount - left;
         if (moved <= 0) {
-            hint(player, "This container is full.");
+            Texts.info(player, "storage.container-full");
             return;
         }
         ItemStack rest = stack.clone();
         rest.setAmount(left);
         from.setItem(slot, left == 0 ? null : rest);
         credit(player, session, standing, unit, moved);
-        if (left > 0) hint(player, "Deposited " + moved + " of " + amount + " (container full).");
+        if (left > 0) Texts.info(player, "storage.deposited-part", Arg.text("moved", moved),
+                Arg.text("amount", amount));
     }
 
     private void credit(Player player, Session session, Standing standing, double unit, int moved) {
@@ -555,17 +542,9 @@ public final class PublicTakes implements Listener {
             long now = clock.getAsLong();
             if (now >= nextCreditHint.getOrDefault(player.getUniqueId(), Long.MIN_VALUE)) {
                 nextCreditHint.put(player.getUniqueId(), now + 5000);
-                hint(player, CREDIT);
+                Texts.info(player, "storage.credit");
             }
         }
-    }
-
-    private static void hint(Player player, String text) {
-        player.sendActionBar(net.kyori.adventure.text.Component.text(text));
-    }
-
-    private static void say(Player player, String text) {
-        player.sendMessage(ThieveryTexts.msg(text));
     }
 
     /** Test hook: the open sessions. */

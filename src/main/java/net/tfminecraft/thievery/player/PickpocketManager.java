@@ -31,7 +31,8 @@ import net.tfminecraft.thievery.steal.StealBudget;
 import net.tfminecraft.thievery.steal.StealGui;
 import net.tfminecraft.thievery.steal.StealGui;
 import net.tfminecraft.thievery.utils.EvilRpPlays;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public class PickpocketManager implements Listener {
 
@@ -47,8 +48,7 @@ public class PickpocketManager implements Listener {
 
     public void startAwaitingTarget(Player pickpocket) {
         if (!targeting.start(pickpocket, Mode.PICKPOCKET)) return;
-        pickpocket.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Right-click a player within "
-                + PickpocketLoader.getMaxDistance() + " blocks to pickpocket them."));
+        Texts.info(pickpocket, "pickpocket.start", Arg.text("distance", PickpocketLoader.getMaxDistance()));
     }
 
     public boolean isAwaitingTarget(UUID pickpocketId) {
@@ -73,15 +73,15 @@ public class PickpocketManager implements Listener {
             return;
         }
         if (victim.getUniqueId().equals(pickpocketId)) {
-            pickpocket.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You cannot pickpocket yourself."));
+            Texts.denied(pickpocket, "pickpocket.self");
             return;
         }
         if (!RobberyUtil.isWithinRange(pickpocket, victim, PickpocketLoader.getMaxDistance())) {
-            pickpocket.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "They are too far away."));
+            Texts.denied(pickpocket, "target.too-far");
             return;
         }
         if (minigames.isPlaying(pickpocketId)) {
-            pickpocket.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your hands are already busy."));
+            Texts.denied(pickpocket, "general.hands-busy");
             return;
         }
 
@@ -100,7 +100,7 @@ public class PickpocketManager implements Listener {
         UUID pickpocketId = pickpocket.getUniqueId();
         // The mark may have walked off, or a guildmate picked them, while the ring was being filled.
         if (!victim.isOnline() || !RobberyUtil.isWithinRange(pickpocket, victim, PickpocketLoader.getMaxDistance())) {
-            pickpocket.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your mark is out of reach."));
+            Texts.denied(pickpocket, "pickpocket.out-of-reach");
             return;
         }
         PlayerTargetData targetData = targetDataManager.load(victim.getUniqueId());
@@ -133,9 +133,7 @@ public class PickpocketManager implements Listener {
         }
         long remaining = GuildAccessCooldown.getMillisRemainingMillis(targetData.getPickpocketAccessMap(),
                 pickpocket, PickpocketLoader.getCooldownMillis());
-        pickpocket.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your guild must wait "
-                + GuildAccessCooldown.formatRemaining(remaining)
-                + " before targeting them again."));
+        Texts.error(pickpocket, "target.guild-wait", Arg.text("time", GuildAccessCooldown.formatRemaining(remaining)));
         return true;
     }
 
@@ -154,5 +152,4 @@ public class PickpocketManager implements Listener {
     public void cancelTarget(Player player) {
         targeting.cancel(player, Mode.PICKPOCKET);
     }
-
 }

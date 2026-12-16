@@ -15,6 +15,7 @@ public class StealGuiHolder implements InventoryHolder {
 
     private final UUID playerId;
     private final Kind kind;
+    private String shownTitle;
 
     public StealGuiHolder(UUID playerId, Kind kind) {
         this.playerId = playerId;
@@ -27,6 +28,14 @@ public class StealGuiHolder implements InventoryHolder {
 
     public Kind getKind() {
         return kind;
+    }
+
+    String getShownTitle() {
+        return shownTitle;
+    }
+
+    void setShownTitle(String title) {
+        shownTitle = title;
     }
 
     @Override

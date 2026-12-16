@@ -8,7 +8,7 @@ import org.bukkit.entity.Player;
 
 import net.tfminecraft.thievery.cache.Parameters;
 import net.tfminecraft.thievery.player.RiskCalculator;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
 
 public final class DoorLockpick {
 
@@ -67,7 +67,7 @@ public final class DoorLockpick {
 
         @Override
         public void onOutOfRange(Player actor) {
-            actor.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Lockpicking cancelled - you moved too far from the door."));
+            Texts.error(actor, "pick.cancelled-door");
         }
 
         public Location getDoorLocation() {
@@ -93,7 +93,7 @@ public final class DoorLockpick {
 
         @Override
         public void onOutOfRange(Player actor) {
-            actor.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Lockpicking cancelled - you moved too far."));
+            Texts.error(actor, "pick.cancelled-display");
         }
 
         public Entity getEntity() {

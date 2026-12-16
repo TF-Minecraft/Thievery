@@ -3,6 +3,7 @@ package net.tfminecraft.thievery.door;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import net.tfminecraft.thievery.utils.Texts;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -12,6 +13,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.tfminecraft.thievery.Thievery;
 import net.tfminecraft.thievery.cache.Parameters;
 import net.tfminecraft.thievery.loader.PickpocketLoader;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.Input;
 import org.bukkit.Location;
 import org.bukkit.Sound;
@@ -122,7 +124,7 @@ class PickpocketGameTest {
     }
 
     private void drainMessages() {
-        while (player.nextMessage() != null) {
+        while (Said.next(player) != null) {
             // Skip to the message under test.
         }
     }
@@ -131,7 +133,7 @@ class PickpocketGameTest {
     void openingFreezesTheThiefAndFloatsAnEmptyGauge() {
         PickpocketGame game = start();
         assertFalse(game.targetGone());
-        assertSame(PickpocketGame.POCKET, game.wording());
+        assertEquals("ring.pocket", game.wording());
         assertEquals(0, game.mistakes());
         assertNull(game.target);
         assertEquals("pocket:" + victim.getUniqueId(), game.targetId);
@@ -140,7 +142,7 @@ class PickpocketGameTest {
         assertSame(player, opened.get(0)[0]);
         assertEquals(PickpocketGame.PHASES, opened.get(0)[1]);
         assertSame(victim, opened.get(0)[2]);
-        verify(view).label(Component.text("Steady...", NamedTextColor.GRAY), PickpocketGame.WORD_SIZE);
+        verify(view).label(Texts.component("ring.steady"), PickpocketGame.WORD_SIZE);
         assertTrue(game.bar.getTitle().contains("Pick their pocket"));
         assertTrue(game.bar.getPlayers().contains(player));
         assertEquals(PickpocketGame.Phase.PREPARE, game.phase);
@@ -152,7 +154,7 @@ class PickpocketGameTest {
     void theFirstPhaseStartsEmptyInItsOwnColour() {
         PickpocketGame game = mashing();
         assertEquals(0, game.section);
-        verify(view).caption(Component.text("PHASE I", PickpocketGame.ACCENTS[0]));
+        verify(view).caption(Component.text("Phase I", PickpocketGame.ACCENTS[0]));
         verify(view).pip(0, PickpocketGame.ACCENTS[0], false);
         verify(view).fill(0.0, PickpocketGame.ACCENTS[0], PickpocketGame.TRACKS[0]);
         verify(view).label(Component.text(0, PickpocketGame.ACCENTS[0]), 1.6f);
@@ -231,7 +233,7 @@ class PickpocketGameTest {
         assertEquals(1, game.section);
         assertEquals(0.0, game.progress);
         assertEquals(PickpocketGame.SET_TICKS, game.elapsed);
-        verify(view).caption(Component.text("PHASE II", PickpocketGame.ACCENTS[1]));
+        verify(view).caption(Component.text("Phase II", PickpocketGame.ACCENTS[1]));
         verify(view).pip(1, PickpocketGame.ACCENTS[1], false);
         verify(view).label(Component.text(0, PickpocketGame.ACCENTS[1]), 1.6f);
         assertEquals(BarColor.YELLOW, game.bar.getColor());
@@ -248,7 +250,7 @@ class PickpocketGameTest {
         mash(58);
         assertEquals(LockMinigame.Outcome.SOLVED, game.outcome);
         assertTrue(game.bar.getTitle().contains("You're into their pocket"));
-        verify(view).label(Component.text("Got it", RingView.GREEN), PickpocketGame.WORD_SIZE);
+        verify(view).label(Texts.component("ring.pocket.solved-short"), PickpocketGame.WORD_SIZE);
         verify(view).caption(Component.empty());
         verify(view, never()).fill(1.0, RingView.RED, RingView.RED);
         verify(player).playSound(any(Location.class), eq(Sound.ITEM_BUNDLE_REMOVE_ONE), eq(0.8f), eq(1.2f));
@@ -275,7 +277,7 @@ class PickpocketGameTest {
         ticks(1);
         assertEquals(LockMinigame.Outcome.FAILED, game.outcome);
         assertTrue(game.bar.getTitle().contains("Your mark felt that"));
-        verify(view).label(Component.text("Noticed", RingView.RED), PickpocketGame.WORD_SIZE);
+        verify(view).label(Texts.component("ring.pocket.failed-short"), PickpocketGame.WORD_SIZE);
         verify(view).fill(1.0, RingView.RED, RingView.RED);
         verify(victim).playSound(any(Location.class), eq(Sound.ITEM_BUNDLE_REMOVE_ONE), eq(1f), eq(0.8f));
         verify(player).playSound(any(Location.class), eq(Sound.BLOCK_NOTE_BLOCK_BASS), eq(0.8f), eq(0.6f));
@@ -284,8 +286,8 @@ class PickpocketGameTest {
         ticks(LockMinigame.FAILED_TICKS);
         assertFalse(manager.isPlaying(player.getUniqueId()));
         assertFalse(manager.startPickpocket(player, victim, picked::incrementAndGet));
-        String refusal = player.nextMessage();
-        assertTrue(refusal.startsWith("§cYour mark is still on guard. Try again in "), refusal);
+        String refusal = Said.next(player);
+        assertTrue(refusal.endsWith("s | Your mark is still on guard"), refusal);
         assertEquals(0, picked.get());
     }
 
@@ -309,8 +311,8 @@ class PickpocketGameTest {
         PickpocketGame game = mashing();
         send(input(false, true));
         assertEquals(LockMinigame.Outcome.FAILED, game.outcome);
-        assertEquals("§7You draw your hand back.", player.nextMessage());
-        assertEquals("§cYour mark felt your hand!", player.nextMessage());
+        assertEquals("You draw your hand back.", Said.next(player));
+        assertEquals("Your mark felt your hand!", Said.next(player));
         verify(victim).playSound(any(Location.class), eq(Sound.ITEM_BUNDLE_REMOVE_ONE), eq(1f), eq(0.8f));
         assertTrue(lockPicks.isOnCooldown(player.getUniqueId(), game.targetId));
     }
@@ -321,7 +323,7 @@ class PickpocketGameTest {
         victim.teleport(new Location(world, 10, 64, 0));
         ticks(1);
         assertFalse(manager.isPlaying(player.getUniqueId()));
-        assertEquals("§7Your mark is out of reach.", player.nextMessage());
+        assertEquals("Your mark is out of reach.", Said.next(player));
         verify(view).remove();
         assertFalse(LockFreeze.isFrozen(player));
         assertFalse(lockPicks.isOnCooldown(player.getUniqueId(), game.targetId));
@@ -331,7 +333,7 @@ class PickpocketGameTest {
         doReturn(false).when(victim).isOnline();
         ticks(1);
         assertFalse(manager.isPlaying(player.getUniqueId()));
-        assertEquals("§7Your mark is out of reach.", player.nextMessage());
+        assertEquals("Your mark is out of reach.", Said.next(player));
         assertEquals(0, picked.get());
     }
 
@@ -348,7 +350,7 @@ class PickpocketGameTest {
         doReturn(false).when(victim).isOnline();
         second.penalise(player);
         verify(victim, times(1)).playSound(any(Location.class), eq(Sound.ITEM_BUNDLE_REMOVE_ONE), anyFloat(), anyFloat());
-        assertNull(player.nextMessage());
+        assertNull(Said.next(player));
     }
 
     @Test
@@ -359,7 +361,7 @@ class PickpocketGameTest {
         when(hit.getFinalDamage()).thenReturn(2.0);
         manager.onDamage(hit);
         assertEquals(LockMinigame.Outcome.FAILED, game.outcome);
-        assertEquals("§cYou flinch and your hand slips.", player.nextMessage());
+        assertEquals("You flinch and your hand slips.", Said.next(player));
 
         lockPicks.clearCooldown(player.getUniqueId());
         drainMessages();
@@ -368,7 +370,7 @@ class PickpocketGameTest {
         manager.onTeleport(new PlayerTeleportEvent(player, here, here.clone().add(20, 0, 0),
                 PlayerTeleportEvent.TeleportCause.PLUGIN));
         assertFalse(manager.isPlaying(player.getUniqueId()));
-        assertEquals("§7You were pulled away from your mark.", player.nextMessage());
+        assertEquals("You were pulled away from your mark.", Said.next(player));
     }
 
     @Test
@@ -420,8 +422,8 @@ class PickpocketGameTest {
         ticks(PickpocketGame.PREPARE_TICKS + 1);
         assertEquals(PickpocketGame.Phase.MASH, game.phase);
         send(input(false, true));
-        assertEquals("§7You draw your hand back.", player.nextMessage());
-        assertNull(player.nextMessage());
+        assertEquals("You draw your hand back.", Said.next(player));
+        assertNull(Said.next(player));
         assertTrue(lockPicks.isOnCooldown(player.getUniqueId(), "pocket:test"));
         verify(victim, never()).playSound(any(Location.class), eq(Sound.ITEM_BUNDLE_REMOVE_ONE), anyFloat(), anyFloat());
     }
@@ -440,7 +442,7 @@ class PickpocketGameTest {
     void aMountedOrGlidingThiefCannotStart() {
         doReturn(true).when(player).isInsideVehicle();
         assertFalse(manager.startPickpocket(player, victim, picked::incrementAndGet));
-        assertEquals("§cYou need both feet on the ground to pick a pocket.", player.nextMessage());
+        assertEquals("Not now | You need both feet on the ground to pick a pocket", Said.next(player));
         doReturn(false).when(player).isInsideVehicle();
         doReturn(true).when(player).isGliding();
         assertFalse(manager.startPickpocket(player, victim, picked::incrementAndGet));

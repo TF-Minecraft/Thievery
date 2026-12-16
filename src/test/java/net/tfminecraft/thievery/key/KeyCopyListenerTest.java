@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import java.util.HashMap;
 import net.tfminecraft.thievery.key.KeyCopyHandler.CopyMetadata;
 import net.tfminecraft.thievery.loader.KeyCopyLoader;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.HumanEntity;
@@ -93,11 +94,11 @@ class KeyCopyListenerTest {
         assertEquals(2, source.getAmount());
         if (isPaper(craft)) {
             handler.verify(() -> KeyCopyHandler.recordPaperCooldown(player, "door-id"));
-            verify(player).sendMessage(contains("Paper key created"));
+            Said.once(player, "Paper key created");
             verify(player).playSound(player.getLocation(), Sound.BLOCK_WOOL_BREAK, 1f, 1f);
         } else {
             handler.verify(() -> KeyCopyHandler.recordPaperCooldown(any(), any()), never());
-            verify(player).sendMessage(contains(craft == Craft.MOLD ? "Key mold created" : "Key copy created"));
+            Said.once(player, craft == Craft.MOLD ? "Key mold created" : "Key copy created");
             verify(player).playSound(player.getLocation(), Sound.BLOCK_GRAVEL_BREAK, 1f, 1f);
         }
     }
@@ -123,7 +124,7 @@ class KeyCopyListenerTest {
         leftover.put(0, result);
         when(inventory.addItem(result)).thenReturn(leftover);
         listener.onInventoryClick(event);
-        verify(player).sendMessage(contains("Your inventory is full"));
+        Said.once(player, "Your inventory is full");
         verify(event).setCancelled(true);
         verify(view, never()).setCursor(any());
         assertEquals(3, cursor.getAmount());
@@ -141,7 +142,7 @@ class KeyCopyListenerTest {
         verify(event).setCancelled(true);
         verify(view, never()).setCursor(any());
         if (isPaper(craft)) {
-            verify(player).sendMessage(contains("That key has not been used yet"));
+            Said.once(player, "That key has not been used yet");
         }
     }
 
@@ -164,13 +165,13 @@ class KeyCopyListenerTest {
         prepare(Craft.MOLD, 1, 1);
         handler.when(() -> KeyCopyHandler.ensureKeyInitialized(source)).thenReturn(false);
         listener.onInventoryClick(event);
-        verify(player).sendMessage(contains("That key cannot be used for a mold"));
+        Said.once(player, "That key can't be used for a mold");
         verify(inventory, never()).addItem(any(ItemStack.class));
         verify(view, never()).setCursor(any());
         loader.when(() -> KeyCopyLoader.matchesMoldInput(cursor)).thenReturn(false);
         loader.when(() -> KeyCopyLoader.matchesPaperInput(cursor)).thenReturn(true);
         listener.onInventoryClick(event);
-        verify(player).sendMessage(contains("That key cannot be copied to paper"));
+        Said.once(player, "That key can't be copied to paper");
         verify(event, times(2)).setCancelled(true);
     }
 
@@ -180,7 +181,7 @@ class KeyCopyListenerTest {
         handler.when(() -> KeyCopyHandler.canCraftPaper(player, "door-id")).thenReturn(false);
         handler.when(() -> KeyCopyHandler.getPaperCooldownRemainingMinutes(player, "door-id")).thenReturn(12L);
         listener.onInventoryClick(event);
-        verify(player).sendMessage(contains("another 12 minute(s)"));
+        Said.once(player, "another 12 minute(s)");
         verify(inventory, never()).addItem(any(ItemStack.class));
         verify(view, never()).setCursor(any());
         verify(event).setCancelled(true);
@@ -193,11 +194,11 @@ class KeyCopyListenerTest {
         handler.when(() -> KeyCopyHandler.isPermanentCopy(source)).thenReturn(false);
         handler.when(() -> KeyCopyHandler.isMold(source)).thenReturn(true);
         listener.onInventoryClick(event);
-        verify(player, never()).sendMessage(anyString());
+        Said.nothing(player);
         handler.when(() -> KeyCopyHandler.isMold(source)).thenReturn(false);
         handler.when(() -> KeyCopyHandler.isPaperCopy(source)).thenReturn(true);
         listener.onInventoryClick(event);
-        verify(player).sendMessage(contains("cannot copy a paper key to paper"));
+        Said.once(player, "can't copy a paper key to paper");
         handler.when(() -> KeyCopyHandler.isPaperCopy(source)).thenReturn(false);
         listener.onInventoryClick(event);
         verify(inventory, never()).addItem(any(ItemStack.class));

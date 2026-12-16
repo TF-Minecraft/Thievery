@@ -183,7 +183,7 @@ class ItemValueBundleTest {
         assertNotSame(real, display);
         assertEquals(Map.of(Material.DIAMOND, 2), contents(display));
         assertEquals(Map.of(Material.DIAMOND, 2, Material.GOLD_INGOT, 1), contents(real));
-        assertEquals(List.of("§f- DIAMOND §7x2"), ItemValue.getRevealableContentsLore(thief, real));
+        assertEquals(List.of("§f- DIAMOND§7 x2"), ItemValue.getRevealableContentsLore(thief, real));
         thief.setActiveCategories(List.of("bundles"));
         assertEquals(5, ItemValue.getRevealableContentsValue(thief, real));
     }

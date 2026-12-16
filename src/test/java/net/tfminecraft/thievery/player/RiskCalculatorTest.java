@@ -3,6 +3,7 @@ package net.tfminecraft.thievery.player;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import net.tfminecraft.thievery.utils.Texts;
 import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -190,13 +191,9 @@ class RiskCalculatorTest {
     void riskFormattingOmitsNonpositiveComponentsAndSeparatesPresentComponents() {
         assertEquals("12.35%", RiskCalculator.formatPercent(0.123456));
         assertEquals("13%", RiskCalculator.formatPercentWhole(0.125));
-        assertEquals(List.of(), RiskCalculator.formatRiskLore(0, -1));
-        assertEquals(List.of("§7Risk: §712.50%"), RiskCalculator.formatRiskLore(0.125, 0));
-        assertEquals(List.of("§4Critical: §725.00%"), RiskCalculator.formatRiskLore(0, 0.25));
-        assertEquals(List.of("§7Risk: §712.50%", "§4Critical: §725.00%"), RiskCalculator.formatRiskLore(0.125, 0.25));
-        assertEquals("", RiskCalculator.formatRiskTitle(-1, 0));
-        assertEquals("§7Risk: §713%", RiskCalculator.formatRiskTitle(0.125, 0));
-        assertEquals("§4Crit: §725%", RiskCalculator.formatRiskTitle(0, 0.25));
-        assertEquals("§7Risk: §713% §4Crit: §725%", RiskCalculator.formatRiskTitle(0.125, 0.25));
+        assertEquals("", RiskCalculator.formatRiskTitle(-1, 0, Texts::plain));
+        assertEquals("Risk: 13%", RiskCalculator.formatRiskTitle(0.125, 0, Texts::plain));
+        assertEquals("Crit: 25%", RiskCalculator.formatRiskTitle(0, 0.25, Texts::plain));
+        assertEquals("Risk: 13% Crit: 25%", RiskCalculator.formatRiskTitle(0.125, 0.25, Texts::plain));
     }
 }

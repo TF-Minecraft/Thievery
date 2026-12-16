@@ -7,6 +7,7 @@ import java.util.HashMap;
 import net.tfminecraft.thievery.key.KeychainHandler.AddKeyResult;
 import net.tfminecraft.thievery.key.KeychainHandler.RemoveKeyResult;
 import net.tfminecraft.thievery.utils.ToolResolver;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.Material;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
@@ -112,10 +113,10 @@ class KeychainListenerTest {
         verify(view, never()).setCursor(any());
         if (status == AddKeyResult.Status.FAIL) {
             verify(event, never()).setCancelled(true);
-            verify(player, never()).sendMessage(anyString());
+            Said.nothing(player);
         } else {
             verify(event).setCancelled(true);
-            verify(player).sendMessage(contains(status == AddKeyResult.Status.FULL ? "keychain is full" : "already on this keychain"));
+            Said.once(player, status == AddKeyResult.Status.FULL ? "keychain is full" : "already on this keychain");
         }
     }
 
@@ -141,7 +142,7 @@ class KeychainListenerTest {
         handler.when(() -> KeychainHandler.canFitInInventory(player, key)).thenReturn(false);
         listener.onInventoryClick(event);
         verify(event).setCancelled(true);
-        verify(player).sendMessage(contains("Your inventory is full"));
+        Said.once(player, "Your inventory is full");
         handler.verify(() -> KeychainHandler.removeLastKey(chain), never());
         verify(inventory, never()).addItem(any(ItemStack.class));
     }
@@ -210,11 +211,11 @@ class KeychainListenerTest {
         try (var copy = mockStatic(KeyCopyHandler.class)) {
             copy.when(() -> KeyCopyHandler.isMasterKey(key)).thenReturn(true);
             listener.onInventoryClick(event);
-            verify(player).sendMessage(contains("door first"));
+            Said.once(player, "door first");
             copy.when(() -> KeyCopyHandler.getDoorKeyUuid(key)).thenReturn("key");
             handler.when(() -> KeychainHandler.addKey(chain, key)).thenReturn(AddKeyResult.full(chain));
             listener.onInventoryClick(event);
-            verify(player).sendMessage(contains("full"));
+            Said.once(player, "full");
         }
     }
 

@@ -14,8 +14,7 @@ import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
-
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
 
 /**
  * A chest lock or pickpocket minigame, played on a ring floating in front of the thief, who is held still.
@@ -26,12 +25,6 @@ public abstract class LockMinigame {
 
     static final int SOLVED_TICKS = 15;
     static final int FAILED_TICKS = 30;
-
-    /** What the thief is told when the attempt is interrupted or ends; bar titles have no full stop. */
-    record Wording(String flinched, String pulledAway, String gaveUp, String solved, String failed) {}
-
-    static final Wording LOCK = new Wording("You flinch and lose the pins.", "You were pulled away from the lock.",
-            "You ease the pick back out.", "The lock gives way", "The pins slip");
 
     enum Outcome {
         NONE,
@@ -83,8 +76,9 @@ public abstract class LockMinigame {
     /** Movement keys while the puzzle is open. */
     abstract void input(Player player, Input input);
 
-    Wording wording() {
-        return LOCK;
+    /** Where this puzzle's texts are in {@code messages.yml}. */
+    String wording() {
+        return "ring.lock";
     }
 
     /** Whether the chest has gone, so there is nothing left to pick. */
@@ -101,7 +95,7 @@ public abstract class LockMinigame {
     void solve(Player player) {
         outcome = Outcome.SOLVED;
         endTicks = SOLVED_TICKS;
-        status(ThieveryTexts.SUCCESS + wording().solved(), BarColor.GREEN);
+        status(Texts.legacy(wording() + ".solved"), BarColor.GREEN);
         showOutcome(player);
         player.playSound(player.getLocation(), solvedSound(), 0.8f, 1.2f);
     }
@@ -109,7 +103,7 @@ public abstract class LockMinigame {
     void fail(Player player) {
         outcome = Outcome.FAILED;
         endTicks = FAILED_TICKS;
-        status(ThieveryTexts.ERROR + wording().failed(), BarColor.RED);
+        status(Texts.legacy(wording() + ".failed"), BarColor.RED);
         showOutcome(player);
         penalise(player);
     }
@@ -119,7 +113,7 @@ public abstract class LockMinigame {
     }
 
     void status(String text, BarColor colour) {
-        bar.setTitle(ThieveryTexts.msg(text));
+        bar.setTitle(text);
         bar.setColor(colour);
         bar.setProgress(1.0);
     }

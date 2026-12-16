@@ -22,7 +22,7 @@ import net.tfminecraft.thievery.player.RiskCalculator;
 import net.tfminecraft.thievery.timing.FrameHistory;
 import net.tfminecraft.thievery.timing.LagCompensation;
 import net.tfminecraft.thievery.utils.EvilRpPlays;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
 
 public class LockPickManager {
 
@@ -39,10 +39,6 @@ public class LockPickManager {
         SUCCESS, FAIL, BREAK, NOT_IN_SESSION, NOT_READY
     }
 
-    private final String breakBar = ThieveryTexts.ERROR + "-";
-    private final String successBar = ThieveryTexts.SUCCESS + "-";
-    private final String failBar = ThieveryTexts.WARN + "-";
-    private final String currentBar = ThieveryTexts.WHITE + "=";
     private final Random random;
 
     private final Map<UUID, LockpickSession> sessions = new HashMap<>();
@@ -147,6 +143,12 @@ public class LockPickManager {
                 lockpickStrength, dexterity, onProximityLost);
         session.position = startPosition;
 
+        String leftEdge = Texts.legacy("pick.bar.left");
+        String rightEdge = Texts.legacy("pick.bar.right");
+        String breakBar = Texts.legacy("pick.bar.break");
+        String successBar = Texts.legacy("pick.bar.good");
+        String failBar = Texts.legacy("pick.bar.bad");
+        String currentBar = Texts.legacy("pick.bar.cursor");
         BukkitRunnable task = new BukkitRunnable() {
             // Keep the existing legacy text representation, formatting, and exact-string comparisons.
             @SuppressWarnings("deprecation")
@@ -187,7 +189,7 @@ public class LockPickManager {
 
                 int currentSlot = (int) Math.round(session.position);
 
-                StringBuilder bar = new StringBuilder(ThieveryTexts.DARK + "[");
+                StringBuilder bar = new StringBuilder(leftEdge);
                 for (int i = 0; i < barLength; i++) {
                     if (i == currentSlot) {
                         bar.append(currentBar);
@@ -199,15 +201,15 @@ public class LockPickManager {
                         });
                     }
                 }
-                bar.append(ThieveryTexts.DARK).append("]");
+                bar.append(rightEdge);
 
                 PlayerData thiefData = Thievery.getPlayerManager().get(uuid);
                 thiefData.applyRiskDecay(session.dexterity);
                 double risk = thiefData.getRisk();
                 double critical = RiskCalculator.computeCritical(risk, session.dexterity, session.lockpickStrength);
-                String riskTitle = RiskCalculator.formatRiskTitle(risk, critical);
+                String riskTitle = RiskCalculator.formatRiskTitle(risk, critical, Texts::legacy);
 
-                player.sendTitle(riskTitle, ThieveryTexts.formatDisplay(bar.toString()), 0, 3, 0);
+                player.sendTitle(riskTitle, bar.toString(), 0, 3, 0);
                 session.frames.record(LagCompensation.now(), currentSlot);
             }
         };

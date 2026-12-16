@@ -23,6 +23,7 @@ import net.tfminecraft.thievery.door.LockStateLog;
 import net.tfminecraft.thievery.utils.ToolResolver;
 import net.tfminecraft.thievery.owner.LockOwner;
 import net.tfminecraft.thievery.testsupport.FactionFixture;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -154,7 +155,7 @@ class FurnitureDisplayListenerTest {
         FurnitureBreakEvent event = new FurnitureBreakEvent(furniture, player);
         listener.onFurnitureBreak(event);
         assertTrue(event.isCancelled());
-        verify(player).sendMessage(contains("Only the owner can change this lock"));
+        Said.once(player, "Only the owner can change this lock");
         owner.set(null);
         listener.onFurnitureBreak(new FurnitureBreakEvent(furniture, player));
         assertEquals(LockOwner.character(player.getUniqueId()), owner.get());
@@ -204,7 +205,7 @@ class FurnitureDisplayListenerTest {
         identity.plays(player, null);
         listener.onFurnitureBreak(new FurnitureBreakEvent(furniture, player));
         assertNull(owner.get());
-        verify(player).sendMessage(contains("Play a character"));
+        Said.once(player, "Play a character");
         UUID main = UUID.randomUUID();
         owner.set(LockOwner.character(main));
         state.set(LockState.PRIVATE);
@@ -221,7 +222,7 @@ class FurnitureDisplayListenerTest {
         when(player.hasPermission("thievery.admin")).thenReturn(true);
         listener.onFurnitureBreak(new FurnitureBreakEvent(furniture, player));
         assertEquals(LockState.PUBLIC, state.get());
-        verify(player).sendMessage(contains("unreadable"));
+        Said.once(player, "unreadable");
     }
 
     @Test
@@ -258,7 +259,7 @@ class FurnitureDisplayListenerTest {
         FurnitureInteractEvent unowned = interaction();
         listener.onFurnitureInteract(unowned);
         verify(unowned, never()).setCancelled(true);
-        verify(player, atLeastOnce()).sendMessage(contains("Locks are starting up"));
+        Said.atLeast(1, player, "Starting up");
     }
 
     @Test
@@ -284,7 +285,7 @@ class FurnitureDisplayListenerTest {
         FurnitureBreakEvent allowed = new FurnitureBreakEvent(furniture, player);
         listener.onFurnitureBreak(allowed);
         assertFalse(allowed.isCancelled());
-        verify(player).sendMessage(contains("Bypassing lock"));
+        Said.once(player, "Bypassing this lock");
         FurnitureInteractEvent allowedInteraction = interaction();
         listener.onFurnitureInteract(allowedInteraction);
         verify(allowedInteraction, never()).setCancelled(true);

@@ -4,7 +4,6 @@ import net.tfminecraft.thievery.publictake.PublicTakes;
 import java.io.File;
 
 import org.bukkit.Bukkit;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -49,6 +48,7 @@ import net.tfminecraft.thievery.owner.LockStartup;
 import net.tfminecraft.thievery.owner.LockStores;
 import net.tfminecraft.thievery.timing.LagCompensation;
 import net.tfminecraft.thievery.timing.PingSampler;
+import net.tfminecraft.thievery.utils.Texts;
 
 public class Thievery extends JavaPlugin {
 
@@ -220,9 +220,9 @@ public class Thievery extends JavaPlugin {
     }
 
     public void reloadMessage(Player player) {
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "[Thievery]" + ThieveryTexts.WARN + " Reloading plugin..."));
+        Texts.staff(player, "staff.reloading");
         reload();
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "[Thievery]" + ThieveryTexts.WARN + " Reloading complete!"));
+        Texts.staff(player, "staff.reloaded");
     }
 
     public static Thievery getInstance() {
@@ -260,6 +260,7 @@ public class Thievery extends JavaPlugin {
     }
 
     public void loadConfigs() {
+        Texts.load(this);
         configLoader.loadConfig(new File(getDataFolder(), "config.yml"));
         categoryLoader.load(new File(getDataFolder(), "categories.yml"));
         WornAccessorySlots.load(getServer().getPluginManager().getPlugin("MMOInventory"), getLogger());
@@ -299,5 +300,4 @@ public class Thievery extends JavaPlugin {
     boolean busy(java.util.UUID id) {
         return lockMinigameManager.isPlaying(id) || stealManager.hasSession(id) || robberyManager.isVictimRestrained(id);
     }
-
 }

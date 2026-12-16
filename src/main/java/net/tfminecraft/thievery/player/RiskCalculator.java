@@ -1,7 +1,5 @@
 package net.tfminecraft.thievery.player;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -13,7 +11,7 @@ import org.bukkit.entity.Player;
 import net.Indyuce.mmocore.api.player.PlayerData;
 import net.tfminecraft.thievery.cache.Cache;
 import net.tfminecraft.thievery.cache.Parameters;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public final class RiskCalculator {
 
@@ -155,29 +153,23 @@ public final class RiskCalculator {
         return Math.round(value * 100.0) + "%";
     }
 
-    public static List<String> formatRiskLore(double risk, double critical) {
-        List<String> lore = new ArrayList<>();
-        if (risk > 0) {
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Risk: " + ThieveryTexts.MUTED + formatPercent(risk)));
-        }
-        if (critical > 0) {
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.CRITICAL + "Critical: " + ThieveryTexts.MUTED + formatPercent(critical)));
-        }
-        return lore;
+    /** Turns a text with placeholders into section codes, for a dark or a light background. */
+    public interface Renderer {
+        String render(String key, Arg... args);
     }
 
-    public static String formatRiskTitle(double risk, double critical) {
+    public static String formatRiskTitle(double risk, double critical, Renderer renderer) {
         StringBuilder title = new StringBuilder();
         if (risk > 0) {
-            title.append(ThieveryTexts.MUTED).append("Risk: ").append(ThieveryTexts.MUTED).append(formatPercentWhole(risk));
+            title.append(renderer.render("steal.risk", Arg.text("percent", formatPercentWhole(risk))));
         }
         if (critical > 0) {
             if (title.length() > 0) {
                 title.append(" ");
             }
-            title.append(ThieveryTexts.CRITICAL).append("Crit: ").append(ThieveryTexts.MUTED).append(formatPercentWhole(critical));
+            title.append(renderer.render("steal.critical", Arg.text("percent", formatPercentWhole(critical))));
         }
-        return title.length() > 0 ? ThieveryTexts.formatDisplay(title.toString()) : "";
+        return title.toString();
     }
 
     private static double clamp01(double value) {

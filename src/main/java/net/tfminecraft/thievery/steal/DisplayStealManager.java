@@ -53,8 +53,9 @@ import net.tfminecraft.thievery.player.PlayerData;
 import net.tfminecraft.thievery.player.RiskCalculator;
 import net.tfminecraft.thievery.player.RiskSource;
 import net.tfminecraft.thievery.utils.GuildChecker;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import net.tfminecraft.thievery.utils.ToolResolver;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public class DisplayStealManager implements Listener {
 
@@ -71,7 +72,7 @@ public class DisplayStealManager implements Listener {
     }
 
     static void notifyStaffBypass(Player player) {
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Bypassing lock due to staff"));
+        Texts.staff(player, "lock.staff-bypass");
     }
 
     static boolean canUse(Player player, Lock lock, boolean notifyBypass) {
@@ -120,7 +121,7 @@ public class DisplayStealManager implements Listener {
         }
         LockOwner character = LockWriters.claimOwner(player);
         if (character == null) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockWriters.NEED_CHARACTER));
+            Texts.error(player, "general.need-character");
             return;
         }
         target.write(new Lock(character, LockState.DEFAULT, null));
@@ -165,7 +166,7 @@ public class DisplayStealManager implements Listener {
             return;
         }
         if (LockGuard.guarded()) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
+            Texts.denied(player, "general.locks-starting");
             return;
         }
         String targetId = DoorLockpick.entityTargetId(entity.getUniqueId());
@@ -192,18 +193,17 @@ public class DisplayStealManager implements Listener {
         }
         GuildChecker.LockpickAccessResult access = GuildChecker.checkLockpickAccess(owner);
         if (access.type == GuildChecker.LockpickAccessResult.Type.DENY) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + access.message));
+            access.message.send(player);
             return;
         }
         if (access.type == GuildChecker.LockpickAccessResult.Type.WARN) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + access.message));
+            access.message.send(player);
         }
 
         String targetId = DoorLockpick.entityTargetId(entity.getUniqueId());
         if (lockPickManager.isOnCooldown(player.getUniqueId(), targetId)) {
             long seconds = lockPickManager.getCooldownRemainingSeconds(player.getUniqueId(), targetId);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR
-                    + "You must wait " + seconds + "s before lockpicking this again."));
+            Texts.denied(player, "pick.wait-display", Arg.text("seconds", seconds));
             return;
         }
 
@@ -216,14 +216,13 @@ public class DisplayStealManager implements Listener {
         double requiredStrength = Parameters.displayLockStrength * Parameters.lockpickMinLockStrengthRatio;
         if (lockpickStrength < requiredStrength) {
             int requiredPercent = (int) Math.round(Parameters.lockpickMinLockStrengthRatio * 100);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your lockpick is too weak for this lock."
-                    + " You need a pick at least " + requiredPercent + "% as strong as the lock."));
+            Texts.error(player, "pick.too-weak", Arg.text("percent", requiredPercent));
             return;
         }
 
         PlayerData thiefData = Thievery.getPlayerManager().get(player.getUniqueId());
         if (!DisplayLoot.hasAnything(slots, thiefData, lockpickDef.getCapacity())) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Nothing here is worth stealing."));
+            Texts.denied(player, "pick.worthless");
             return;
         }
 
@@ -233,7 +232,7 @@ public class DisplayStealManager implements Listener {
         thiefData.addRiskGain(dexterity, lockpickStrength, RiskSource.DOOR);
         Database.savePlayerData(thiefData);
 
-        player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Walk away to cancel."));
+        Texts.info(player, "pick.cancel-display");
         lockPickManager.startSession(player, new DoorLockpick.EntityProximityAnchor(entity),
                 LockPickManager.SessionKind.DISPLAY, targetId, effectiveStrength, dexterity, lockpickStrength, null);
     }
@@ -255,12 +254,12 @@ public class DisplayStealManager implements Listener {
                 int capacity = def != null ? def.getCapacity() : 30;
                 PlayerData thiefData = Thievery.getPlayerManager().get(player.getUniqueId());
                 DisplayLoot.dump(player, slots, new StealBudget(capacity), thiefData);
-                player.sendTitle(ThieveryTexts.msg(ThieveryTexts.SUCCESS + "Picked!"), "", 5, 40, 10);
+                Texts.title(player, "pick.picked", 5, 40, 10);
                 loc.getWorld().playSound(loc, Sound.BLOCK_WOODEN_DOOR_OPEN, 0.15f, 1.2f);
                 ClueDropper.tryDropDoorClue(player, loc, owner, dexterity, lockpickStrength);
             }
             case FAIL -> {
-                player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + "Failed!"), "", 5, 40, 10);
+                Texts.title(player, "pick.failed", 5, 40, 10);
                 loc.getWorld().playSound(loc, Sound.BLOCK_IRON_TRAPDOOR_OPEN, 4.5f, 0.8f);
                 ClueDropper.tryDropDoorClue(player, loc, owner, dexterity, lockpickStrength);
             }
@@ -271,7 +270,7 @@ public class DisplayStealManager implements Listener {
                 } else {
                     player.getInventory().setItemInMainHand(null);
                 }
-                player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ERROR + "Lockpick broke!"), "", 5, 40, 10);
+                Texts.title(player, "pick.broke", 5, 40, 10);
                 loc.getWorld().playSound(loc, Sound.BLOCK_IRON_TRAPDOOR_OPEN, 4.5f, 0.8f);
                 loc.getWorld().playSound(loc, Sound.ENTITY_ITEM_BREAK, 4.5f, 1f);
                 ClueDropper.tryDropDoorClue(player, loc, owner, dexterity, lockpickStrength);
@@ -379,7 +378,7 @@ public class DisplayStealManager implements Listener {
         }
         if (LockGuard.guarded()) {
             event.setCancelled(true);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
+            Texts.denied(player, "general.locks-starting");
             return;
         }
         EntityLockData data = lockDataManager.load(entity.getUniqueId());
@@ -414,7 +413,7 @@ public class DisplayStealManager implements Listener {
         }
         if (LockGuard.guarded()) {
             event.setCancelled(true);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
+            Texts.denied(player, "general.locks-starting");
             return;
         }
         if (!canUse(player, data.lock(), true)) {
@@ -449,7 +448,7 @@ public class DisplayStealManager implements Listener {
         EntityLockData data = lockDataManager.load(entity.getUniqueId());
         if (deniedDuringGuard(player, data)) {
             event.setCancelled(true);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
+            Texts.denied(player, "general.locks-starting");
             return;
         }
         if (!canUse(player, data.lock(), true)) {
@@ -481,7 +480,7 @@ public class DisplayStealManager implements Listener {
         EntityLockData data = lockDataManager.load(entity.getUniqueId());
         if (deniedDuringGuard(player, data)) {
             event.setCancelled(true);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
+            Texts.denied(player, "general.locks-starting");
             return;
         }
         if (!canUse(player, data.lock(), false)) {
@@ -511,7 +510,7 @@ public class DisplayStealManager implements Listener {
         }
         if (LockGuard.guarded()) {
             event.setCancelled(true);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
+            Texts.denied(player, "general.locks-starting");
             return;
         }
         if (!canUse(player, data.lock(), true)) {
@@ -539,7 +538,7 @@ public class DisplayStealManager implements Listener {
             }
             if (LockGuard.guarded()) {
                 event.setCancelled(true);
-                player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + LockGuard.STARTING));
+                Texts.denied(player, "general.locks-starting");
                 return;
             }
             EntityLockData data = lockDataManager.load(hanging.getUniqueId());

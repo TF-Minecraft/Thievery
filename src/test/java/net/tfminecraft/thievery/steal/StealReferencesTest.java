@@ -25,6 +25,7 @@ import net.tfminecraft.thievery.steal.source.StealSource;
 import net.tfminecraft.thievery.steal.source.ContainerStealSource;
 import net.tfminecraft.thievery.steal.source.PlayerStealSource;
 import net.tfminecraft.simplefactions.managers.FactionManager;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
@@ -157,7 +158,7 @@ class StealReferencesTest {
         Runnable close = mock(Runnable.class); var ref = new ChestStealReference(session, close);
         Inventory inv = inventory(ref); int slot = session.getLayout().getGuiSlotForLogical(0);
         assertSame(session, ref.getSession()); assertEquals("Chest title", ref.buildTitle(thief));
-        ref.onOpen(thief, inv); assertTrue(thief.nextMessage().contains("Left-click to probe a slot"));
+        ref.onOpen(thief, inv); assertTrue(Said.next(thief).contains("Left-click to probe a slot"));
         ref.revealSlot(thief, inv, slot);
         assertTrue(session.isRevealed(slot));
         verify(data).addRiskGain(7, 0.6, RiskSource.CHEST, 1.0); database.verify(() -> Database.savePlayerData(data));
@@ -177,8 +178,8 @@ class StealReferencesTest {
             assertEquals(Material.IRON_BARS, inv.getItem(slot).getType());
             if (heldAmount == 2) assertEquals(1, thief.getInventory().getItemInMainHand().getAmount());
             else assertTrue(thief.getInventory().getItemInMainHand().getType().isAir());
-            assertTrue(thief.nextMessage().contains("lockpick broke"));
-            ref.revealSlot(thief, inv, slot); assertTrue(thief.nextMessage().contains("lockpick is broken"));
+            assertTrue(Said.next(thief).contains("lockpick broke"));
+            ref.revealSlot(thief, inv, slot); assertTrue(Said.next(thief).contains("lockpick is broken"));
         }
     }
 
@@ -214,7 +215,7 @@ class StealReferencesTest {
         gui.verify(() -> StealGui.placeRevealedSlot(inv, slot, loot, session.getBudget(), data));
         assertInstanceOf(PlayerStealSource.class, ref.getSource(thief));
         ref.onClose(thief); verify(close).run();
-        victim.disconnect(); assertFalse(ref.validateTarget(thief)); assertTrue(thief.nextMessage().contains("slipped away"));
+        victim.disconnect(); assertFalse(ref.validateTarget(thief)); assertTrue(Said.next(thief).contains("slipped away"));
         verify(manager).endSession(thief.getUniqueId(), true);
         assertFalse(ref.onBeforeReveal(thief, inv, slot)); assertNull(ref.getSource(thief)); ref.refreshGui(thief, inv);
     }
@@ -237,11 +238,11 @@ class StealReferencesTest {
     @Test void pickpocketDistanceWatchEndsDistantTargetsAndCancelsAfterSessionEnds() {
         var ref = new PickpocketReference(pickSession(), () -> {}); Inventory inv = inventory(ref);
         when(manager.hasSession(thief.getUniqueId())).thenReturn(true);
-        ref.onOpen(thief, inv); assertTrue(thief.nextMessage().contains("probe their pockets"));
+        ref.onOpen(thief, inv); assertTrue(Said.next(thief).contains("probe their pockets"));
         server.getScheduler().performTicks(20); verify(manager, never()).endSession(any(), anyBoolean());
         victim.teleport(thief.getLocation().clone().add(20, 0, 0));
         server.getScheduler().performTicks(20);
-        assertTrue(thief.nextMessage().contains("too far away")); verify(manager).endSession(thief.getUniqueId(), false);
+        assertTrue(Said.next(thief).contains("too far away")); verify(manager).endSession(thief.getUniqueId(), false);
         when(manager.hasSession(thief.getUniqueId())).thenReturn(false);
         server.getScheduler().performTicks(20);
         clearInvocations(manager); server.getScheduler().performTicks(40); verifyNoInteractions(manager);
@@ -251,9 +252,9 @@ class StealReferencesTest {
     @Test void pickpocketDistanceWatchEndsWhenTheVictimDisconnects() {
         var ref = new PickpocketReference(pickSession(), () -> {});
         when(manager.hasSession(thief.getUniqueId())).thenReturn(true);
-        ref.onOpen(thief, inventory(ref)); assertTrue(thief.nextMessage().contains("probe their pockets"));
+        ref.onOpen(thief, inventory(ref)); assertTrue(Said.next(thief).contains("probe their pockets"));
         victim.disconnect(); server.getScheduler().performTicks(20);
-        assertTrue(thief.nextMessage().contains("too far away"));
+        assertTrue(Said.next(thief).contains("too far away"));
         verify(manager).endSession(thief.getUniqueId(), false);
         ref.onClose(thief);
     }
@@ -272,9 +273,9 @@ class StealReferencesTest {
         assertSame(session, ref.getSession()); assertEquals("Robbery title", ref.buildTitle(thief));
         session.setState(RobberySession.State.PENDING_ACCEPT); ref.onClose(thief); verifyNoInteractions(end);
         session.setState(RobberySession.State.ACTIVE); session.setActiveEndMs(0); ref.tick(thief);
-        assertTrue(thief.nextMessage().contains("window has ended")); verify(end).run();
+        assertTrue(Said.next(thief).contains("window has ended")); verify(end).run();
         clearInvocations(end); session.setActiveEndMs(System.currentTimeMillis() + 60000); victim.disconnect(); ref.tick(thief);
-        assertTrue(thief.nextMessage().contains("slipped away")); verify(end).run();
+        assertTrue(Said.next(thief).contains("slipped away")); verify(end).run();
         ref.onClose(thief); verify(end, times(2)).run();
     }
 
@@ -300,7 +301,7 @@ class StealReferencesTest {
             ref.handleClick(click(inv, slot, loot, ClickType.LEFT), thief);
             gui.verify(() -> StealGui.placeRobberyPouchSlot(inv, victim, data, session.getBudget()));
             victim.disconnect(); ref.handleClick(click(inv, slot, loot, ClickType.LEFT), thief);
-            assertTrue(thief.nextMessage().contains("slipped away")); verify(end).run();
+            assertTrue(Said.next(thief).contains("slipped away")); verify(end).run();
         }
     }
 
@@ -327,7 +328,7 @@ class StealReferencesTest {
             money.when(() -> DenarMoney.getPouchBalance(victim)).thenReturn(0.0);
             ref.handleClick(click(inv, StealGui.ROBBERY_POUCH_GUI_SLOT, pouch, ClickType.LEFT), thief); assertEquals(100, session.getBudget().getUsed());
             victim.disconnect(); ref.handleClick(click(inv, StealGui.ROBBERY_POUCH_GUI_SLOT, pouch, ClickType.LEFT), thief);
-            assertTrue(thief.nextMessage().contains("could not")); assertTrue(thief.nextMessage().contains("slipped away")); verify(end).run();
+            assertTrue(Said.next(thief).contains("could not")); assertTrue(Said.next(thief).contains("slipped away")); verify(end).run();
         }
     }
 
@@ -340,7 +341,7 @@ class StealReferencesTest {
             ref.handleClick(click(inv,StealGui.ROBBERY_POUCH_GUI_SLOT,pouch,ClickType.LEFT),thief);
             money.when(()->DenarMoney.getPouchBalance(victim)).thenReturn(50.0);
             ref.handleClick(click(inv,StealGui.ROBBERY_POUCH_GUI_SLOT,pouch,ClickType.LEFT),thief);
-            assertTrue(thief.nextMessage().contains("could not")); assertEquals(0,session.getBudget().getUsed());
+            assertTrue(Said.next(thief).contains("could not")); assertEquals(0,session.getBudget().getUsed());
             session.setCharacters(new CharacterSession(new CharacterRef(thief.getUniqueId(),UUID.randomUUID()),1),
                     new CharacterSession(new CharacterRef(victim.getUniqueId(),UUID.randomUUID()),2));
             java.nio.file.Files.writeString(payments.resolve("pouch-payments"),"cannot create a directory here");
@@ -377,9 +378,9 @@ class StealReferencesTest {
         // A platform lookup may retain the handle while disconnect processing finishes.
         try(var bukkit=mockStatic(org.bukkit.Bukkit.class,CALLS_REAL_METHODS);var takes=mockStatic(StealTakeHandler.class);var money=mockStatic(DenarMoney.class)) {
             bukkit.when(()->org.bukkit.Bukkit.getPlayer(victim.getUniqueId())).thenReturn(victim);
-            ref.tick(thief);assertTrue(thief.nextMessage().contains("slipped away"));
-            ref.handleClick(click(inv,session.getLayout().getGuiSlotForLogical(0),loot,ClickType.LEFT),thief);assertTrue(thief.nextMessage().contains("slipped away"));
-            ref.handleClick(click(inv,StealGui.ROBBERY_POUCH_GUI_SLOT,pouch,ClickType.LEFT),thief);assertTrue(thief.nextMessage().contains("slipped away"));
+            ref.tick(thief);assertTrue(Said.next(thief).contains("slipped away"));
+            ref.handleClick(click(inv,session.getLayout().getGuiSlotForLogical(0),loot,ClickType.LEFT),thief);assertTrue(Said.next(thief).contains("slipped away"));
+            ref.handleClick(click(inv,StealGui.ROBBERY_POUCH_GUI_SLOT,pouch,ClickType.LEFT),thief);assertTrue(Said.next(thief).contains("slipped away"));
             verify(end,times(3)).run();takes.verifyNoInteractions();money.verifyNoInteractions();
             assertEquals(loot,victim.getInventory().getItem(0));assertEquals(0,session.getBudget().getUsed());
         }
@@ -391,7 +392,7 @@ class StealReferencesTest {
         try(var bukkit=mockStatic(org.bukkit.Bukkit.class,CALLS_REAL_METHODS)) {
             bukkit.when(()->org.bukkit.Bukkit.getPlayer(victim.getUniqueId())).thenReturn(victim);
             ref.revealSlot(thief,inv,slot);
-            assertFalse(session.isRevealed(slot));assertTrue(thief.nextMessage().contains("slipped away"));verify(manager).endSession(thief.getUniqueId(),true);
+            assertFalse(session.isRevealed(slot));assertTrue(Said.next(thief).contains("slipped away"));verify(manager).endSession(thief.getUniqueId(),true);
             verifyNoInteractions(data);alerts.verifyNoInteractions();assertEquals(loot,victim.getInventory().getItem(9));
         }
     }
@@ -399,9 +400,9 @@ class StealReferencesTest {
     @Test void distanceWatchEndsDisconnectedThiefWithoutSendingFeedbackOrClosingAgain() {
         Player departing=spy(thief);Runnable closed=mock(Runnable.class);var ref=new PickpocketReference(pickSession(),closed);
         when(manager.hasSession(thief.getUniqueId())).thenReturn(true);ref.onOpen(departing,inventory(ref));
-        thief.disconnect();victim.disconnect();assertFalse(departing.isOnline());clearInvocations(departing);
+        thief.disconnect();victim.disconnect();assertFalse(departing.isOnline());clearInvocations(departing);Said.clear();
         server.getScheduler().performTicks(20);
-        verify(manager).endSession(thief.getUniqueId(),false);verify(departing,never()).sendMessage(anyString());verify(departing,never()).closeInventory();
+        verify(manager).endSession(thief.getUniqueId(),false);Said.nothing(departing);verify(departing,never()).closeInventory();
         verify(departing,never()).playSound(any(org.bukkit.Location.class),any(org.bukkit.Sound.class),anyFloat(),anyFloat());
         ref.onClose(departing);verify(closed).run();clearInvocations(manager);server.getScheduler().performTicks(40);verifyNoInteractions(manager);
     }
@@ -409,10 +410,10 @@ class StealReferencesTest {
     @Test void failedProbeWithAnEmptyHandKeepsOtherItemsAndClosesNormally() {
         Inventory chest=server.createInventory(null,9);ItemStack loot=new ItemStack(Material.DIAMOND);chest.setItem(0,loot);
         var session=chestSession(chestBlock(chest),chest,1);Runnable closed=mock(Runnable.class);var ref=new ChestStealReference(session,closed);Inventory inv=inventory(ref);
-        thief.getInventory().setItemInMainHand(new ItemStack(Material.STICK));thief.getInventory().setItem(8,new ItemStack(Material.EMERALD,4));ref.onOpen(thief,inv);thief.nextMessage();
+        thief.getInventory().setItemInMainHand(new ItemStack(Material.STICK));thief.getInventory().setItem(8,new ItemStack(Material.EMERALD,4));ref.onOpen(thief,inv);Said.next(thief);
         thief.getInventory().setItemInMainHand(new ItemStack(Material.AIR));ref.revealSlot(thief,inv,armSeizedPin(session));
         assertTrue(session.isLockpickBroken());assertTrue(session.getRevealedGuiSlots().isEmpty());assertTrue(thief.getInventory().getItemInMainHand().getType().isAir());
-        assertEquals(new ItemStack(Material.EMERALD,4),thief.getInventory().getItem(8));assertEquals(loot,chest.getItem(0));assertTrue(thief.nextMessage().contains("lockpick broke"));ref.onClose(thief);verify(closed).run();
+        assertEquals(new ItemStack(Material.EMERALD,4),thief.getInventory().getItem(8));assertEquals(loot,chest.getItem(0));assertTrue(Said.next(thief).contains("lockpick broke"));ref.onClose(thief);verify(closed).run();
     }
 
     @Test void robberyRefreshTreatsExplicitAirStorageEntriesAsEmpty() {

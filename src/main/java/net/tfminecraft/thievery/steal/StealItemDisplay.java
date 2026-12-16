@@ -14,7 +14,8 @@ import net.tfminecraft.thievery.category.ItemValue;
 import net.tfminecraft.thievery.player.PlayerData;
 import net.tfminecraft.thievery.player.RiskCalculator;
 import net.tfminecraft.thievery.utils.Keys;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public final class StealItemDisplay {
 
@@ -82,27 +83,22 @@ public final class StealItemDisplay {
         if (ItemValue.isBundle(realItem)) {
             List<String> contentsLore = ItemValue.getRevealableContentsLore(thiefData, realItem);
             if (!contentsLore.isEmpty()) {
-                lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Items:"));
+                lore.add(Texts.legacy("steal.contents"));
                 lore.addAll(contentsLore);
                 lore.add("");
             }
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Total Value: " + ThieveryTexts.GUI_SUCCESS
-                    + formatValue(CategoryHandler.getTotalValue(realItem))));
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Left-click " + ThieveryTexts.MUTED + "to take one item"));
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Shift-left-click " + ThieveryTexts.MUTED + "to take all you can"));
+            lore.add(Texts.legacy("steal.total", Arg.text("value", formatValue(CategoryHandler.getTotalValue(realItem)))));
+            lore.add(Texts.legacy("steal.take-one-item"));
+            lore.add(Texts.legacy("steal.take-all"));
         } else {
             int takeable = StealBudget.computeTakeableAmount(realItem, budgetRemaining);
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Total Value: " + ThieveryTexts.GUI_SUCCESS
-                    + formatValue(CategoryHandler.getTotalValue(display))));
+            lore.add(Texts.legacy("steal.total", Arg.text("value", formatValue(CategoryHandler.getTotalValue(display)))));
             if (takeable < realItem.getAmount()) {
-                lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Can take up to " + ThieveryTexts.GUI_INFO + takeable
-                        + " " + ThieveryTexts.MUTED + "with current budget"));
+                lore.add(Texts.legacy("steal.budget", Arg.text("amount", takeable)));
             }
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Left-click " + ThieveryTexts.MUTED + "to take "
-                    + ThieveryTexts.GUI_INFO + "one"));
+            lore.add(Texts.legacy("steal.take-one"));
             if (displayAmount > 1) {
-                lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Shift-left-click " + ThieveryTexts.MUTED + "to take "
-                        + ThieveryTexts.GUI_INFO + "all you can"));
+                lore.add(Texts.legacy("steal.take-all"));
             }
         }
         appendCluePreviewLore(lore, realItem, budgetRemaining, thiefData, cluePreview);
@@ -130,28 +126,21 @@ public final class StealItemDisplay {
 
         lore.add("");
         if (guaranteed) {
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "First Take - Guaranteed Clue"));
+            lore.add(Texts.legacy("steal.first-clue"));
         }
-        lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Clue chance: "
-                + formatClueLine(one.clueChance(), one.criticalOnTake())));
+        lore.add(clueLine("steal.clue-chance", one));
         if (shouldShowAllPreview(values)) {
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Clue chance" + formatAllSuffix()
-                    + formatClueLine(all.clueChance(), all.criticalOnTake())));
+            lore.add(clueLine("steal.clue-chance-all", all));
         }
     }
 
-    private static String formatClueLine(double clueChance, double criticalOnTake) {
-        return RiskCalculator.formatPercentWhole(clueChance)
-                + ThieveryTexts.MUTED + " (critical "
-                + RiskCalculator.formatPercentWhole(criticalOnTake) + ")";
+    private static String clueLine(String key, RiskCalculator.TakeCluePreview preview) {
+        return Texts.legacy(key, Arg.text("chance", RiskCalculator.formatPercentWhole(preview.clueChance())),
+                Arg.text("critical", RiskCalculator.formatPercentWhole(preview.criticalOnTake())));
     }
 
     private static boolean shouldShowAllPreview(StealTakePreview.TakeValues values) {
         return values.valueAll() > values.valueOne();
-    }
-
-    private static String formatAllSuffix() {
-        return ThieveryTexts.MUTED + " (" + ThieveryTexts.GUI_WARN + "all" + ThieveryTexts.MUTED + ")" + ThieveryTexts.MUTED + ": ";
     }
 
     public static boolean isStealPane(ItemStack item) {

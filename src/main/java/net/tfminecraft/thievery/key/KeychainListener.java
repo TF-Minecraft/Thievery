@@ -12,8 +12,8 @@ import org.bukkit.inventory.ItemStack;
 import net.tfminecraft.thievery.key.KeychainHandler;
 import net.tfminecraft.thievery.key.KeychainHandler.AddKeyResult;
 import net.tfminecraft.thievery.key.KeychainHandler.RemoveKeyResult;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import net.tfminecraft.thievery.utils.ToolResolver;
+import net.tfminecraft.thievery.utils.Texts;
 
 public class KeychainListener implements Listener {
 
@@ -54,12 +54,12 @@ public class KeychainListener implements Listener {
         ItemStack toRemove = KeychainHandler.peekLastKey(keychain);
         if (toRemove == null) {
             event.setCancelled(true);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Empty keychain. Click it with a key to add one."));
+            Texts.info(player, "key.chain-empty");
             return;
         }
         if (!KeychainHandler.canFitInInventory(player, toRemove)) {
             event.setCancelled(true);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your inventory is full."));
+            Texts.error(player, "general.inventory-full");
             return;
         }
 
@@ -77,14 +77,13 @@ public class KeychainListener implements Listener {
             boolean keyOnCursor) {
         if (KeyCopyHandler.isMasterKey(key) && KeyCopyHandler.getDoorKeyUuid(key) == null) {
             event.setCancelled(true);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Use this key on a door first."));
+            Texts.error(player, "key.chain-unused-key");
             return;
         }
         AddKeyResult result = KeychainHandler.addKey(keychain, key);
         switch (result.getStatus()) {
-            case FULL -> player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "This keychain is full."));
-            case DUPLICATE -> player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR
-                    + "That key is already on this keychain."));
+            case FULL -> Texts.error(player, "key.chain-full");
+            case DUPLICATE -> Texts.error(player, "key.chain-duplicate");
             case FAIL -> {
                 return;
             }
@@ -97,7 +96,7 @@ public class KeychainListener implements Listener {
         }
 
         event.setCancelled(true);
-        player.sendActionBar(net.kyori.adventure.text.Component.text("Right-click the keychain to remove the last key."));
+        Texts.info(player, "key.chain-added");
         if (keyOnCursor) {
             consumeOneFromCursor(event, key);
             event.setCurrentItem(result.getKeychain());

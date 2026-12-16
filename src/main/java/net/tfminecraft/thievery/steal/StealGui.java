@@ -29,8 +29,9 @@ import net.tfminecraft.thievery.steal.StealBudget;
 import net.tfminecraft.thievery.steal.StealIgnoreRules;
 import net.tfminecraft.thievery.steal.StealItemDisplay;
 import net.tfminecraft.thievery.steal.PlayerSlotMap;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import net.tfminecraft.thievery.utils.Keys;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public final class StealGui {
 
@@ -181,7 +182,7 @@ public final class StealGui {
     public static ItemStack createUnknownPane() {
         ItemStack pane = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
         ItemMeta meta = pane.getItemMeta();
-        meta.setDisplayName("???");
+        meta.setDisplayName(Texts.legacy("steal.unknown"));
         meta.getPersistentDataContainer().set(Keys.stealUnknown, PersistentDataType.BYTE, (byte) 1);
         pane.setItemMeta(meta);
         return pane;
@@ -203,7 +204,7 @@ public final class StealGui {
     public static ItemStack createNothingPane() {
         ItemStack pane = new ItemStack(Material.RED_STAINED_GLASS_PANE);
         ItemMeta meta = pane.getItemMeta();
-        meta.setDisplayName(ThieveryTexts.gui(ThieveryTexts.ERROR + "Nothing found."));
+        meta.setDisplayName(Texts.legacy("steal.nothing-found"));
         meta.getPersistentDataContainer().set(Keys.stealNothing, PersistentDataType.BYTE, (byte) 1);
         pane.setItemMeta(meta);
         return pane;
@@ -214,7 +215,7 @@ public final class StealGui {
     public static ItemStack createHiddenPane() {
         ItemStack hidden = new ItemStack(Material.BARRIER);
         ItemMeta meta = hidden.getItemMeta();
-        meta.setDisplayName(ThieveryTexts.gui(ThieveryTexts.MUTED + "HIDDEN!"));
+        meta.setDisplayName(Texts.legacy("steal.hidden"));
         meta.getPersistentDataContainer().set(Keys.stealHidden, PersistentDataType.BYTE, (byte) 1);
         hidden.setItemMeta(meta);
         return hidden;
@@ -234,15 +235,12 @@ public final class StealGui {
         if (meta == null) {
             return item;
         }
-        meta.setDisplayName(ThieveryTexts.gui(ThieveryTexts.GUI_WARN + "Pouch"));
+        meta.setDisplayName(Texts.legacy("steal.pouch"));
         List<String> lore = new ArrayList<>();
-        lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Balance: "
-                + ThieveryTexts.GUI_SUCCESS + String.format(Locale.ROOT, "%.2f", balance) + "d"));
+        lore.add(Texts.legacy("steal.pouch-balance", Arg.text("amount", String.format(Locale.ROOT, "%.2f", balance))));
         lore.add(" ");
-        lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Left-click: "
-                + ThieveryTexts.GUI_SUCCESS + RobberyLoader.getPouchClickAmount() + "d"));
-        lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Shift-left-click: "
-                + ThieveryTexts.GUI_SUCCESS + RobberyLoader.getPouchShiftAmount() + "d"));
+        lore.add(Texts.legacy("steal.pouch-click", Arg.text("amount", RobberyLoader.getPouchClickAmount())));
+        lore.add(Texts.legacy("steal.pouch-shift", Arg.text("amount", RobberyLoader.getPouchShiftAmount())));
         meta.setLore(lore);
         meta.getPersistentDataContainer().set(Keys.stealRobberyPouch, PersistentDataType.BYTE, (byte) 1);
         item.setItemMeta(meta);
@@ -299,7 +297,7 @@ public final class StealGui {
         StringBuilder title = new StringBuilder();
 
         if (opts.risk() != null && opts.critical() != null) {
-            String riskPart = RiskCalculator.formatRiskTitle(opts.risk(), opts.critical());
+            String riskPart = RiskCalculator.formatRiskTitle(opts.risk(), opts.critical(), Texts::menuTitle);
             if (!riskPart.isEmpty()) {
                 title.append(riskPart);
             }
@@ -309,24 +307,24 @@ public final class StealGui {
             if (title.length() > 0) {
                 title.append(" ");
             }
-            title.append(ThieveryTexts.ACCENT).append("Seized: ").append(opts.seizedPins());
+            title.append(Texts.menuTitle("steal.title-seized", Arg.text("count", opts.seizedPins())));
         }
 
         if (opts.timerMs() != null) {
             if (title.length() > 0) {
                 title.append(" ");
             }
-            title.append(ThieveryTexts.WARN).append(StealItemDisplay.formatTimeRemaining(opts.timerMs()));
+            title.append(Texts.menuTitle("steal.title-time",
+                    Arg.text("time", StealItemDisplay.formatTimeRemaining(opts.timerMs()))));
         }
 
         if (opts.budget() != null) {
             if (title.length() > 0) {
                 title.append(" ");
             }
-            title.append(ThieveryTexts.SUCCESS)
-                    .append(formatTitleValue(opts.budget().getUsed()))
-                    .append("/")
-                    .append(formatTitleValue(opts.budget().getCapacity()));
+            title.append(Texts.menuTitle("steal.title-budget",
+                    Arg.text("used", formatTitleValue(opts.budget().getUsed())),
+                    Arg.text("capacity", formatTitleValue(opts.budget().getCapacity()))));
         }
 
         if (title.length() == 0) {
@@ -371,6 +369,7 @@ public final class StealGui {
     @SuppressWarnings("deprecation")
     public static Inventory buildHiddenGui(StealGuiHolder holder, Layout layout, String title) {
         int guiSize = layout.getGuiSize();
+        holder.setShownTitle(title);
         Inventory gui = Bukkit.createInventory(holder, guiSize, title);
         ItemStack unkPane = createUnknownPane();
         ItemStack fillerPane = createFillerPane();
@@ -393,6 +392,7 @@ public final class StealGui {
     public static Inventory buildRobberyGui(StealGuiHolder holder, Layout layout, String title,
             Player victim, StealBudget budget, PlayerData thiefData) {
         int guiSize = layout.getGuiSize();
+        holder.setShownTitle(title);
         Inventory gui = Bukkit.createInventory(holder, guiSize, title);
         ItemStack fillerPane = createFillerPane();
 
@@ -444,9 +444,11 @@ public final class StealGui {
         if (!openHolder.getPlayerId().equals(holder.getPlayerId()) || openHolder.getKind() != holder.getKind()) {
             return;
         }
-        if (title.equals(player.getOpenInventory().getTitle())) {
+        // The view gives hex colours back in another spelling, so compare with what was sent.
+        if (title.equals(openHolder.getShownTitle())) {
             return;
         }
+        openHolder.setShownTitle(title);
         player.getOpenInventory().setTitle(title);
     }
 }

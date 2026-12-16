@@ -40,9 +40,7 @@ class ItemUtilitiesTest {
         LegacyModelData.set(meta,null); verify(meta).setCustomModelDataComponent(null);
     }
     @Test void chatAndGuiFormattingKeepTheirDifferentColorContracts() {
-        assertNull(ThieveryTexts.formatDisplay(null)); assertEquals("",ThieveryTexts.formatDisplay(""));
-        assertNull(ThieveryTexts.formatGui(null)); assertEquals("",ThieveryTexts.formatGui(""));
-        assertEquals("§aHello #ffffff",ThieveryTexts.msg("&aHello #ffffff"));
+        assertNull(ThieveryTexts.gui(null)); assertEquals("",ThieveryTexts.gui(""));
         assertEquals("§x§f§f§f§f§f§fHello",ThieveryTexts.gui("#ffffffHello"));
     }
 }

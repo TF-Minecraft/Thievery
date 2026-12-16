@@ -8,7 +8,6 @@ import org.bukkit.configuration.file.FileConfiguration;
 
 import net.tfminecraft.thievery.player.TraitChecker;
 import net.tfminecraft.thievery.steal.StealIgnoreRules;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 
 public final class PickpocketLoader {
 
@@ -16,7 +15,7 @@ public final class PickpocketLoader {
     private static double budget = 10;
     private static int cooldownHours = 1;
     private static double maxDistance = 4;
-    private static String alertCritical = "#d65c5cYou catch {character_name} going through your pockets";
+
     private static boolean minigameEnabled = true;
     private static double minigameTimeLimitSeconds = 30;
 
@@ -30,8 +29,7 @@ public final class PickpocketLoader {
         budget = config.getDouble("pickpocket.budget", 10);
         cooldownHours = config.getInt("pickpocket.cooldown-hours", 1);
         maxDistance = config.getDouble("pickpocket.max-distance", 4);
-        alertCritical = ThieveryTexts.formatGui(config.getString("pickpocket.alert-critical",
-                "#d65c5cYou catch {character_name} going through your pockets"));
+
         minigameEnabled = config.getBoolean("pickpocket.minigame.enabled", true);
         minigameTimeLimitSeconds = Math.max(5.0, config.getDouble("pickpocket.minigame.time-limit-seconds", 30));
 
@@ -55,10 +53,6 @@ public final class PickpocketLoader {
 
     public static double getMaxDistance() {
         return maxDistance;
-    }
-
-    public static String getAlertCritical() {
-        return alertCritical;
     }
 
     public static boolean isMinigameEnabled() {

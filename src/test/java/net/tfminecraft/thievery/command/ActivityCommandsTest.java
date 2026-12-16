@@ -9,6 +9,7 @@ import net.tfminecraft.thievery.loader.RobberyLoader;
 import net.tfminecraft.thievery.player.PickpocketManager;
 import net.tfminecraft.thievery.player.TraitChecker;
 import net.tfminecraft.thievery.robbery.RobberyManager;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -42,7 +43,7 @@ class ActivityCommandsTest {
         CommandSender console = mock(CommandSender.class);
         assertTrue(pick.onCommand(console, null, "pickpocket", new String[]{"start"}));
         assertTrue(robbery.onCommand(console, null, "robbery", new String[]{"start"}));
-        verify(console, times(2)).sendMessage("§cOnly players can use this command.");
+        Said.times(2, console, "Only players can use this command");
         verifyNoInteractions(pickpockets, robberies);
     }
 
@@ -51,11 +52,11 @@ class ActivityCommandsTest {
             assertTrue(pick.onCommand(player, null, "pickpocket", args));
             assertTrue(robbery.onCommand(player, null, "robbery", args));
         }
-        verify(player, times(2)).sendMessage(contains("Pickpocket commands:"));
-        verify(player, times(2)).sendMessage(contains("/pickpocket start"));
-        verify(player, times(2)).sendMessage(contains("Robbery commands:"));
-        verify(player, times(2)).sendMessage(contains("/robbery start"));
-        verify(player, times(2)).sendMessage(contains("/robbery accept"));
+        Said.times(2, player, "Pickpocket commands");
+        Said.times(2, player, "/pickpocket start");
+        Said.times(2, player, "Robbery commands");
+        Said.times(2, player, "/robbery start");
+        Said.times(2, player, "/robbery accept");
         verifyNoInteractions(pickpockets, robberies);
     }
 
@@ -65,7 +66,7 @@ class ActivityCommandsTest {
             assertTrue(robbery.onCommand(player, null, "robbery", new String[]{"START"}));
             traits.verify(() -> TraitChecker.hasTraits(player, List.of("thief")));
             traits.verify(() -> TraitChecker.hasTraits(player, List.of("bandit")));
-            traits.verify(() -> TraitChecker.sendMissingTraitMessage(player, "pickpocketing"));
+            traits.verify(() -> TraitChecker.sendMissingTraitMessage(player, "pickpocket"));
             traits.verify(() -> TraitChecker.sendMissingTraitMessage(player, "robbery"));
             verifyNoInteractions(pickpockets, robberies);
             traits.when(() -> TraitChecker.hasTraits(player, List.of("thief"))).thenReturn(true);

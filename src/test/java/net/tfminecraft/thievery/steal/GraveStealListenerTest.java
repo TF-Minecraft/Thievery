@@ -15,6 +15,7 @@ import net.tfminecraft.thievery.category.ItemValue;
 import net.tfminecraft.thievery.player.PlayerData;
 import net.tfminecraft.thievery.player.PlayerManager;
 import net.tfminecraft.thievery.utils.EvilRpPlays;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.Material;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -216,7 +217,7 @@ class GraveStealListenerTest {
         verify(grave).flush();
         verify(graves).removeIfEmpty(grave);
         evil.verify(() -> EvilRpPlays.record(player));
-        verify(player).sendMessage(contains("You took 2 stacks from Owner's grave"));
+        Said.once(player, "You took 2 stacks from Owner's grave");
     }
 
     @Test
@@ -229,8 +230,8 @@ class GraveStealListenerTest {
         assertEquals(64, inventoryCount(Material.DIAMOND));
         assertEquals(4, contents.get(0).getAmount());
         assertEquals(1, contents.get(1).getAmount());
-        verify(player).sendMessage(contains("You took 1 stack from someone's grave"));
-        verify(player).sendMessage(contains("Your inventory is full"));
+        Said.once(player, "You took 1 stack from someone's grave");
+        Said.once(player, "Your inventory is full");
         verify(grave).flush();
     }
 
@@ -241,8 +242,8 @@ class GraveStealListenerTest {
         loot();
         assertEquals(2, contents.get(0).getAmount());
         assertEquals(0, inventoryCount(Material.DIAMOND));
-        verify(player).sendMessage(contains("don't have enough inventory space"));
-        verify(player, never()).sendMessage(contains("You took"));
+        Said.once(player, "don't have enough inventory space");
+        Said.times(0, player, "You took");
         verify(grave).flush();
     }
 
@@ -258,7 +259,7 @@ class GraveStealListenerTest {
         assertSame(stack, contents.get(0));
         assertEquals(2, stack.getAmount());
         verify(grave, never()).setItem(anyInt(), any());
-        verify(player).sendMessage(contains("don't have enough inventory space"));
+        Said.once(player, "don't have enough inventory space");
     }
 
     @Test
@@ -267,7 +268,7 @@ class GraveStealListenerTest {
         contents.put(1, new ItemStack(Material.BUNDLE));
         loot();
         assertEquals(2, contents.size());
-        verify(player).sendMessage(contains("nothing you can steal here"));
+        Said.once(player, "nothing you can steal here");
         verify(grave, never()).setItem(anyInt(), any());
         verify(grave).flush();
     }
@@ -288,7 +289,7 @@ class GraveStealListenerTest {
         }
         assertTrue(contents.isEmpty());
         assertEquals(1, inventoryCount(Material.BUNDLE));
-        verify(player).sendMessage(contains("1 stack from someone's grave"));
+        Said.once(player, "1 stack from someone's grave");
     }
 
     @Test
@@ -310,7 +311,7 @@ class GraveStealListenerTest {
         loot();
         assertFalse(contents.containsKey(0));
         assertSame(updated, contents.get(1));
-        verify(player).sendMessage(contains("You took 2 stacks"));
+        Said.once(player, "You took 2 stacks");
         verify(grave).flush();
     }
 
@@ -326,7 +327,7 @@ class GraveStealListenerTest {
         assertSame(bundle, contents.get(0));
         assertFalse(contents.containsKey(1));
         assertEquals(1, inventoryCount(Material.DIAMOND));
-        verify(player).sendMessage(contains("You took 1 stack"));
+        Said.once(player, "You took 1 stack");
     }
 
     @Test
@@ -339,7 +340,7 @@ class GraveStealListenerTest {
                 .thenReturn(ItemValue.BundleTakeResult.none(bundle));
         loot();
         assertSame(bundle, contents.get(0));
-        verify(player).sendMessage(contains("don't have enough inventory space"));
+        Said.once(player, "don't have enough inventory space");
         verify(grave).flush();
     }
 }

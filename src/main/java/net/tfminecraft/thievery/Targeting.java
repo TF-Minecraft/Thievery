@@ -5,22 +5,27 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
 
-import net.kyori.adventure.text.Component;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.tlibs.feedback.MessageType;
 
 /** One selection per player. Encounter state belongs to the individual managers. */
 public final class Targeting implements Listener {
     public enum Mode {
-        ROBBERY("Robbery"), PICKPOCKET("Pickpocket"), CLUES("Clear clues");
+        ROBBERY("target.robbery"), PICKPOCKET("target.pickpocket"), CLUES("target.clues");
 
-        private final String label;
+        private final String key;
 
-        Mode(String label) {
-            this.label = label;
+        Mode(String key) {
+            this.key = key;
+        }
+
+        private Arg label() {
+            return Arg.text("action", Texts.plain(key));
         }
     }
 
@@ -42,7 +47,7 @@ public final class Targeting implements Listener {
 
     public boolean unavailable(Player player) {
         if (busy.test(player.getUniqueId())) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your hands are already busy."));
+            Texts.denied(player, "general.hands-busy");
             return true;
         }
         return false;
@@ -61,7 +66,7 @@ public final class Targeting implements Listener {
         Selection current = selections.get(player.getUniqueId());
         if (current != null && current.mode() == mode) {
             clear(player.getUniqueId());
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + "Target selection cancelled."));
+            Texts.info(player, "target.cancelled");
         }
     }
 
@@ -77,10 +82,10 @@ public final class Targeting implements Listener {
             Player player = selection.player();
             if (busy.test(player.getUniqueId())) return true;
             if (now >= selection.expires()) {
-                player.sendMessage(ThieveryTexts.msg(ThieveryTexts.WARN + selection.mode().label + " selection expired."));
+                Texts.info(player, "target.expired", selection.mode().label());
                 return true;
             }
-            player.sendActionBar(Component.text(selection.mode().label + " - Right-click a target or sneak to cancel"));
+            Texts.get("target.choose", MessageType.PROGRESS, selection.mode().label()).send(player);
             return false;
         });
     }

@@ -1,7 +1,6 @@
 package net.tfminecraft.thievery.steal;
 
 import java.util.HashMap;
-import java.util.Map;
 
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
@@ -14,7 +13,7 @@ import net.tfminecraft.thievery.category.ItemValue;
 import net.tfminecraft.thievery.clue.ClueChecker;
 import net.tfminecraft.thievery.player.PlayerData;
 import net.tfminecraft.thievery.steal.source.StealSource;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
 
 public final class StealTakeHandler {
 
@@ -37,7 +36,7 @@ public final class StealTakeHandler {
         ItemStack realItem = source.getItem(logicalSlot);
         if (realItem == null || realItem.getType().isAir()) {
             guiInv.setItem(guiSlot, null);
-            robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "The item is no longer there."));
+            Texts.error(robber, "steal.item-gone");
             return false;
         }
         if (ClueChecker.isClueItem(realItem)) {
@@ -68,14 +67,14 @@ public final class StealTakeHandler {
         if (effectiveClick == ClickType.SHIFT_LEFT) {
             int maxFit = maxFitInPlayerInventory(robber, realItem, maxByBudget);
             if (maxFit <= 0) {
-                robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You don't have enough inventory space!"));
+                Texts.error(robber, "general.no-space");
                 return false;
             }
             takeAmount = Math.min(realItem.getAmount(), Math.min(maxByBudget, maxFit));
         } else {
             takeAmount = Math.min(1, Math.min(realItem.getAmount(), maxByBudget));
             if (maxFitInPlayerInventory(robber, realItem, 1) < 1) {
-                robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You don't have enough inventory space!"));
+                Texts.error(robber, "general.no-space");
                 return false;
             }
         }
@@ -85,7 +84,7 @@ public final class StealTakeHandler {
 
         HashMap<Integer, ItemStack> leftovers = robber.getInventory().addItem(toGive);
         if (!leftovers.isEmpty()) {
-            robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You don't have enough inventory space!"));
+            Texts.error(robber, "general.no-space");
             return false;
         }
 
@@ -114,7 +113,7 @@ public final class StealTakeHandler {
         ItemValue.BundleTakeResult result = ItemValue.takeFromBundle(
                 realItem, robber, thiefData, budget.getRemaining(), mode);
         if (!result.isAnyTaken()) {
-            robber.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You don't have enough inventory space!"));
+            Texts.error(robber, "general.no-space");
             return false;
         }
 

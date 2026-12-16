@@ -3,6 +3,7 @@ package net.tfminecraft.thievery.player;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import net.tfminecraft.tlibs.feedback.MessageType;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -11,6 +12,7 @@ import net.tfminecraft.rpcharacters.objects.RPCharacter;
 import net.tfminecraft.thievery.cache.Cache;
 import net.tfminecraft.thievery.database.Database;
 import net.tfminecraft.thievery.loader.PickpocketLoader;
+import net.tfminecraft.thievery.testsupport.Said;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -38,14 +40,10 @@ class PickpocketVictimAlerterTest {
         data = spy(new PlayerData(UUID.randomUUID()));
         roleplay = mockStatic(PlayerManager.class); risk = mockStatic(RiskCalculator.class); database = mockStatic(Database.class);
         rpData = mock(net.tfminecraft.rpcharacters.objects.PlayerData.class);
-        var config = new YamlConfiguration();
-        config.set("pickpocket.alert-critical", "&4{character_name} is stealing!");
-        PickpocketLoader.load(config);
         originalCooldown = Cache.criticalCooldownHours; Cache.criticalCooldownHours = 24;
     }
     @AfterEach void tearDown() {
         Cache.criticalCooldownHours = originalCooldown;
-        PickpocketLoader.load(new YamlConfiguration());
         database.close(); risk.close(); roleplay.close(); MockBukkit.unmock();
     }
 
@@ -54,7 +52,7 @@ class PickpocketVictimAlerterTest {
         when(victim.isOnline()).thenReturn(false);
         PickpocketVictimAlerter.tryAlert(thief, victim, data, "target", 7);
         verify(data, never()).applyRiskDecay(anyInt());
-        verify(victim, never()).sendActionBar(any(Component.class));
+        Said.nothing(victim);
         verify(victim, never()).playSound(any(Location.class), any(Sound.class), anyFloat(), anyFloat());
         roleplay.verifyNoInteractions(); database.verifyNoInteractions();
     }
@@ -64,7 +62,7 @@ class PickpocketVictimAlerterTest {
         PickpocketVictimAlerter.tryAlert(thief, victim, data, "target", 7);
         verify(data).applyRiskDecay(7);
         assertTrue(data.getLastRiskDecayMs() > 0);
-        verify(victim, never()).sendActionBar(any(Component.class));
+        Said.nothing(victim);
         verify(victim, never()).playSound(any(Location.class), any(Sound.class), anyFloat(), anyFloat());
         assertTrue(data.getLastCriticalClueAtByTarget().isEmpty()); database.verifyNoInteractions();
     }
@@ -76,7 +74,7 @@ class PickpocketVictimAlerterTest {
         roleplay.when(() -> PlayerManager.get(thief)).thenReturn(rpData);
         PickpocketVictimAlerter.tryAlert(thief, victim, data, "target", 7);
         assertRummage(2);
-        verify(victim, never()).sendActionBar(any(Component.class));
+        Said.nothing(victim);
         database.verifyNoInteractions(); assertTrue(data.getLastCriticalClueAtByTarget().isEmpty());
     }
 
@@ -86,7 +84,7 @@ class PickpocketVictimAlerterTest {
         long before = System.currentTimeMillis();
         PickpocketVictimAlerter.tryAlert(thief, victim, data, "target", 7);
         assertRummage(1);
-        verify(victim).sendActionBar(actionBar("§4Robin is stealing!"));
+        Said.as(MessageType.DANGER, victim, "You catch Robin going through your pockets");
         assertTrue(data.isCriticalOnCooldown("target"));
         assertTrue(data.getLastCriticalClueAtByTarget().get("target") >= before);
         database.verify(() -> Database.savePlayerData(data));
@@ -98,10 +96,10 @@ class PickpocketVictimAlerterTest {
         long recorded = data.getLastCriticalClueAtByTarget().get("target");
         PickpocketVictimAlerter.tryAlert(thief, victim, data, "target", 7);
         assertRummage(1);
-        verify(victim, never()).sendActionBar(any(Component.class));
+        Said.nothing(victim);
         assertEquals(recorded, data.getLastCriticalClueAtByTarget().get("target")); database.verifyNoInteractions();
         PickpocketVictimAlerter.tryAlert(thief, victim, data, "other", 7);
-        verify(victim).sendActionBar(actionBar("§4Robin is stealing!"));
+        Said.as(MessageType.DANGER, victim, "You catch Robin going through your pockets");
         assertTrue(data.isCriticalOnCooldown("other")); database.verify(() -> Database.savePlayerData(data));
         assertRummage(2);
     }
@@ -109,7 +107,7 @@ class PickpocketVictimAlerterTest {
     @Test void aFumbledPickAlertsTheVictimOutrightWithoutTouchingRisk() {
         PickpocketVictimAlerter.alert(victim);
         assertRummage(1);
-        verify(victim, never()).sendActionBar(any(Component.class));
+        Said.nothing(victim);
         verifyNoInteractions(thief);
         roleplay.verifyNoInteractions(); database.verifyNoInteractions();
     }
@@ -122,8 +120,5 @@ class PickpocketVictimAlerterTest {
     private void assertRummage(int times) {
         verify(victim, times(times)).playSound(victim.getLocation(), Sound.ITEM_BUNDLE_REMOVE_ONE, 1f, 0.8f);
         verify(victim, never()).sendTitle(anyString(), anyString(), anyInt(), anyInt(), anyInt());
-    }
-    private static Component actionBar(String legacy) {
-        return LegacyComponentSerializer.legacySection().deserialize(legacy);
     }
 }

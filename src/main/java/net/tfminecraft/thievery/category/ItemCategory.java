@@ -12,8 +12,9 @@ import org.bukkit.persistence.PersistentDataType;
 import net.tfminecraft.tlibs.TLibs;
 import net.tfminecraft.tlibs.objects.api.subapi.StringFormatter;
 import net.tfminecraft.thievery.Thievery;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import net.tfminecraft.thievery.utils.Keys;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public class ItemCategory {
 
@@ -145,17 +146,17 @@ public class ItemCategory {
         meta.getPersistentDataContainer().set(Keys.categoryId, PersistentDataType.STRING, id);
 
         List<String> lore = new ArrayList<>();
-        lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_WARN + "Cost: " + ThieveryTexts.GUI_SUCCESS + cost));
+        lore.add(Texts.legacy("loadout.cost", Arg.text("cost", cost)));
         lore.add(" ");
-        lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "------------------------"));
-        lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Items:"));
+        lore.add(Texts.legacy("loadout.line"));
+        lore.add(Texts.legacy("loadout.items"));
         lore.addAll(CategoryHandler.buildDisplayLines(this));
-        lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "------------------------"));
+        lore.add(Texts.legacy("loadout.line"));
         lore.add(" ");
         if (active) {
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.GUI_SUCCESS + "Active"));
+            lore.add(Texts.legacy("loadout.active"));
         } else {
-            lore.add(ThieveryTexts.formatGui(ThieveryTexts.MUTED + "Inactive"));
+            lore.add(Texts.legacy("loadout.inactive"));
         }
         meta.setLore(lore);
         item.setItemMeta(meta);

@@ -27,8 +27,9 @@ import net.tfminecraft.thievery.player.LoadoutSession.ToggleResult;
 import net.tfminecraft.thievery.player.PlayerData;
 import net.tfminecraft.thievery.player.LoadoutHolder;
 import net.tfminecraft.thievery.loader.CategoryLoader;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
 import net.tfminecraft.thievery.utils.Keys;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public class InventoryManager implements Listener {
 
@@ -90,10 +91,8 @@ public class InventoryManager implements Listener {
     }
 
     private String buildTitle(LoadoutSession session) {
-        return ThieveryTexts.gui(ThieveryTexts.DARK + "Loadout " + ThieveryTexts.MUTED + "("
-                + ThieveryTexts.GUI_SUCCESS + session.getDraftBank() + ThieveryTexts.MUTED + " bank · "
-                + ThieveryTexts.GUI_WARN + session.getDraftAllocated() + ThieveryTexts.MUTED + "/"
-                + ThieveryTexts.GUI_SUCCESS + Cache.categoryPoints + ThieveryTexts.MUTED + ")");
+        return Texts.menuTitle("loadout.title", Arg.text("bank", session.getDraftBank()),
+                Arg.text("used", session.getDraftAllocated()), Arg.text("max", Cache.categoryPoints));
     }
 
     private void fillBottomBar(Inventory inv, int page, int maxPage) {
@@ -104,22 +103,22 @@ public class InventoryManager implements Listener {
         }
 
         inv.setItem(SLOT_CANCEL, createButton(Material.RED_DYE,
-                ThieveryTexts.gui(ThieveryTexts.ERROR + "Cancel"),
-                ThieveryTexts.gui(ThieveryTexts.MUTED + "Discard changes")));
+                Texts.button("cancel").legacy(),
+                Texts.legacy("loadout.discard")));
         inv.setItem(SLOT_CONFIRM, createButton(Material.LIME_DYE,
-                ThieveryTexts.gui(ThieveryTexts.SUCCESS + "Confirm"),
-                ThieveryTexts.gui(ThieveryTexts.MUTED + "Apply loadout")));
+                Texts.button("confirm").legacy(),
+                Texts.legacy("loadout.apply")));
 
         if (page > 0) {
             inv.setItem(SLOT_PREV_PAGE, createButton(Material.ARROW,
-                    ThieveryTexts.gui(ThieveryTexts.GUI_WARN + "Previous Page"), null));
+                    Texts.button("back").legacy(), null));
         } else {
             inv.setItem(SLOT_PREV_PAGE, createFiller());
         }
 
         if (page < maxPage) {
             inv.setItem(SLOT_NEXT_PAGE, createButton(Material.ARROW,
-                    ThieveryTexts.gui(ThieveryTexts.GUI_WARN + "Next Page"), null));
+                    Texts.button("next").legacy(), null));
         } else {
             inv.setItem(SLOT_NEXT_PAGE, createFiller());
         }
@@ -130,7 +129,7 @@ public class InventoryManager implements Listener {
     private ItemStack createFiller() {
         ItemStack item = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
         ItemMeta meta = item.getItemMeta();
-        meta.setDisplayName(ThieveryTexts.gui(ThieveryTexts.DARK + " "));
+        meta.setDisplayName(" ");
         item.setItemMeta(meta);
         return item;
     }
@@ -194,15 +193,15 @@ public class InventoryManager implements Listener {
             ToggleResult result = session.toggleCategory(categoryId);
             String error = switch (result) {
                 case TOGGLED_ON, TOGGLED_OFF -> null;
-                case ALLOCATION_FULL -> "You cannot allocate more than " + Cache.categoryPoints + " points.";
-                case NOT_ENOUGH_BANK -> "You do not have enough bank points for that category.";
-                case UNKNOWN_CATEGORY -> "Unknown category.";
+                case ALLOCATION_FULL -> "loadout.too-many";
+                case NOT_ENOUGH_BANK -> "loadout.too-poor";
+                case UNKNOWN_CATEGORY -> "loadout.unknown";
             };
             if (error == null) {
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1f);
                 renderLoadout(player, session, holder.getPage(), false);
             } else {
-                player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + error));
+                Texts.error(player, error, Arg.text("max", Cache.categoryPoints));
                 player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
             }
             return;
@@ -230,11 +229,11 @@ public class InventoryManager implements Listener {
         if (slot == SLOT_CONFIRM) {
             if (!session.stillCurrent(Thievery.getPlayerManager().get(player))) {
                 cancelSession(player);
-                player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your loadout changed. Please reopen it."));
+                Texts.error(player, "loadout.changed");
                 return;
             }
             if (!session.canConfirm() || session.getDraftBank() < 0) {
-                player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You cannot confirm this loadout."));
+                Texts.error(player, "loadout.cannot-confirm");
                 player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
                 return;
             }
@@ -242,8 +241,8 @@ public class InventoryManager implements Listener {
             if (cost > 0 && session.confirmedCost != cost) {
                 session.confirmedCost = cost;
                 e.getClickedInventory().setItem(SLOT_CONFIRM, createButton(Material.LIME_DYE,
-                        ThieveryTexts.gui(ThieveryTexts.WARN + "Spend " + cost + " bank points?"),
-                        ThieveryTexts.gui(ThieveryTexts.MUTED + "Left-click again to confirm")));
+                        Texts.legacy("loadout.spend", Arg.text("cost", cost)),
+                        Texts.legacy("loadout.spend-again")));
                 return;
             }
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1f);
@@ -262,5 +261,4 @@ public class InventoryManager implements Listener {
     public void onInventoryDrag(InventoryDragEvent event) {
         if (event.getView().getTopInventory().getHolder(false) instanceof LoadoutHolder) event.setCancelled(true);
     }
-
 }

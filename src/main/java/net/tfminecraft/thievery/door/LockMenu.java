@@ -19,14 +19,15 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import net.tfminecraft.thievery.Thievery;
 import net.tfminecraft.thievery.owner.LockGuard;
 import net.tfminecraft.thievery.owner.LockOwner;
 import net.tfminecraft.thievery.owner.LockOwnerNames;
 import net.tfminecraft.thievery.owner.LockQuarantine;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.tlibs.feedback.Message;
+import net.tfminecraft.tlibs.feedback.MessageType;
 
 /**
  * The lock menu, opened by a sneaking left-click on a container or display: one button per setting. Handing a lock
@@ -57,12 +58,12 @@ public final class LockMenu implements Listener {
     enum Role { OWNER, LEADER, STAFF }
 
     /** One button: already set, refused for a reason, or leading to a new lock. */
-    record Choice(boolean current, String refusal, Lock result, boolean confirm) {
+    record Choice(boolean current, Message refusal, Lock result, boolean confirm) {
 
         private static final Choice CURRENT = new Choice(true, null, null, false);
 
-        private static Choice refused(String reason) {
-            return new Choice(false, reason, null, false);
+        private static Choice refused(String key, Arg... args) {
+            return new Choice(false, Texts.get(key, MessageType.ERROR, args), null, false);
         }
     }
 
@@ -80,7 +81,7 @@ public final class LockMenu implements Listener {
             this.target = target;
             this.reading = reading;
             this.role = role;
-            this.inventory = Bukkit.createInventory(this, 18, Component.text("Who may use this?"));
+            this.inventory = Bukkit.createInventory(this, 18, Texts.get("lock.menu.title", MessageType.INFO).onLightBackground().component());
         }
 
         @Override
@@ -94,15 +95,10 @@ public final class LockMenu implements Listener {
     static final int CONFIRM = 13;
     private static final double REACH_SQUARED = 64;
 
-    static final String CHANGED = "This lock has changed. Try again.";
-    static final String RELEASE_FIRST = "Take it into your own keeping first.";
-    static final String UNREADABLE = "This lock's record is unreadable. Use /thievery locks setowner to replace it.";
-    static final String DIVERGED = "The halves of this chest have different owners. Use /thievery locks setowner first.";
-
     /** Opens the menu for whoever may change the lock, and tells everyone else why they may not. */
     public static void open(Player player, Target target) {
         if (LockGuard.guarded()) {
-            say(player, ThieveryTexts.ERROR + LockGuard.STARTING);
+            Texts.denied(player, "general.locks-starting");
             return;
         }
         Reading reading = target.read();
@@ -114,8 +110,7 @@ public final class LockMenu implements Listener {
         if (ChestOwners.of(locks.getFirst(), locks.getLast()).diverged()) {
             LockQuarantine.noteDiverged(ContainerManager.describe(reading.parts().getFirst()) + " / "
                     + ContainerManager.describe(reading.parts().getLast()));
-            say(player, ThieveryTexts.ERROR
-                    + (player.hasPermission(LockWriters.STAFF) ? DIVERGED : LockDenial.NOT_OWNER));
+            Texts.error(player, player.hasPermission(LockWriters.STAFF) ? "lock.two-owners" : "lock.not-owner");
             return;
         }
         Role role = role(player, locks);
@@ -124,7 +119,7 @@ public final class LockMenu implements Listener {
             return;
         }
         if (locks.getFirst().owner().id() == null) {
-            say(player, ThieveryTexts.ERROR + UNREADABLE);
+            Texts.error(player, "lock.unreadable");
             return;
         }
         View view = new View(target, reading, role);
@@ -152,12 +147,13 @@ public final class LockMenu implements Listener {
             return Choice.CURRENT;
         }
         if (role == Role.LEADER && toGroup) {
-            return Choice.refused(RELEASE_FIRST);
+            return Choice.refused("lock.release-first");
         }
         LockOwner owner = role == Role.LEADER ? LockWriters.claimOwner(player) : locks.getFirst().owner();
         String group = LockAccess.groupFor(owner, state);
         if (toGroup && group == null) {
-            return Choice.refused((role == Role.STAFF ? "Its owner has no " : "You have no ") + word(state) + ".");
+            return Choice.refused(role == Role.STAFF ? "lock.owner-no-group" : "lock.no-group",
+                    Arg.text("group", group(state)));
         }
         Lock result = new Lock(owner, state, group);
         return locks.stream().allMatch(result::equals) ? Choice.CURRENT
@@ -186,7 +182,7 @@ public final class LockMenu implements Listener {
 
     private static void choose(Player player, View view, LockState state, boolean confirmed) {
         if (!stillValid(player, view)) {
-            say(player, ThieveryTexts.ERROR + CHANGED);
+            Texts.error(player, "lock.changed");
             close(player, view);
             return;
         }
@@ -195,12 +191,12 @@ public final class LockMenu implements Listener {
             return;
         }
         if (choice.refusal() != null) {
-            say(player, ThieveryTexts.ERROR + choice.refusal());
+            choice.refusal().send(player);
             return;
         }
         if (confirmed && !choice.result().equals(view.offered)) {
             // The player's guild or faction is another one than when they chose it.
-            say(player, ThieveryTexts.ERROR + CHANGED);
+            Texts.error(player, "lock.changed");
             close(player, view);
             return;
         }
@@ -221,16 +217,15 @@ public final class LockMenu implements Listener {
         if (view.role == Role.STAFF) {
             show(player, state);
             // The faction warning describes the staff member's own faction, so staff never get it.
-            say(player, ThieveryTexts.WARN + "Staff override: lock owned by "
-                    + LockOwnerNames.staffLabel(before.owner()) + " is now " + title(state) + ".");
+            Texts.staff(player, "lock.staff-override",
+                    Arg.text("owner", LockOwnerNames.staffLabel(before.owner())), Arg.text("state", title(state)));
             return;
         }
         announce(player, state);
         if (choice.result().communal()) {
-            say(player, ThieveryTexts.INFO + "This now belongs to your " + word(state)
-                    + ". Only its leader can take it back.");
+            Texts.info(player, "lock.given-to-group", Arg.text("group", group(state)));
         } else if (view.role == Role.LEADER) {
-            say(player, ThieveryTexts.INFO + "You take this into your own keeping.");
+            Texts.info(player, "lock.taken-back");
         }
     }
 
@@ -260,55 +255,40 @@ public final class LockMenu implements Listener {
             return;
         }
         boolean toGroup = view.pending == LockState.GUILD || view.pending == LockState.FACTION;
-        inventory.setItem(CONFIRM, item(Material.LIME_DYE, "Confirm: " + title(view.pending), NamedTextColor.GREEN,
-                toGroup ? List.of(line("You hand this to the whole " + word(view.pending) + ".", NamedTextColor.GRAY),
-                        line("Only its leader can take it back.", NamedTextColor.GRAY))
-                        : List.of(line("The group gives this up.", NamedTextColor.GRAY),
-                                line("Its members lose their say over it.", NamedTextColor.GRAY))));
+        inventory.setItem(CONFIRM, item(Material.LIME_DYE, text("lock.menu.confirm", view.pending),
+                text(toGroup ? "lock.menu.confirm-group" : "lock.menu.confirm-release", view.pending).itemLines()));
     }
 
     private static ItemStack button(Player player, View view, LockState state) {
         Choice choice = choice(player, view.role, view.reading.locks(), state);
-        List<Component> lore = new ArrayList<>();
-        for (String text : explain(state)) {
-            lore.add(line(text, NamedTextColor.GRAY));
-        }
+        List<Component> lore = new ArrayList<>(text("lock.menu.about-" + word(state), state).itemLines());
         lore.add(Component.empty());
         if (choice.current()) {
-            lore.add(line("Current setting", NamedTextColor.GREEN));
+            lore.add(text("lock.menu.current", state).item());
         } else if (choice.refusal() != null) {
-            lore.add(line(choice.refusal(), NamedTextColor.RED));
+            lore.add(choice.refusal().item());
         } else {
-            lore.add(line("Click to choose", NamedTextColor.YELLOW));
+            lore.add(Texts.button("click", Arg.text("action", "choose")).item());
         }
         return item(switch (state) {
             case PRIVATE -> Material.TRIPWIRE_HOOK;
             case GUILD -> Material.BELL;
             case FACTION -> Material.WHITE_BANNER;
             case PUBLIC -> Material.OAK_DOOR;
-        }, title(state), NamedTextColor.GOLD, lore);
+        }, text("lock.menu.name", state), lore);
     }
 
-    private static List<String> explain(LockState state) {
-        return switch (state) {
-            case PRIVATE -> List.of("Only the owner can use or break it.");
-            case GUILD, FACTION -> List.of("Belongs to the " + word(state) + ", not to one member.",
-                    "Every member can use, sort and break it.", "It stays theirs when members leave or die.");
-            case PUBLIC -> List.of("Anyone can use it. Outsiders can only", "carry off so much from stored goods.");
-        };
+    private static Message text(String key, LockState state) {
+        return Texts.get(key, MessageType.INFO, Arg.text("state", title(state)), Arg.text("group", group(state)));
     }
 
-    private static ItemStack item(Material material, String name, NamedTextColor colour, List<Component> lore) {
+    private static ItemStack item(Material material, Message name, List<Component> lore) {
         ItemStack item = new ItemStack(material);
         item.editMeta(meta -> {
-            meta.displayName(line(name, colour));
+            meta.displayName(name.item());
             meta.lore(lore);
         });
         return item;
-    }
-
-    private static Component line(String text, NamedTextColor colour) {
-        return Component.text(text, colour).decoration(TextDecoration.ITALIC, false);
     }
 
     private static String word(Enum<?> value) {
@@ -317,23 +297,22 @@ public final class LockMenu implements Listener {
 
     /** A setting as players read it: {@code Faction}. */
     public static String title(LockState state) {
-        return state.name().charAt(0) + word(state).substring(1);
+        return Texts.plain("lock.state." + word(state));
     }
 
-    /** The title and sound a player gets for a new setting, and the faction lock's warning. */
+    /** The group a setting means, inside a sentence: {@code faction}. */
+    private static String group(LockState state) {
+        return title(state).toLowerCase(Locale.ROOT);
+    }
+
+    /** The action bar text and sound a player gets for a new setting, and the faction lock's warning. */
     public static void announce(Player player, LockState state) {
         show(player, state);
         FactionLockTutorial.onLockState(player, state);
     }
 
-    @SuppressWarnings("deprecation")
     private static void show(Player player, LockState state) {
-        player.sendTitle(ThieveryTexts.msg(ThieveryTexts.ACCENT + "Lock State"),
-                ThieveryTexts.msg(ThieveryTexts.WARN + title(state)), 5, 30, 10);
+        Texts.success(player, "lock.set", Arg.text("state", title(state)));
         player.playSound(player.getLocation(), Sound.BLOCK_IRON_TRAPDOOR_OPEN, 1.0f, 1.0f);
-    }
-
-    private static void say(Player player, String text) {
-        player.sendMessage(ThieveryTexts.msg(text));
     }
 }

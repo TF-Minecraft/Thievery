@@ -35,7 +35,8 @@ import net.tfminecraft.thievery.Thievery;
 import net.tfminecraft.thievery.cache.Parameters;
 import net.tfminecraft.thievery.loader.PickpocketLoader;
 import net.tfminecraft.thievery.player.RiskCalculator;
-import net.tfminecraft.thievery.utils.ThieveryTexts;
+import net.tfminecraft.thievery.utils.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 /**
  * Runs the floating lockpick ring that must be solved before a chest lockpick session opens, and the floating
@@ -89,11 +90,11 @@ public class LockMinigameManager implements Listener {
         UUID playerId = player.getUniqueId();
         String targetId = targetId(target.getLocation());
         if (lockPickManager.isOnCooldown(playerId, targetId)) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your hands are still shaking. Try this lock again in "
-                    + lockPickManager.getCooldownRemainingSeconds(playerId, targetId) + "s."));
+            Texts.denied(player, "pick.shaking",
+                    Arg.text("seconds", lockPickManager.getCooldownRemainingSeconds(playerId, targetId)));
             return false;
         }
-        if (!canHoldStill(player, "work this lock")) {
+        if (!canHoldStill(player, "ring.lock.feet")) {
             return false;
         }
         int dexterity = RiskCalculator.getDexterity(player);
@@ -115,11 +116,11 @@ public class LockMinigameManager implements Listener {
         UUID thiefId = thief.getUniqueId();
         String targetId = "pocket:" + (victim == null ? "test" : victim.getUniqueId());
         if (lockPickManager.isOnCooldown(thiefId, targetId)) {
-            thief.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "Your mark is still on guard. Try again in "
-                    + lockPickManager.getCooldownRemainingSeconds(thiefId, targetId) + "s."));
+            Texts.denied(thief, "pickpocket.on-guard",
+                    Arg.text("seconds", lockPickManager.getCooldownRemainingSeconds(thiefId, targetId)));
             return false;
         }
-        if (!canHoldStill(thief, "pick a pocket")) {
+        if (!canHoldStill(thief, "ring.pocket.feet")) {
             return false;
         }
         play(thief, new PickpocketGame(this, thiefId, targetId, victim, random, gaugeViews, mistakes -> onPicked.run()));
@@ -127,9 +128,9 @@ public class LockMinigameManager implements Listener {
     }
 
     /** The floating rings hold the thief still, which cannot be done on a mount or in flight. */
-    private static boolean canHoldStill(Player player, String task) {
+    private static boolean canHoldStill(Player player, String refusal) {
         if (player.isInsideVehicle() || player.isGliding()) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "You need both feet on the ground to " + task + "."));
+            Texts.denied(player, refusal);
             return false;
         }
         return true;
@@ -209,7 +210,7 @@ public class LockMinigameManager implements Listener {
     /** The thief gave up: it counts as a failed attempt, the same as letting the pins slip. */
     void giveUp(Player player, LockMinigame game) {
         if (games.get(game.playerId) == game && game.outcome == LockMinigame.Outcome.NONE) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.MUTED + game.wording().gaveUp()));
+            Texts.info(player, game.wording() + ".gave-up");
             game.fail(player);
         }
     }
@@ -257,7 +258,7 @@ public class LockMinigameManager implements Listener {
         }
         LockMinigame game = playing(player);
         if (game != null && event.getFinalDamage() > 0) {
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + game.wording().flinched()));
+            Texts.error(player, game.wording() + ".flinched");
             game.fail(player);
         }
     }
@@ -289,7 +290,7 @@ public class LockMinigameManager implements Listener {
             if (game.outcome == LockMinigame.Outcome.NONE && (game.ranCommand || selfTeleport(event.getCause()))) {
                 game.penalise(player);
             }
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.MUTED + game.wording().pulledAway()));
+            Texts.info(player, game.wording() + ".pulled-away");
             cancel(player.getUniqueId());
         }
     }
@@ -381,10 +382,10 @@ public class LockMinigameManager implements Listener {
         lockPickManager.applyCooldown(game.playerId, game.targetId);
         if (random.nextDouble() < Parameters.chestMinigameFailBreakChance && breakLockpick(player, game.pick)) {
             player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1f, 1f);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "The pins slip and your lockpick snaps!"));
+            Texts.error(player, "ring.lock.snapped");
         } else {
             player.playSound(player.getLocation(), Sound.BLOCK_CHEST_LOCKED, 0.8f, 1f);
-            player.sendMessage(ThieveryTexts.msg(ThieveryTexts.ERROR + "The pins slip back into place."));
+            Texts.error(player, "ring.lock.slipped");
         }
     }
 
@@ -413,5 +414,4 @@ public class LockMinigameManager implements Listener {
     public void onInventoryDrag(InventoryDragEvent event) {
         if (handsOnTheLock(event.getWhoClicked())) event.setCancelled(true);
     }
-
 }
