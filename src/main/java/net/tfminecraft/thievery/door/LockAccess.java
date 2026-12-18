@@ -75,12 +75,15 @@ public final class LockAccess {
 
     /**
      * Whether the recorded character's own hoppers may still draw from this lock: always for a personal lock, and
-     * for a guild's or faction's while they are a confirmed member or the group is confirmed gone.
+     * for a guild's or faction's while they are a confirmed member or the group is confirmed gone. A realm lock's draws
+     * need membership of the faction it belongs to, not just of its realm.
      */
     static boolean ownerMayDraw(LockOwner owner, LockState lockState, String group) {
         LockGuilds guilds = LockGuildBridge.get();
+        // A realm lock still belongs to one faction, so only that faction's members draw from it like a faction lock.
+        LockState drawAs = lockState == LockState.REALM ? LockState.FACTION : lockState;
         return !LockGroups.communal(lockState, group) || !owner.isCharacter() || guilds.ready()
-                && (inGroup(guilds, owner.id(), lockState, group) || groupGone(guilds, lockState, group));
+                && (inGroup(guilds, owner.id(), drawAs, group) || groupGone(guilds, lockState, group));
     }
 
     /**

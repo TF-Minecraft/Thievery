@@ -89,7 +89,9 @@ final class SimpleFactionsLockGuilds implements LockGuilds {
         }
         return FactionManager.factions.stream().filter(faction -> names(group, faction)).findFirst().map(faction -> {
             String top = RelationManager.getTopLiege(faction);
-            return (top == null ? faction.getId() : top).toLowerCase(java.util.Locale.ROOT);
+            Faction root = top == null ? null : FactionManager.getByString(top);
+            // An overlord chain that ends at a faction that no longer exists shares no realm through it.
+            return (root == null ? faction : root).getId().toLowerCase(java.util.Locale.ROOT);
         });
     }
 

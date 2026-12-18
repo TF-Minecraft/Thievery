@@ -99,6 +99,7 @@ class ConfigLoaderTest {
         assertEquals(6, Parameters.chestDialMaxLagTicks);
         assertEquals(2.4, Parameters.chestDialDistance);
         assertEquals(LockTypeProfile.IDENTITY, Parameters.lockTypeProfile(LockState.PRIVATE));
+        assertEquals(LockTypeProfile.REALM_DEFAULT, Parameters.lockTypeProfile(LockState.REALM));
         assertEquals(Set.of(Material.ENDER_CHEST), Parameters.excludedContainerMaterials);
         assertTrue(Parameters.lockableFurnitureIds.isEmpty());
         assertTrue(Parameters.lockableEntityTypes.isEmpty());
@@ -342,6 +343,8 @@ class ConfigLoaderTest {
         assertEquals(new LockTypeProfile(2, 3, false, 4), Parameters.lockTypeProfile(LockState.PRIVATE));
         assertEquals(LockTypeProfile.IDENTITY, Parameters.lockTypeProfile(LockState.GUILD));
         assertEquals(LockTypeProfile.IDENTITY, Parameters.lockTypeProfile(LockState.FACTION));
+        assertEquals(LockTypeProfile.REALM_DEFAULT, Parameters.lockTypeProfile(LockState.REALM),
+                "a config from before realm locks still makes them the easiest");
         verify(logger).warning("Unknown lockpicking excluded container material: not_a_material");
         verify(logger).warning("Unknown lockpicking lockable entity type: not_an_entity");
         verify(logger).warning("Unknown lockpicking lock type: nonsense");

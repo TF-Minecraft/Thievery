@@ -281,6 +281,16 @@ class LockAccessTest {
     }
 
     @Test
+    void aRealmLockDrawsOnlyForTheFactionItBelongsTo() {
+        identity.guilds.member(stranger, "march-guild", "march").vassal("march", "crown");
+        LockOwner strangerLock = LockOwner.character(stranger);
+        identity.guilds.founded("crown", 1).member(kira, "crown-guild", "crown");
+        assertFalse(LockAccess.ownerMayDraw(strangerLock, LockState.REALM, "crown"),
+                "the rest of the realm opens it but its hoppers do not drain it");
+        assertTrue(LockAccess.ownerMayDraw(strangerLock, LockState.REALM, "march"));
+    }
+
+    @Test
     void sharingAFactionFallsBackToTheGuildWhenTheOwnerHasNone() {
         assertFalse(LockAccess.sameFaction(kira, stranger));
         identity.guilds.member(stranger, "a", null);

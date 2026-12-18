@@ -168,6 +168,10 @@ class LockGuildBridgeTest {
             assertFalse(bridge.sameRealm("march@1700000000", "rival@1700000000"));
             assertFalse(bridge.sameRealm("march@1600000000", "crown@1700000000"), "an earlier faction of that name");
             assertFalse(bridge.sameRealm("gone", "gone"));
+            relations.when(() -> RelationManager.getTopLiege(rival)).thenReturn("fallen");
+            relations.when(() -> RelationManager.getTopLiege(crown)).thenReturn("fallen");
+            assertFalse(bridge.sameRealm("crown@1700000000", "rival@1700000000"),
+                    "an overlord that no longer exists joins no realm");
             assertFalse(bridge.sameRealm(null, "crown@1700000000"));
             assertFalse(LockGuilds.UNAVAILABLE.sameRealm("crown", "crown"));
         } finally {

@@ -94,8 +94,14 @@ public final class Parameters {
 
     private static final Map<LockState, LockTypeProfile> lockTypeProfiles = new EnumMap<>(LockState.class);
 
+    static {
+        clearLockTypeProfiles();
+    }
+
+    /** Forgets configured profiles. The realm lock keeps its easy default, so it never falls back to identity. */
     public static void clearLockTypeProfiles() {
         lockTypeProfiles.clear();
+        lockTypeProfiles.put(LockState.REALM, LockTypeProfile.REALM_DEFAULT);
     }
 
     public static void putLockTypeProfile(LockState state, LockTypeProfile profile) {
