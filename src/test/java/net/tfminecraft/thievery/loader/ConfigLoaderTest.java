@@ -221,23 +221,6 @@ class ConfigLoaderTest {
     }
 
     @Test
-    void publicTakesDefaultToTheAllowanceOnAndClampNonsense() throws Exception {
-        load("");
-        assertTrue(Cache.publicTakesEnabled);
-        assertEquals(90, Cache.publicTakeAllowance);
-        assertEquals(24, Cache.publicTakeWindowHours);
-        assertTrue(Cache.publicTakeCredit);
-        load("public-takes:\n  enabled: false\n  allowance: -5\n  window-hours: 0\n  deposit-credit: false\n");
-        assertFalse(Cache.publicTakesEnabled);
-        assertEquals(0, Cache.publicTakeAllowance);
-        assertEquals(1, Cache.publicTakeWindowHours);
-        assertFalse(Cache.publicTakeCredit);
-        load("public-takes:\n  allowance: 120.5\n  window-hours: 12\n");
-        assertEquals(120.5, Cache.publicTakeAllowance);
-        assertEquals(12, Cache.publicTakeWindowHours);
-    }
-
-    @Test
     void nonpositiveLockpickBarLengthKeepsASelectableSlot() throws Exception {
         load("lockpicking:\n  bar:\n    length: 0\n");
         assertEquals(1, Parameters.barLength);
@@ -518,6 +501,20 @@ class ConfigLoaderTest {
         assertEquals(30, Parameters.lagPingWindowSeconds);
         assertEquals(0L, Parameters.lagClientInputDelayMs);
         assertFalse(Parameters.lagDebugLog);
+    }
+
+    @Test
+    void theBundledRealmLockIsEasierToPickThanTheFactionLock() throws Exception {
+        try (var bundled = ConfigLoader.class.getResourceAsStream("/config.yml")) {
+            Files.copy(bundled, temp.resolve("config.yml"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        loader.loadConfig(temp.resolve("config.yml").toFile());
+        LockTypeProfile faction = Parameters.lockTypeProfile(LockState.FACTION);
+        LockTypeProfile realm = Parameters.lockTypeProfile(LockState.REALM);
+        assertEquals(new LockTypeProfile(4.0, 0.35, false, 0.35), realm);
+        assertTrue(realm.budgetMultiplier() > faction.budgetMultiplier());
+        assertTrue(realm.riskMultiplier() < faction.riskMultiplier());
+        assertTrue(realm.breakChanceMultiplier() < faction.breakChanceMultiplier());
     }
 
     private void load(String yaml) throws Exception {

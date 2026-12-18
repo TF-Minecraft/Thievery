@@ -1,10 +1,10 @@
 package net.tfminecraft.thievery.command;
 
-import net.tfminecraft.thievery.publictake.AllowanceCommand;
 import net.tfminecraft.thievery.Thievery;
 import net.tfminecraft.thievery.clue.ClearCluesManager;
 import net.tfminecraft.thievery.door.ContainerManager;
 import net.tfminecraft.thievery.door.FactionLockTutorial;
+import net.tfminecraft.thievery.door.LockState;
 import net.tfminecraft.thievery.player.CooldownResetService;
 import net.tfminecraft.thievery.player.InventoryManager;
 import net.tfminecraft.thievery.player.RiskSetService;
@@ -68,6 +68,16 @@ public class CommandManager implements CommandExecutor, TabCompleter {
             return true;
         }
 
+        if (args.length >= 1 && args[0].equalsIgnoreCase("dismissrealmlock")) {
+            if (!(sender instanceof Player player)) {
+                Texts.error(sender, "general.players-only");
+                return true;
+            }
+            FactionLockTutorial.dismiss(player, LockState.REALM);
+            Texts.success(player, "lock.realm-warning-dismissed");
+            return true;
+        }
+
         if (args.length >= 1 && args[0].equalsIgnoreCase("itemvalue")) {
             if (!sender.hasPermission("thievery.admin")) {
                 Texts.error(sender, "general.no-permission");
@@ -93,15 +103,6 @@ public class CommandManager implements CommandExecutor, TabCompleter {
                 Thievery.getInstance().reload();
                 Texts.staff(sender, "staff.reloaded");
             }
-            return true;
-        }
-
-        if (args.length >= 1 && args[0].equalsIgnoreCase("allowance")) {
-            if (!sender.hasPermission("thievery.admin")) {
-                Texts.error(sender, "general.no-permission");
-                return true;
-            }
-            AllowanceCommand.handle(sender, Arrays.copyOfRange(args, 1, args.length));
             return true;
         }
 
@@ -190,7 +191,7 @@ public class CommandManager implements CommandExecutor, TabCompleter {
         }
 
         if (args[0].equalsIgnoreCase("storage")) {
-            net.tfminecraft.thievery.publictake.PublicTakes.showControls(player);
+            Texts.list(player, "storage.help");
             return true;
         }
 
@@ -268,7 +269,6 @@ public class CommandManager implements CommandExecutor, TabCompleter {
                 options.add("keychain");
                 options.add("testpick");
                 options.add("locks");
-                options.add("allowance");
             } else if (LockAdminCommand.canBulkUnlock(sender)) {
                 options.add("locks");
             }

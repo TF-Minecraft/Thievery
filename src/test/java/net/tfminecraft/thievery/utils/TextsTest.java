@@ -32,8 +32,7 @@ class TextsTest {
 
     /** These show while a chest is open or beside another text, so they must not land in chat. */
     @ParameterizedTest
-    @ValueSource(strings = {"lock.set", "door.locked", "door.unlocked", "storage.access", "storage.credit",
-            "storage.pick-slot", "storage.took-part-full", "storage.took-part-limit", "key.chain-added"})
+    @ValueSource(strings = {"lock.set", "door.locked", "door.unlocked", "key.chain-added"})
     void actionBarTextsStayOutOfChat(String key) {
         assertEquals(Set.of(Channel.ACTION_BAR), Texts.get(key, MessageType.INFO).channels());
     }

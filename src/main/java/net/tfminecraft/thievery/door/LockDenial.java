@@ -18,6 +18,7 @@ public final class LockDenial {
         String key = switch (state) {
             case GUILD -> "guild";
             case FACTION -> "faction";
+            case REALM -> "realm";
             default -> pickable ? "private-pickable" : "private";
         };
         Texts.denied(player, "lock.denied." + key);
@@ -30,7 +31,11 @@ public final class LockDenial {
     /** Why a player who may not change this lock cannot: it belongs to a guild or faction, or to someone else. */
     static void sendNotController(Player player, List<Lock> locks) {
         Texts.error(player, locks.stream().filter(Lock::communal).findFirst()
-                .map(lock -> lock.state() == LockState.GUILD ? "lock.guild-owned" : "lock.faction-owned")
+                .map(lock -> switch (lock.state()) {
+                    case GUILD -> "lock.guild-owned";
+                    case REALM -> "lock.realm-owned";
+                    default -> "lock.faction-owned";
+                })
                 .orElse("lock.not-owner"));
     }
 
@@ -43,7 +48,7 @@ public final class LockDenial {
         return !Parameters.excludedContainerMaterials.contains(type);
     }
 
-    /** Stricter of the halves that turn the player away: private, then guild, then faction. */
+    /** Stricter of the halves that turn the player away: private, then guild, faction and realm. */
     static LockState deniedState(Player player, ContainerData left, ContainerData right) {
         LockState state = LockState.PUBLIC;
         for (ContainerData half : new ContainerData[] { left, right }) {

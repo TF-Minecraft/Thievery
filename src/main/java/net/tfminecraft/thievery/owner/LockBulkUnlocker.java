@@ -349,12 +349,12 @@ public final class LockBulkUnlocker {
 
         // Mode.FACTION:
         // 1. Always match FACTION-state locks explicitly bound to this faction ID (handles disbanded factions).
-        if (state == LockState.FACTION && group != null
+        if (state.factionBound() && group != null
                 && LockGroups.factionId(group).equalsIgnoreCase(target.factionId())) {
             return MatchOutcome.MATCH;
         }
         // Never unlock a lock explicitly bound to another faction.
-        if (state == LockState.FACTION && group != null) {
+        if (state.factionBound() && group != null) {
             return MatchOutcome.NO_MATCH;
         }
         // 2. For PRIVATE/unbound-FACTION/disbanded-GUILD locks owned by members of this faction, only match

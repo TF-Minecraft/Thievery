@@ -26,19 +26,20 @@ general:
 
 # Doors, chests and displays.
 lock:
-  state: { private: "Private", guild: "Guild", faction: "Faction", public: "Public" }
+  state: { private: "Private", guild: "Guild", faction: "Faction", realm: "Realm", public: "Public" }
   set: { channel: action_bar, text: "Lock set<bar><val>{state}" }
   denied:
     private: "Locked<bar><text>Only its owner holds the key"
     private-pickable: "Locked<bar><text>Only its owner holds the key, though a steady hand and a pick might manage"
     guild: "Locked<bar><text>It's sealed for members of its guild alone"
     faction: "Locked<bar><text>It's barred to all outside its faction"
+    realm: "Locked<bar><text>It's barred to all outside its realm"
   already-open: "Already open<bar><text>No need for picks here"
   not-owner: { sound: none, text: "Only the owner can change this lock." }
   guild-owned: { sound: none, text: "This belongs to a guild. Only the guild's leader can change its lock." }
   faction-owned: { sound: none, text: "This belongs to a faction. Only the faction's leader can change its lock." }
+  realm-owned: { sound: none, text: "This is a realm lock. Only the leader of the faction that set it can change it." }
   not-yours-to-join: "Not yours<bar><text>You can't connect this to a chest you don't own"
-  no-breaking: { sound: none, text: "You can't dismantle another's stores while they hold anything." }
   changed: { sound: none, text: "This lock has changed. Try again." }
   release-first: { sound: none, text: "Take it into your own keeping first." }
   no-group: { sound: none, text: "You have no {group}." }
@@ -46,6 +47,7 @@ lock:
   unreadable: { sound: none, text: "This lock's record is unreadable. Use <accent>/thievery locks setowner</accent> to replace it." }
   two-owners: { sound: none, text: "The halves of this chest have different owners. Use <accent>/thievery locks setowner</accent> first." }
   given-to-group: "This now belongs to your {group}. Only its leader can take it back."
+  given-to-realm: "This now belongs to your faction and is shared with its realm. Only its leader can take it back."
   taken-back: "You take this into your own keeping."
   staff-bypass: "Bypassing this lock as staff."
   staff-override: "Lock owned by <val>{owner}</val> is now <val>{state}</val>."
@@ -55,17 +57,25 @@ lock:
     of breaking a lockpick. Use it only when necessary and at your own risk.
     <success><click:run_command:'/thievery dismissfactionlock'><hover:show_text:'<hint>Click to dismiss<newline><text>This warning will not show again.'>[Got it]</hover></click></success>
   faction-warning-dismissed: "Got it."
+  realm-warning: >-
+    The realm lock opens to every faction under the same banner: your overlord, your vassals and theirs. It is
+    also the easiest lock to crack: thieves steal the most from it, with the least risk of being discovered or of
+    breaking a lockpick. Keep only what the realm needs to share in it.
+    <success><click:run_command:'/thievery dismissrealmlock'><hover:show_text:'<hint>Click to dismiss<newline><text>This warning will not show again.'>[Got it]</hover></click></success>
+  realm-warning-dismissed: "Got it."
   menu:
     title: "Who may use this?"
     name: "<accent>{state}"
     current: "<success>Current setting"
     confirm: "<success>Confirm: {state}"
     confirm-group: "You hand this to the whole {group}.\nOnly its leader can take it back."
+    confirm-realm: "You hand this to your faction and share it\nwith every faction under the same banner.\nOnly your faction leader can take it back."
     confirm-release: "The group gives this up.\nIts members lose their say over it."
     about-private: "Only the owner can use or break it."
     about-guild: "Belongs to the guild, not to one member.\nEvery member can use, sort and break it.\nIt stays theirs when members leave or die."
     about-faction: "Belongs to the faction, not to one member.\nEvery member can use, sort and break it.\nIt stays theirs when members leave or die."
-    about-public: "Anyone can use it. Outsiders can only\ncarry off so much from stored goods."
+    about-realm: "Belongs to the faction, shared with its realm:\nevery faction under the same banner,\noverlord and vassals alike, can use it.\nThe easiest lock for thieves to pick."
+    about-public: "Anyone can use it and take from it."
 
 door:
   locked: { channel: action_bar, text: "Door locked" }
@@ -232,40 +242,15 @@ grave:
   nobody: "someone"
   full: "Your inventory is full."
 
-# Public chests and barrels. The action bar texts show while the chest is open.
+# /storage
 storage:
-  access: { channel: action_bar, text: "Container access: <val>{state}" }
-  outsider: "These stores belong to another. Taking too much may draw attention."
-  outsider-tip: "Use <accent>/storage</accent> for public chest and barrel controls."
-  exposed: "You leave your belongings within easy reach of passing hands. Perhaps it would be wise to secure them."
-  exposed-tip: "Sneak and left-click your container to change its lock. Use <accent>/storage</accent> for more information."
-  no-deposit: { sound: none, text: "You can't leave anything in these stores." }
-  no-taking: { sound: none, text: "You can't take from these stores." }
-  unknown-worth: { sound: none, text: "You can't quite judge its worth. Best leave it where it is." }
-  too-valuable: "Something so valuable would hardly go missing unnoticed."
-  limit: "You have carried away as much as you dare for now. Come back in <val>{time}</val>."
-  credit: { channel: action_bar, text: "Having contributed to these stores, you may take a little more without drawing suspicion" }
-  pick-slot: { channel: action_bar, text: "Choose an empty slot or a matching stack with room" }
-  one-inventory: { channel: action_bar, text: "Drag within one inventory at a time" }
-  inventory-full: { channel: action_bar, text: "Your inventory is full" }
-  took-part-full: { channel: action_bar, text: "Took <val>{moved}</val> of <val>{requested}</val> (inventory full)" }
-  took-part-limit: { channel: action_bar, text: "Took <val>{moved}</val> of <val>{requested}</val> (withdrawal limit)" }
-  refuses-deposits: { channel: action_bar, text: "This container cannot accept deposits" }
-  container-full: { channel: action_bar, text: "This container is full" }
-  deposited-part: { channel: action_bar, text: "Deposited <val>{moved}</val> of <val>{amount}</val> (container full)" }
-  help-locks: >-
-    <accent>Container locks:</accent> Sneak and left-click your container to choose Private (you), Guild (your guild),
-    Faction (your faction) or Public (anyone). New containers start public.
-  help-groups: >-
-    <accent>Guild and faction storage:</accent> Belongs to the group, whoever placed it. Every member can sort, extend
-    and break it. Only the group's leader can take it back as their own.
-  help-public: >-
-    <accent>Public storage:</accent> Others can take your belongings. Outsiders share a limit across the same owner's
-    stores. Contributing goods can let you take more from that owner's public stores.
-  help-controls: >-
-    <accent>Public chests and barrels (/storage):</accent> Left-click takes a stack, right takes half, Shift-right takes
-    one. Items go straight into your inventory. Hold items to place them, right-click to place one, or Shift-click your
-    stack to deposit it.
+  help: |-
+    <header>Container locks</header>
+    <bullet>Sneak and left-click your container to choose who may use it. New containers start <accent>Private</accent>.
+    <bullet><accent>Private:</accent> only you.
+    <bullet><accent>Guild</accent> and <accent>Faction:</accent> belong to the group, whoever placed them. Every member can sort, extend and break them. Only the group's leader can take them back.
+    <bullet><accent>Realm:</accent> a faction's stores shared with every faction under the same banner on the map, overlord and vassals alike. The easiest lock for thieves to pick.
+    <bullet><accent>Public:</accent> anyone can use it and take from it.
 
 key:
   mold-made: "Key mold created."
@@ -311,7 +296,7 @@ clues:
 
 command:
   unknown: { sound: none, text: "Unknown subcommand. Try <accent>/thievery loadout</accent>." }
-  storage: "<accent>/storage</accent> - Container locks and public storage controls"
+  storage: "<accent>/storage</accent> - How container locks work"
   loadout: "<accent>/thievery loadout</accent> - Open thievery category loadout"
   clearclues: "<accent>/thievery clearclues</accent> - Clear clues on a door or container"
   robbery: |-
@@ -354,19 +339,6 @@ staff:
     <val>{player}</val> broke a container they do not own at <val>x{x} y{y} z{z}</val>
     <hint><click:run_command:'/tp {player}'><hover:show_text:'<hint>Click to teleport to the player'>[TP]</hover></click></hint>
 
-# /thievery allowance
-allowance:
-  usage: "Usage: <accent>/thievery allowance <character|uuid> [reset]"
-  no-character: { sound: none, text: "No single character is called <val>{name}</val>. Use the character's UUID instead." }
-  reset: "Reset the public-take allowance of <val>{name}</val>."
-  status: >-
-    <val>{name}</val>: <val>{used}</val> of <val>{allowance}</val> taken by outsiders in the last <val>{hours}</val>
-    hours, <val>{left}</val> left.
-  status-used: >-
-    <val>{name}</val>: <val>{used}</val> of <val>{allowance}</val> taken by outsiders in the last <val>{hours}</val>
-    hours, <val>{left}</val> left. All of it is back in <val>{time}</val>.
-  no-credit: "Nobody holds deposit credit with <val>{name}</val>."
-  credit: "<bullet><val>{name}</val> may take back <val>{value}</val>."
 
 # /thievery locks
 locks:

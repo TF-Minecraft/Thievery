@@ -27,8 +27,8 @@ public final class LockWriters {
         return OwnerIdentity.currentCharacter(player).map(LockOwner::character).orElse(null);
     }
 
-    /** The state a new lock starts in: server locks are private, everything else public. */
+    /** The state a newly placed lock starts in: private, for characters and the server alike. */
     public static LockState initialState(LockOwner owner) {
-        return owner.isServer() ? LockState.PRIVATE : LockState.DEFAULT;
+        return LockState.PLACED;
     }
 }

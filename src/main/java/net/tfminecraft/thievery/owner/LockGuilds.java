@@ -60,6 +60,15 @@ public interface LockGuilds {
         return List.of();
     }
 
+    /**
+     * Whether the factions these two groups name are under the same top liege: the same colour on the map, so an
+     * overlord, its vassals and theirs. A faction with no overlord heads its own realm. False when either faction is
+     * unknown, a bare ID is unclear, or nothing can answer.
+     */
+    default boolean sameRealm(String group, String otherGroup) {
+        return false;
+    }
+
     /** Whether this character leads the faction this group names. */
     default boolean leadsFaction(UUID characterId, String group) {
         return false;

@@ -31,10 +31,11 @@ import net.tfminecraft.thievery.testsupport.FactionFixture;
 import net.tfminecraft.thievery.testsupport.Said;
 
 class LockMenuTest {
-    static final int PRIVATE = 1;
-    static final int GUILD = 3;
-    static final int FACTION = 5;
-    static final int PUBLIC = 7;
+    static final int PRIVATE = 0;
+    static final int GUILD = 2;
+    static final int FACTION = 4;
+    static final int REALM = 6;
+    static final int PUBLIC = 8;
 
     final UUID me = UUID.randomUUID();
     final UUID other = UUID.randomUUID();
@@ -110,12 +111,13 @@ class LockMenuTest {
     }
 
     @Test
-    void theMenuShowsTheFourSettingsWithTheCurrentOneAndWhatIsOutOfReach() {
+    void theMenuShowsTheFiveSettingsWithTheCurrentOneAndWhatIsOutOfReach() {
         factions.guilds.member(me, "inc", null);
         Inventory menu = open();
         assertTrue(text(menu, PRIVATE).startsWith("Private|") && text(menu, PRIVATE).endsWith("Current setting"));
         assertTrue(text(menu, GUILD).startsWith("Guild|") && text(menu, GUILD).endsWith("Click to choose"));
         assertTrue(text(menu, FACTION).endsWith("You have no faction."));
+        assertTrue(text(menu, REALM).startsWith("Realm|") && text(menu, REALM).endsWith("You have no faction."));
         assertTrue(text(menu, PUBLIC).startsWith("Public|"));
         assertNull(menu.getItem(LockMenu.CONFIRM));
         click(player, menu, PRIVATE);
@@ -144,6 +146,19 @@ class LockMenuTest {
         assertEquals(1, written.size());
         MockBukkit.getMock().getScheduler().performTicks(1);
         verify(player).closeInventory();
+    }
+
+    @Test
+    void aRealmLockBelongsToTheFactionAndNeedsConfirming() {
+        factions.guilds.member(me, "inc", "realm");
+        Inventory menu = open();
+        click(player, menu, REALM);
+        assertTrue(written.isEmpty());
+        assertTrue(text(menu, LockMenu.CONFIRM).startsWith("Confirm: Realm|You hand this to your faction and share it"));
+        click(player, menu, LockMenu.CONFIRM);
+        assertEquals(List.of(new Lock(mine, LockState.REALM, "realm")), written);
+        Said.once(player, "This now belongs to your faction and is shared with its realm");
+        tutorial.verify(() -> FactionLockTutorial.onLockState(player, LockState.REALM));
     }
 
     @Test

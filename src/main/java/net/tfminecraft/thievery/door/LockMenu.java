@@ -31,7 +31,7 @@ import net.tfminecraft.tlibs.feedback.MessageType;
 
 /**
  * The lock menu, opened by a sneaking left-click on a container or display: one button per setting. Handing a lock
- * to a guild or faction, or taking it back, needs a second click on a separate button.
+ * to a guild, faction or realm, or taking it back, needs a second click on a separate button.
  *
  * <p>The lock is read again on every click. If it changed since the menu opened, or the player lost the right to
  * change it, nothing is written.
@@ -90,8 +90,8 @@ public final class LockMenu implements Listener {
         }
     }
 
-    static final Map<Integer, LockState> BUTTONS = Map.of(1, LockState.PRIVATE, 3, LockState.GUILD,
-            5, LockState.FACTION, 7, LockState.PUBLIC);
+    static final Map<Integer, LockState> BUTTONS = Map.of(0, LockState.PRIVATE, 2, LockState.GUILD,
+            4, LockState.FACTION, 6, LockState.REALM, 8, LockState.PUBLIC);
     static final int CONFIRM = 13;
     private static final double REACH_SQUARED = 64;
 
@@ -142,7 +142,7 @@ public final class LockMenu implements Listener {
      */
     static Choice choice(Player player, Role role, List<Lock> locks, LockState state) {
         boolean communal = locks.stream().anyMatch(Lock::communal);
-        boolean toGroup = state == LockState.GUILD || state == LockState.FACTION;
+        boolean toGroup = state.groupBound();
         if (role != Role.OWNER && locks.stream().allMatch(lock -> lock.communal() && lock.state() == state)) {
             return Choice.CURRENT;
         }
@@ -223,7 +223,8 @@ public final class LockMenu implements Listener {
         }
         announce(player, state);
         if (choice.result().communal()) {
-            Texts.info(player, "lock.given-to-group", Arg.text("group", group(state)));
+            Texts.info(player, state == LockState.REALM ? "lock.given-to-realm" : "lock.given-to-group",
+                    Arg.text("group", group(state)));
         } else if (view.role == Role.LEADER) {
             Texts.info(player, "lock.taken-back");
         }
@@ -254,9 +255,10 @@ public final class LockMenu implements Listener {
         if (view.pending == null) {
             return;
         }
-        boolean toGroup = view.pending == LockState.GUILD || view.pending == LockState.FACTION;
+        String about = view.pending == LockState.REALM ? "lock.menu.confirm-realm"
+                : view.pending.groupBound() ? "lock.menu.confirm-group" : "lock.menu.confirm-release";
         inventory.setItem(CONFIRM, item(Material.LIME_DYE, text("lock.menu.confirm", view.pending),
-                text(toGroup ? "lock.menu.confirm-group" : "lock.menu.confirm-release", view.pending).itemLines()));
+                text(about, view.pending).itemLines()));
     }
 
     private static ItemStack button(Player player, View view, LockState state) {
@@ -274,6 +276,7 @@ public final class LockMenu implements Listener {
             case PRIVATE -> Material.TRIPWIRE_HOOK;
             case GUILD -> Material.BELL;
             case FACTION -> Material.WHITE_BANNER;
+            case REALM -> Material.GOLDEN_HELMET;
             case PUBLIC -> Material.OAK_DOOR;
         }, text("lock.menu.name", state), lore);
     }
@@ -300,12 +303,12 @@ public final class LockMenu implements Listener {
         return Texts.plain("lock.state." + word(state));
     }
 
-    /** The group a setting means, inside a sentence: {@code faction}. */
+    /** The group a setting binds to, inside a sentence: {@code faction}. A realm lock belongs to a faction. */
     private static String group(LockState state) {
-        return title(state).toLowerCase(Locale.ROOT);
+        return title(state == LockState.REALM ? LockState.FACTION : state).toLowerCase(Locale.ROOT);
     }
 
-    /** The action bar text and sound a player gets for a new setting, and the faction lock's warning. */
+    /** The action bar text and sound a player gets for a new setting, and the faction or realm lock's warning. */
     public static void announce(Player player, LockState state) {
         show(player, state);
         FactionLockTutorial.onLockState(player, state);

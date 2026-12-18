@@ -18,7 +18,8 @@ public final class LockAccess {
 
     /**
      * PUBLIC and unowned locks are open to all. Otherwise the owner is the owning character's current session,
-     * guild locks follow the owner's {@code lockGuild} by incarnation and faction locks the faction of that guild.
+     * guild locks follow the owner's {@code lockGuild} by incarnation, faction locks the faction of that guild and
+     * realm locks every faction under the same top liege as that faction.
      * Server, legacy, unresolved and unreadable owners deny everyone.
      */
     public static boolean canAccess(Player player, LockOwner owner, LockState lockState) {
@@ -39,6 +40,11 @@ public final class LockAccess {
         if (lockState == LockState.GUILD) {
             return ownerGuild.get().incarnation().equals(openerGuild.get().incarnation());
         }
+        if (lockState == LockState.REALM) {
+            String ownerFaction = ownerGuild.get().factionGroup();
+            return ownerFaction != null && openerGuild.get().factionGroup() != null
+                    && LockGuildBridge.get().sameRealm(ownerFaction, openerGuild.get().factionGroup());
+        }
         String ownerFaction = ownerGuild.get().factionId();
         return ownerFaction != null && ownerFaction.equals(openerGuild.get().factionId());
     }
@@ -46,7 +52,8 @@ public final class LockAccess {
     /**
      * Access to a lock that may carry a stored group. Without a group (or on PUBLIC and PRIVATE locks) this is
      * {@link #canAccess(Player, LockOwner, LockState)}. With one, a GUILD lock opens for characters in the guild
-     * with that incarnation and a FACTION lock for characters in a guild of that faction, whoever its recorded
+     * with that incarnation, a FACTION lock for characters in a guild of that faction and a REALM lock for characters
+     * in a guild of any faction under the same top liege as that faction, whoever its recorded
      * character is. That character counts only as a member, or once SimpleFactions confirms the group is gone; while
      * lookups cannot answer, only they get in.
      */
@@ -92,12 +99,11 @@ public final class LockAccess {
 
     /**
      * The group a lock in this state is bound to when it is set for this owner: the owner's guild for GUILD, their
-     * faction for FACTION. Null for other states, for owners without a guild or faction, and while lookups cannot
+     * faction for FACTION and REALM. Null for other states, for owners without a guild or faction, and while lookups cannot
      * answer; such a lock follows the owner.
      */
     public static String groupFor(LockOwner owner, LockState lockState) {
-        if (owner == null || !owner.isCharacter()
-                || (lockState != LockState.GUILD && lockState != LockState.FACTION)) {
+        if (owner == null || !owner.isCharacter() || lockState == null || !lockState.groupBound()) {
             return null;
         }
         return guildOf(owner.id())
@@ -117,6 +123,10 @@ public final class LockAccess {
         if (lockState == LockState.GUILD) {
             return guild.filter(info -> group.equals(info.incarnation())).isPresent();
         }
+        if (lockState == LockState.REALM) {
+            return guild.filter(info -> info.factionGroup() != null && guilds.sameRealm(group, info.factionGroup()))
+                    .isPresent();
+        }
         // Resolved first, so a bare ID from an older record never matches a newer faction that reuses it.
         return guild.filter(info -> info.factionGroup() != null
                 && guilds.factionGroup(group).filter(info.factionGroup()::equals).isPresent()).isPresent();
@@ -128,8 +138,8 @@ public final class LockAccess {
     }
 
     /**
-     * Whether a character shares the owner's faction, or their guild when it has no faction: the people who use an
-     * owner's PUBLIC storage freely. Nobody shares a group with an owner who has none.
+     * Whether a character shares the owner's faction, or their guild when it has no faction: the people who may join
+     * a chest onto an owner's PUBLIC chest. Nobody shares a group with an owner who has none.
      */
     public static boolean sameFaction(UUID character, UUID owner) {
         Optional<LockGuilds.GuildInfo> ownerGuild = guildOf(owner);

@@ -17,6 +17,7 @@ import net.tfminecraft.simplefactions.api.SimpleFactionsApi;
 import net.tfminecraft.simplefactions.guild.Guild;
 import net.tfminecraft.simplefactions.identity.Members;
 import net.tfminecraft.simplefactions.managers.FactionManager;
+import net.tfminecraft.simplefactions.managers.RelationManager;
 import net.tfminecraft.simplefactions.objects.Faction;
 
 class LockGuildBridgeTest {
@@ -146,5 +147,31 @@ class LockGuildBridgeTest {
         assertFalse(bridge.accountInactive(limit - 1));
         assertTrue(bridge.accountInactive(limit));
         assertFalse(LockGuilds.UNAVAILABLE.accountInactive(10_000));
+    }
+
+    @Test void aRealmIsEveryFactionUnderTheSameTopLiege() {
+        Faction crown = mock(Faction.class), march = mock(Faction.class), rival = mock(Faction.class);
+        when(crown.getId()).thenReturn("crown");
+        when(march.getId()).thenReturn("march");
+        when(rival.getId()).thenReturn("rival");
+        when(crown.getFoundedAt()).thenReturn(1_700_000_000L);
+        when(march.getFoundedAt()).thenReturn(1_700_000_000L);
+        when(rival.getFoundedAt()).thenReturn(1_700_000_000L);
+        var bridge = new SimpleFactionsLockGuilds();
+        List<Faction> saved = FactionManager.factions;
+        FactionManager.factions = List.of(crown, march, rival);
+        try (var relations = mockStatic(RelationManager.class)) {
+            relations.when(() -> RelationManager.getTopLiege(march)).thenReturn("CROWN");
+            assertTrue(bridge.sameRealm("march@1700000000", "crown@1700000000"));
+            assertTrue(bridge.sameRealm("crown@1700000000", "march@1700000000"));
+            assertTrue(bridge.sameRealm("crown@1700000000", "crown@1700000000"));
+            assertFalse(bridge.sameRealm("march@1700000000", "rival@1700000000"));
+            assertFalse(bridge.sameRealm("march@1600000000", "crown@1700000000"), "an earlier faction of that name");
+            assertFalse(bridge.sameRealm("gone", "gone"));
+            assertFalse(bridge.sameRealm(null, "crown@1700000000"));
+            assertFalse(LockGuilds.UNAVAILABLE.sameRealm("crown", "crown"));
+        } finally {
+            FactionManager.factions = saved;
+        }
     }
 }

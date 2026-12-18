@@ -9,6 +9,7 @@ import net.tfminecraft.simplefactions.guild.Guild;
 import net.tfminecraft.simplefactions.identity.Members;
 import net.tfminecraft.simplefactions.inactivity.InactivityRules;
 import net.tfminecraft.simplefactions.managers.FactionManager;
+import net.tfminecraft.simplefactions.managers.RelationManager;
 import net.tfminecraft.simplefactions.objects.Faction;
 
 /** The only Thievery class that sees SimpleFactions types on the ownership paths. */
@@ -73,6 +74,23 @@ final class SimpleFactionsLockGuilds implements LockGuilds {
     public Optional<String> factionGroup(String group) {
         return group == null ? Optional.empty() : FactionManager.factions.stream()
                 .filter(faction -> names(group, faction)).findFirst().map(SimpleFactionsLockGuilds::groupOf);
+    }
+
+    @Override
+    public boolean sameRealm(String group, String otherGroup) {
+        Optional<String> realm = realmOf(group);
+        return realm.isPresent() && realm.equals(realmOf(otherGroup));
+    }
+
+    // The ID of the faction at the top of this one's overlord chain, lower-cased as SimpleFactions compares IDs.
+    private static Optional<String> realmOf(String group) {
+        if (group == null) {
+            return Optional.empty();
+        }
+        return FactionManager.factions.stream().filter(faction -> names(group, faction)).findFirst().map(faction -> {
+            String top = RelationManager.getTopLiege(faction);
+            return (top == null ? faction.getId() : top).toLowerCase(java.util.Locale.ROOT);
+        });
     }
 
     @Override

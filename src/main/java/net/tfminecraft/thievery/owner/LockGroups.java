@@ -56,6 +56,6 @@ public final class LockGroups {
 
     /** Whether a lock belongs to a guild or faction rather than to its recorded character. */
     public static boolean communal(LockState state, String group) {
-        return group != null && (state == LockState.GUILD || state == LockState.FACTION);
+        return group != null && state != null && state.groupBound();
     }
 }
