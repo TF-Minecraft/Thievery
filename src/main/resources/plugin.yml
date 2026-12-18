@@ -12,7 +12,7 @@ commands:
     usage: /<command>
     description: Thievery Command
   storage:
-    description: Container locks and public storage controls
+    description: How container locks work
     usage: /storage
   robbery:
     description: Robbery commands

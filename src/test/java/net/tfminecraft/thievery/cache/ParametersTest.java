@@ -50,8 +50,10 @@ class ParametersTest {
     @Test
     void absentProfilesUseIdentityAndValidEntriesCanBeReplacedAndCleared() {
         assertSame(LockTypeProfile.IDENTITY, Parameters.lockTypeProfile(null));
+        Parameters.clearLockTypeProfiles();
         for (LockState state : LockState.values()) {
-            assertSame(LockTypeProfile.IDENTITY, Parameters.lockTypeProfile(state));
+            assertSame(state == LockState.REALM ? LockTypeProfile.REALM_DEFAULT : LockTypeProfile.IDENTITY,
+                    Parameters.lockTypeProfile(state));
         }
         LockTypeProfile first = new LockTypeProfile(2, 3, false, 4);
         LockTypeProfile second = new LockTypeProfile(0.5, 0.25, true, 0.1);

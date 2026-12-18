@@ -108,6 +108,6 @@ class ChestOwnersTest {
             assertNull(LockWriters.claimOwner(player), "staff claims and rotations still need a character");
         }
         assertEquals(LockState.PRIVATE, LockWriters.initialState(LockOwner.server()));
-        assertEquals(LockState.PUBLIC, LockWriters.initialState(kira));
+        assertEquals(LockState.PRIVATE, LockWriters.initialState(kira));
     }
 }

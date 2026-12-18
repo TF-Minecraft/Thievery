@@ -26,6 +26,7 @@ public class PlayerData {
     private Map<String, Long> lastCriticalClueAtByTarget = new HashMap<>();
     private Map<String, Long> paperKeyCooldownExpiryByDoorUuid = new HashMap<>();
     private boolean factionLockWarningDismissed;
+    private boolean realmLockWarningDismissed;
 
     public PlayerData(UUID id) {
         this.id = id;
@@ -157,6 +158,14 @@ public class PlayerData {
 
     public void setFactionLockWarningDismissed(boolean factionLockWarningDismissed) {
         this.factionLockWarningDismissed = factionLockWarningDismissed;
+    }
+
+    public boolean isRealmLockWarningDismissed() {
+        return realmLockWarningDismissed;
+    }
+
+    public void setRealmLockWarningDismissed(boolean realmLockWarningDismissed) {
+        this.realmLockWarningDismissed = realmLockWarningDismissed;
     }
 
     public boolean isPaperKeyOnCooldown(String doorKeyUuid) {

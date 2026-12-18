@@ -23,10 +23,6 @@ public final class Cache {
 
     public static double defaultItemValue = 0.1;
     // Public takes: what outsiders may take from one owner's PUBLIC containers per window, and deposit credit.
-    public static boolean publicTakesEnabled = true;
-    public static double publicTakeAllowance = 90;
-    public static int publicTakeWindowHours = 24;
-    public static boolean publicTakeCredit = true;
 
     // Infused gems keep their base gem's MMOItem: they add their share of the Infusion Ticket that made them.
     public static double infusedGemTicketValue = 50;

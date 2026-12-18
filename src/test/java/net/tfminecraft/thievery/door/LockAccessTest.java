@@ -281,6 +281,16 @@ class LockAccessTest {
     }
 
     @Test
+    void aRealmLockDrawsOnlyForTheFactionItBelongsTo() {
+        identity.guilds.member(stranger, "march-guild", "march").vassal("march", "crown");
+        LockOwner strangerLock = LockOwner.character(stranger);
+        identity.guilds.founded("crown", 1).member(kira, "crown-guild", "crown");
+        assertFalse(LockAccess.ownerMayDraw(strangerLock, LockState.REALM, "crown"),
+                "the rest of the realm opens it but its hoppers do not drain it");
+        assertTrue(LockAccess.ownerMayDraw(strangerLock, LockState.REALM, "march"));
+    }
+
+    @Test
     void sharingAFactionFallsBackToTheGuildWhenTheOwnerHasNone() {
         assertFalse(LockAccess.sameFaction(kira, stranger));
         identity.guilds.member(stranger, "a", null);
@@ -300,5 +310,39 @@ class LockAccessTest {
         assertFalse(LockGuilds.UNAVAILABLE.leadsFaction(kira, "f"));
         assertFalse(LockGuilds.UNAVAILABLE.leadsGuild(kira, "g"));
         assertTrue(LockGuilds.UNAVAILABLE.factionGroup("f").isEmpty());
+    }
+
+    @Test
+    void aRealmLockOpensForEveryFactionUnderTheSameTopLiege() {
+        LockOwner strangerLock = LockOwner.character(stranger);
+        identity.guilds.member(stranger, "crown-guild", "crown").member(kira, "march-guild", "march")
+                .member(alt, "rival-guild", "rival");
+        // Unrelated factions: a realm lock is no wider than a faction lock.
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.REALM, "crown"));
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.REALM));
+        // A vassal opens its overlord's realm lock, and the overlord its vassal's.
+        identity.guilds.vassal("march", "crown");
+        assertTrue(LockAccess.canAccess(player, strangerLock, LockState.REALM, "crown"));
+        assertTrue(LockAccess.canAccess(player, strangerLock, LockState.REALM));
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.FACTION, "crown"));
+        // Sub-vassals share the realm too.
+        identity.guilds.vassal("crown", "empire").member(UUID.randomUUID(), "empire-guild", "empire");
+        assertTrue(LockAccess.canAccess(player, strangerLock, LockState.REALM, "crown"));
+        // Breaking away from the overlord closes it.
+        identity.guilds.vassal("march", null);
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.REALM, "crown"));
+        // Only the faction it belongs to controls it, never the rest of the realm.
+        identity.guilds.vassal("march", "crown").leads(kira, "march");
+        assertFalse(LockAccess.controls(player, strangerLock, LockState.REALM, "crown"));
+        identity.guilds.leads(kira, "crown");
+        assertTrue(LockAccess.controls(player, strangerLock, LockState.REALM, "crown"));
+        assertEquals("march", LockAccess.groupFor(kiraLock, LockState.REALM));
+        // Without a faction on either side there is no realm to share.
+        identity.guilds.member(kira, "march-guild", null);
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.REALM, "crown"));
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.REALM));
+        identity.guilds.member(kira, "march-guild", "march").member(stranger, "crown-guild", null);
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.REALM));
+        assertNull(LockAccess.groupFor(kiraLock, null));
     }
 }

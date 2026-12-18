@@ -62,10 +62,10 @@ class CommandManagerTest {
 
     @Test void playerOnlyActionsRejectConsoleAndHelpReflectsAdminPermission() {
         when(console.hasPermission("thievery.admin")).thenReturn(true);
-        for (String[] args : new String[][]{{"dismissfactionlock"}, {"itemvalue"}, {"clearclues"}, {"loadout"}, {}}) {
+        for (String[] args : new String[][]{{"dismissfactionlock"}, {"dismissrealmlock"}, {"itemvalue"}, {"clearclues"}, {"loadout"}, {}}) {
             assertTrue(run(console, args));
         }
-        Said.times(5, console, "Only players can use this command");
+        Said.times(6, console, "Only players can use this command");
         assertTrue(run(player));
         Said.once(player, "/thievery loadout");
         Said.once(player, "/thievery clearclues");
@@ -83,6 +83,9 @@ class CommandManagerTest {
             assertTrue(run(player, "DISMISSFACTIONLOCK"));
             tutorial.verify(() -> FactionLockTutorial.dismiss(player));
             Said.once(player, "Got it");
+            assertTrue(run(player, "dismissrealmlock"));
+            tutorial.verify(() -> FactionLockTutorial.dismiss(player, net.tfminecraft.thievery.door.LockState.REALM));
+            Said.times(2, player, "Got it");
         }
         assertTrue(run(player, "CLEARCLUES"));
         verify(clues).startAwaiting(player);
@@ -126,17 +129,6 @@ class CommandManagerTest {
         assertTrue(run(console, "resetcooldowns", "all"));
         verifyNoInteractions(cooldowns);
         Said.once(console, "Starting up | Locks will be ready shortly");
-    }
-
-    @Test void allowanceGoesToTheAllowanceCommandForStaffOnly() {
-        try (var allowance = mockStatic(net.tfminecraft.thievery.publictake.AllowanceCommand.class)) {
-            assertTrue(run(player, "allowance", "Kira"));
-            Said.once(player, "don't have permission");
-            when(console.hasPermission("thievery.admin")).thenReturn(true);
-            assertTrue(run(console, "ALLOWANCE", "Kira", "reset"));
-            allowance.verify(() -> net.tfminecraft.thievery.publictake.AllowanceCommand.handle(console, new String[] {"Kira", "reset"}));
-            allowance.verifyNoMoreInteractions();
-        }
     }
 
     @Test void lockSubcommandsGoToTheStaffLockCommandFromConsoleOrPlayers() {
@@ -248,7 +240,7 @@ class CommandManagerTest {
         assertEquals(List.of("loadout", "clearclues", "storage", "locks"), complete(player, ""));
         assertEquals(List.of("unlock"), complete(player, "locks", ""));
         when(player.hasPermission("thievery.admin")).thenReturn(true);
-        assertEquals(List.of("loadout", "clearclues", "storage", "feedback", "reload", "resetcooldowns", "setrisk", "itemvalue", "keychain", "testpick", "locks", "allowance"), complete(player, ""));
+        assertEquals(List.of("loadout", "clearclues", "storage", "feedback", "reload", "resetcooldowns", "setrisk", "itemvalue", "keychain", "testpick", "locks"), complete(player, ""));
         assertEquals(List.of("reload", "resetcooldowns"), complete(player, "re"));
         assertEquals(List.of("setrisk"), complete(player, "SET"));
         assertTrue(complete(player, "nonsense").isEmpty());

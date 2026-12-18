@@ -177,7 +177,7 @@ final class EstatePlanner {
     }
 
     private static boolean guild(LockState state) {
-        return state == LockState.GUILD || state == LockState.FACTION;
+        return LockState.isGroupBound(state);
     }
 
     static Optional<Position> position(LockMigration.Scanned file) {

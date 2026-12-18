@@ -24,6 +24,7 @@ public final class FakeGuilds implements LockGuilds {
     private final Map<UUID, String> leaders = new HashMap<>();
     private final Map<UUID, String> guildLeaders = new HashMap<>();
     private final Map<String, String> groups = new HashMap<>();
+    private final Map<String, String> overlords = new HashMap<>();
 
     public static FakeGuilds install() {
         FakeGuilds fake = new FakeGuilds();
@@ -57,6 +58,24 @@ public final class FakeGuilds implements LockGuilds {
     public FakeGuilds founded(String factionId, long foundedAt) {
         groups.put(factionId, LockGroups.faction(factionId, foundedAt));
         return this;
+    }
+
+    /** Make one faction the vassal of another (null overlord: independent). */
+    public FakeGuilds vassal(String factionId, String overlordId) {
+        if (overlordId == null) overlords.remove(factionId); else overlords.put(factionId, overlordId);
+        return this;
+    }
+
+    private String topLiege(String factionId) {
+        String top = factionId;
+        while (overlords.containsKey(top)) top = overlords.get(top);
+        return top;
+    }
+
+    @Override public boolean sameRealm(String group, String otherGroup) {
+        Optional<String> one = factionGroup(group).map(LockGroups::factionId);
+        Optional<String> other = factionGroup(otherGroup).map(LockGroups::factionId);
+        return one.isPresent() && other.isPresent() && topLiege(one.get()).equals(topLiege(other.get()));
     }
 
     /** Make a character the leader of a guild (null: leads none). */

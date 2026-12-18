@@ -123,8 +123,8 @@ class FurnitureDisplayListenerTest {
         owner.set(null);
         listener.onFurniturePlace(event);
         assertEquals(LockOwner.character(player.getUniqueId()), owner.get());
-        assertEquals(LockState.DEFAULT, state.get());
-        tutorial.verify(() -> FactionLockTutorial.onLockState(player, LockState.DEFAULT));
+        assertEquals(LockState.PRIVATE, state.get());
+        tutorial.verify(() -> FactionLockTutorial.onLockState(player, LockState.PRIVATE));
         owner.set(null);
         listener.onFurniturePlace(new FurniturePlaceEvent(furniture, null));
         assertNull(owner.get());

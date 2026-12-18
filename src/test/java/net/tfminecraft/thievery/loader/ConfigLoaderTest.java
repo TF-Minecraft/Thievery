@@ -99,6 +99,7 @@ class ConfigLoaderTest {
         assertEquals(6, Parameters.chestDialMaxLagTicks);
         assertEquals(2.4, Parameters.chestDialDistance);
         assertEquals(LockTypeProfile.IDENTITY, Parameters.lockTypeProfile(LockState.PRIVATE));
+        assertEquals(LockTypeProfile.REALM_DEFAULT, Parameters.lockTypeProfile(LockState.REALM));
         assertEquals(Set.of(Material.ENDER_CHEST), Parameters.excludedContainerMaterials);
         assertTrue(Parameters.lockableFurnitureIds.isEmpty());
         assertTrue(Parameters.lockableEntityTypes.isEmpty());
@@ -218,23 +219,6 @@ class ConfigLoaderTest {
         assertEquals(Set.of("safe", "vault"), Parameters.lockableFurnitureIds);
         assertEquals(Set.of(EntityType.ITEM_FRAME, EntityType.ARMOR_STAND), Parameters.lockableEntityTypes);
         assertEquals(1, Parameters.displayLockStrength);
-    }
-
-    @Test
-    void publicTakesDefaultToTheAllowanceOnAndClampNonsense() throws Exception {
-        load("");
-        assertTrue(Cache.publicTakesEnabled);
-        assertEquals(90, Cache.publicTakeAllowance);
-        assertEquals(24, Cache.publicTakeWindowHours);
-        assertTrue(Cache.publicTakeCredit);
-        load("public-takes:\n  enabled: false\n  allowance: -5\n  window-hours: 0\n  deposit-credit: false\n");
-        assertFalse(Cache.publicTakesEnabled);
-        assertEquals(0, Cache.publicTakeAllowance);
-        assertEquals(1, Cache.publicTakeWindowHours);
-        assertFalse(Cache.publicTakeCredit);
-        load("public-takes:\n  allowance: 120.5\n  window-hours: 12\n");
-        assertEquals(120.5, Cache.publicTakeAllowance);
-        assertEquals(12, Cache.publicTakeWindowHours);
     }
 
     @Test
@@ -359,6 +343,8 @@ class ConfigLoaderTest {
         assertEquals(new LockTypeProfile(2, 3, false, 4), Parameters.lockTypeProfile(LockState.PRIVATE));
         assertEquals(LockTypeProfile.IDENTITY, Parameters.lockTypeProfile(LockState.GUILD));
         assertEquals(LockTypeProfile.IDENTITY, Parameters.lockTypeProfile(LockState.FACTION));
+        assertEquals(LockTypeProfile.REALM_DEFAULT, Parameters.lockTypeProfile(LockState.REALM),
+                "a config from before realm locks still makes them the easiest");
         verify(logger).warning("Unknown lockpicking excluded container material: not_a_material");
         verify(logger).warning("Unknown lockpicking lockable entity type: not_an_entity");
         verify(logger).warning("Unknown lockpicking lock type: nonsense");
@@ -518,6 +504,20 @@ class ConfigLoaderTest {
         assertEquals(30, Parameters.lagPingWindowSeconds);
         assertEquals(0L, Parameters.lagClientInputDelayMs);
         assertFalse(Parameters.lagDebugLog);
+    }
+
+    @Test
+    void theBundledRealmLockIsEasierToPickThanTheFactionLock() throws Exception {
+        try (var bundled = ConfigLoader.class.getResourceAsStream("/config.yml")) {
+            Files.copy(bundled, temp.resolve("config.yml"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        loader.loadConfig(temp.resolve("config.yml").toFile());
+        LockTypeProfile faction = Parameters.lockTypeProfile(LockState.FACTION);
+        LockTypeProfile realm = Parameters.lockTypeProfile(LockState.REALM);
+        assertEquals(new LockTypeProfile(4.0, 0.35, false, 0.35), realm);
+        assertTrue(realm.budgetMultiplier() > faction.budgetMultiplier());
+        assertTrue(realm.riskMultiplier() < faction.riskMultiplier());
+        assertTrue(realm.breakChanceMultiplier() < faction.breakChanceMultiplier());
     }
 
     private void load(String yaml) throws Exception {

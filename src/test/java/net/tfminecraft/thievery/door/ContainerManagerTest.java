@@ -850,11 +850,6 @@ class ContainerManagerTest {
         verify(storage,never()).saveContainerData(any());
     }
     @Test void hopperMinecartsCannotTouchOwnedNonPublicContainersFromEitherSide() {
-        // The rule without the public-take allowance; with it, carts pull from no owned container (below).
-        net.tfminecraft.thievery.cache.Cache.publicTakesEnabled=false;
-        try { hopperMinecartRules(); } finally { net.tfminecraft.thievery.cache.Cache.publicTakesEnabled=true; }
-    }
-    void hopperMinecartRules() {
         var cart=mock(org.bukkit.entity.minecart.HopperMinecart.class); var initiator=mock(Inventory.class); when(initiator.getType()).thenReturn(InventoryType.HOPPER); when(initiator.getHolder(false)).thenReturn(cart);
         var barrel=block(0,Material.BARREL); var barrelInventory=mock(Inventory.class); when(barrelInventory.getHolder(false)).thenReturn((Container)barrel.getState());
         var event=new InventoryMoveItemEvent(barrelInventory,new ItemStack(Material.DIAMOND),initiator,false); manager.onInventoryMoveItem(event); assertFalse(event.isCancelled(),"unowned containers feed carts");
@@ -997,7 +992,7 @@ class ContainerManagerTest {
             Said.as(MessageType.SUCCESS, player, "Lock set | Faction");
             // A stand-alone chest beside it, and one joined to an unowned half, start as the placer's own.
             rules.when(()->ChestMergeRules.joinedHalf(chest)).thenReturn(null);
-            manager.onBlockPlace(placed); assertEquals(new Lock(co(me),LockState.PUBLIC,null),data.get(chest.getLocation()).lock());
+            manager.onBlockPlace(placed); assertEquals(new Lock(co(me),LockState.PRIVATE,null),data.get(chest.getLocation()).lock());
             data.put(beside.getLocation(),new ContainerData(beside.getLocation())); rules.when(()->ChestMergeRules.joinedHalf(chest)).thenReturn(beside.getLocation());
             manager.onBlockPlace(placed); assertEquals(co(me),data.get(chest.getLocation()).getOwner());
         }
@@ -1045,49 +1040,15 @@ class ContainerManagerTest {
         manager.onInventoryOpen(open(mirrored.inventory()));
         assertEquals("inc",unowned.getLockGroup());
     }
-    @Test void withTheAllowanceOnHopperMinecartsPullFromNoOwnedContainerButStillFeedPublicOnes() {
+    @Test void hopperMinecartsPullFromAndFeedPublicContainers() {
         var cart=mock(org.bukkit.entity.minecart.HopperMinecart.class); var initiator=mock(Inventory.class); when(initiator.getType()).thenReturn(InventoryType.HOPPER); when(initiator.getHolder(false)).thenReturn(cart);
         var barrel=block(0,Material.BARREL); var barrelInventory=mock(Inventory.class); when(barrelInventory.getHolder(false)).thenReturn((Container)barrel.getState());
         var shared=lock(barrel,UUID.randomUUID()); shared.setLockState(LockState.PUBLIC);
-        var pull=new InventoryMoveItemEvent(barrelInventory,new ItemStack(Material.DIAMOND),initiator,false); manager.onInventoryMoveItem(pull); assertTrue(pull.isCancelled(),"a cart would empty a public chest past the allowance");
+        var pull=new InventoryMoveItemEvent(barrelInventory,new ItemStack(Material.DIAMOND),initiator,false); manager.onInventoryMoveItem(pull); assertFalse(pull.isCancelled());
         var push=new InventoryMoveItemEvent(initiator,new ItemStack(Material.DIAMOND),barrelInventory,true); manager.onInventoryMoveItem(push); assertFalse(push.isCancelled());
     }
-    @Test void openingAnOwnedContainerHandsTheViewToPublicTakesAfterAnyClaim() {
-        var takes=mock(net.tfminecraft.thievery.publictake.PublicTakes.class);
-        try(var publicTakes=mockStatic(net.tfminecraft.thievery.publictake.PublicTakes.class)) {
-            publicTakes.when(net.tfminecraft.thievery.publictake.PublicTakes::get).thenReturn(takes);
-            var barrel=block(0,Material.BARREL); var shared=lock(barrel,UUID.randomUUID()); shared.setLockState(LockState.PUBLIC);
-            var inventory=TestInventories.withHolderLookup(((Container)barrel.getState()).getInventory());
-            var event=open(inventory); manager.onInventoryOpen(event);
-            verify(takes).watch(player,inventory,Material.BARREL,shared);
-            var chest=doubleChest(); var left=lock(chest.block(),UUID.randomUUID()); left.setLockState(LockState.PUBLIC);
-            manager.onInventoryOpen(open(chest.inventory()));
-            var right=data.get(chest.right().getLocation()); var pair=chest.inventory();
-            verify(takes).watch(eq(player),eq(pair),any(),eq(left),eq(right));
-            // In guard mode only containers that open as usual are watched.
-            net.tfminecraft.thievery.owner.LockGuard.enter("test");
-            clearInvocations(takes);
-            manager.onInventoryOpen(open(inventory));
-            manager.onInventoryOpen(open(chest.inventory()));
-            verify(takes).watch(player,inventory,Material.BARREL,shared);
-            verify(takes).watch(eq(player),eq(pair),any(),eq(left),eq(right));
-            shared.setLockState(LockState.PRIVATE); left.setLockState(LockState.PRIVATE); clearInvocations(takes);
-            manager.onInventoryOpen(open(inventory));
-            manager.onInventoryOpen(open(chest.inventory()));
-            verifyNoInteractions(takes);
-        }
-    }
-    @Test void publicTakesCanStopABreakOfAPublicStoreOnEitherKindOfContainer() {
-        var takes=mock(net.tfminecraft.thievery.publictake.PublicTakes.class);
-        try(var publicTakes=mockStatic(net.tfminecraft.thievery.publictake.PublicTakes.class)) {
-            publicTakes.when(net.tfminecraft.thievery.publictake.PublicTakes::get).thenReturn(takes);
-            when(takes.blocksBreak(any(),any(),any(ContainerData[].class))).thenReturn(true);
-            var barrel=block(0,Material.BARREL); lock(barrel,UUID.randomUUID()).setLockState(LockState.PUBLIC);
-            var single=new BlockBreakEvent(barrel,player); manager.onBlockBreak(single); assertTrue(single.isCancelled());
-            Said.once(player, "You can't dismantle another's stores");
-            var chest=doubleChest(); lock(chest.block(),UUID.randomUUID()).setLockState(LockState.PUBLIC);
-            var pair=new BlockBreakEvent(chest.block(),player); manager.onBlockBreak(pair); assertTrue(pair.isCancelled());
-            Said.times(2, player, "You can't dismantle another's stores");
-        }
+    @Test void anyoneCanBreakAPublicContainer() {
+        var barrel=block(0,Material.BARREL); lock(barrel,UUID.randomUUID()).setLockState(LockState.PUBLIC);
+        var single=new BlockBreakEvent(barrel,player); manager.onBlockBreak(single); assertFalse(single.isCancelled());
     }
 }

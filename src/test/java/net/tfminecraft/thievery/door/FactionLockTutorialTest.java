@@ -30,8 +30,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 class FactionLockTutorialTest {
-    private Map<UUID, Long> sent;
-    private Map<UUID, Long> originalSent;
+    private Map<String, Long> sent;
+    private Map<String, Long> originalSent;
+    private String factionKey;
+    private String realmKey;
     private UUID playerId;
     private Player player;
     private PlayerData data;
@@ -44,10 +46,12 @@ class FactionLockTutorialTest {
     void setUp() throws Exception {
         Field field = FactionLockTutorial.class.getDeclaredField("lastSentAt");
         field.setAccessible(true);
-        sent = (Map<UUID, Long>) field.get(null);
+        sent = (Map<String, Long>) field.get(null);
         originalSent = new HashMap<>(sent);
         sent.clear();
         playerId = UUID.randomUUID();
+        factionKey = playerId + ":FACTION";
+        realmKey = playerId + ":REALM";
         player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(playerId);
         data = new PlayerData(playerId);
@@ -90,20 +94,20 @@ class FactionLockTutorialTest {
                 .hoverEvent().value();
         assertEquals("Click to dismiss\nThis warning will not show again.",
                 PlainTextComponentSerializer.plainText().serialize(hover));
-        assertTrue(sent.containsKey(playerId));
+        assertTrue(sent.containsKey(factionKey));
         database.verifyNoInteractions();
     }
 
     @Test
     void recentWarningIsSuppressedAndExpiredWarningCanBeSentAgain() {
-        sent.put(playerId, Long.MAX_VALUE);
+        sent.put(factionKey, Long.MAX_VALUE);
         FactionLockTutorial.onLockState(player, LockState.FACTION);
         Said.nothing(player);
-        assertEquals(Long.MAX_VALUE, sent.get(playerId));
-        sent.put(playerId, 0L);
+        assertEquals(Long.MAX_VALUE, sent.get(factionKey));
+        sent.put(factionKey, 0L);
         FactionLockTutorial.onLockState(player, LockState.FACTION);
         Said.once(player, "The faction lock is useful");
-        assertTrue(sent.get(playerId) > 0);
+        assertTrue(sent.get(factionKey) > 0);
     }
 
     @Test
@@ -116,12 +120,35 @@ class FactionLockTutorialTest {
 
     @Test
     void dismissPersistsAcknowledgementClearsRateLimitAndSuppressesFutureWarnings() {
-        sent.put(playerId, 1234L);
+        sent.put(factionKey, 1234L);
         FactionLockTutorial.dismiss(player);
         assertTrue(data.isFactionLockWarningDismissed());
         database.verify(() -> Database.savePlayerData(data));
-        assertFalse(sent.containsKey(playerId));
+        assertFalse(sent.containsKey(factionKey));
         FactionLockTutorial.onLockState(player, LockState.FACTION);
+        Said.nothing(player);
+    }
+
+    @Test
+    void theRealmLockHasItsOwnWarningAndDismissal() {
+        FactionLockTutorial.onLockState(player, LockState.REALM);
+        Said.once(player, "The realm lock opens to every faction under the same banner");
+        Component button = Said.parts(player).stream().filter(part -> part.clickEvent() != null).findFirst()
+                .orElseThrow();
+        assertEquals(ClickEvent.runCommand("/thievery dismissrealmlock"), button.clickEvent());
+        assertTrue(sent.containsKey(realmKey));
+        // The faction warning is gated on its own.
+        Said.clear();
+        FactionLockTutorial.onLockState(player, LockState.FACTION);
+        Said.once(player, "The faction lock is useful");
+
+        FactionLockTutorial.dismiss(player, LockState.REALM);
+        assertTrue(data.isRealmLockWarningDismissed());
+        assertFalse(data.isFactionLockWarningDismissed());
+        database.verify(() -> Database.savePlayerData(data));
+        assertFalse(sent.containsKey(realmKey));
+        Said.clear();
+        FactionLockTutorial.onLockState(player, LockState.REALM);
         Said.nothing(player);
     }
 }

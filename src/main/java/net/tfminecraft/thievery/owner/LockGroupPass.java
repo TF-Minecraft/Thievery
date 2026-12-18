@@ -56,7 +56,7 @@ public final class LockGroupPass {
 
     private record Entry(OwnerCodec.Stored owner, LockState state, String group) {
         boolean grouped() {
-            return state == LockState.GUILD || state == LockState.FACTION;
+            return LockState.isGroupBound(state);
         }
 
         // Halves that a chest can be used by: one owner and setting, or one group whoever is on record.
@@ -129,7 +129,7 @@ public final class LockGroupPass {
                     line(report, file.name(), entry, "unbound: follows its owner");
                     continue;
                 }
-                Optional<String> current = entry.state() == LockState.FACTION ? guilds.factionGroup(entry.group())
+                Optional<String> current = entry.state().factionBound() ? guilds.factionGroup(entry.group())
                         : Optional.of(entry.group()).filter(guilds::guildExists);
                 if (current.isEmpty()) {
                     orphaned++;
@@ -177,10 +177,10 @@ public final class LockGroupPass {
     }
 
     private static String orphan(LockGuilds guilds, Entry entry) {
-        if (entry.state() == LockState.FACTION && guilds.factionExists(entry.group())) {
+        if (entry.state().factionBound() && guilds.factionExists(entry.group())) {
             return "unclear: a newer faction uses this ID, staff decide who owns it";
         }
-        return entry.state() == LockState.FACTION && guilds.findFactionId(LockGroups.factionId(entry.group())).isPresent()
+        return entry.state().factionBound() && guilds.findFactionId(LockGroups.factionId(entry.group())).isPresent()
                 ? "gone: another faction now uses this ID" : "gone: this group no longer exists";
     }
 

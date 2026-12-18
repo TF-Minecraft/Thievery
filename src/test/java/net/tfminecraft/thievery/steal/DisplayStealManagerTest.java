@@ -201,9 +201,9 @@ class DisplayStealManagerTest {
         lock.setOwner(co(null));
         manager.onEntityPlace(placed);
         assertEquals(co(player.getUniqueId()), lock.getOwner());
-        assertEquals(LockState.DEFAULT, lock.getLockState());
+        assertEquals(LockState.PRIVATE, lock.getLockState());
         verify(store).save(lock);
-        tutorial.verify(() -> FactionLockTutorial.onLockState(player, LockState.DEFAULT));
+        tutorial.verify(() -> FactionLockTutorial.onLockState(player, LockState.PRIVATE));
         lock.setOwner(co(null));
         HangingPlaceEvent hanging = mock(HangingPlaceEvent.class);
         when(hanging.getEntity()).thenReturn(frame);
