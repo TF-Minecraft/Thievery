@@ -1,5 +1,8 @@
 package net.tfminecraft.thievery.door;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 /** Who may use a lock. Strictest first: callers that pick the stricter of two halves compare ordinals. */
 public enum LockState {
     PRIVATE,
@@ -15,13 +18,21 @@ public enum LockState {
     /** The state a container, entity or display placed by a character starts in. */
     public static final LockState PLACED = PRIVATE;
 
+    private static final Set<LockState> GROUP_BOUND = EnumSet.of(GUILD, FACTION, REALM);
+    private static final Set<LockState> FACTION_BOUND = EnumSet.of(FACTION, REALM);
+
     /** Whether a lock in this state can belong to a guild or faction rather than to its recorded character. */
     public boolean groupBound() {
-        return this == GUILD || this == FACTION || this == REALM;
+        return isGroupBound(this);
+    }
+
+    /** {@link #groupBound()} for a state that may be missing, which is bound to nothing. */
+    public static boolean isGroupBound(LockState state) {
+        return GROUP_BOUND.contains(state);
     }
 
     /** Whether the group a lock in this state is bound to is a faction. */
     public boolean factionBound() {
-        return this == FACTION || this == REALM;
+        return FACTION_BOUND.contains(this);
     }
 }

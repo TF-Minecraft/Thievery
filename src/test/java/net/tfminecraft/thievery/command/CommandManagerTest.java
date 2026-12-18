@@ -62,10 +62,10 @@ class CommandManagerTest {
 
     @Test void playerOnlyActionsRejectConsoleAndHelpReflectsAdminPermission() {
         when(console.hasPermission("thievery.admin")).thenReturn(true);
-        for (String[] args : new String[][]{{"dismissfactionlock"}, {"itemvalue"}, {"clearclues"}, {"loadout"}, {}}) {
+        for (String[] args : new String[][]{{"dismissfactionlock"}, {"dismissrealmlock"}, {"itemvalue"}, {"clearclues"}, {"loadout"}, {}}) {
             assertTrue(run(console, args));
         }
-        Said.times(5, console, "Only players can use this command");
+        Said.times(6, console, "Only players can use this command");
         assertTrue(run(player));
         Said.once(player, "/thievery loadout");
         Said.once(player, "/thievery clearclues");

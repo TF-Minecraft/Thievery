@@ -59,10 +59,6 @@ public final class Texts {
 		get(key, MessageType.INFO, args).send(to);
 	}
 
-	public static void tip(Player to, String key, Arg... args) {
-		get(key, MessageType.TIP, args).send(to);
-	}
-
 	public static void usage(CommandSender to, String key, Arg... args) {
 		get(key, MessageType.USAGE, args).send(to);
 	}

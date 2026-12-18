@@ -112,7 +112,7 @@ public final class LockHoldings {
     }
 
     private static boolean guild(LockState state) {
-        return state != null && state.groupBound();
+        return LockState.isGroupBound(state);
     }
 
     private static Item entity(OwnedLocks.Lock lock, String main) {

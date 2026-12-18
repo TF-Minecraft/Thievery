@@ -56,7 +56,7 @@ public final class LockGroupPass {
 
     private record Entry(OwnerCodec.Stored owner, LockState state, String group) {
         boolean grouped() {
-            return state != null && state.groupBound();
+            return LockState.isGroupBound(state);
         }
 
         // Halves that a chest can be used by: one owner and setting, or one group whoever is on record.

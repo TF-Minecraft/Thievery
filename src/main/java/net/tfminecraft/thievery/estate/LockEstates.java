@@ -24,7 +24,7 @@ public interface LockEstates {
 
         /** The character a lock in this state goes to, or null. Doors have no state and go with property. */
         public UUID recipient(LockState state) {
-            return state != null && state.groupBound() ? guildLocks : property;
+            return LockState.isGroupBound(state) ? guildLocks : property;
         }
     }
 

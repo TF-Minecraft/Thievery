@@ -327,5 +327,12 @@ class LockAccessTest {
         identity.guilds.leads(kira, "crown");
         assertTrue(LockAccess.controls(player, strangerLock, LockState.REALM, "crown"));
         assertEquals("march", LockAccess.groupFor(kiraLock, LockState.REALM));
+        // Without a faction on either side there is no realm to share.
+        identity.guilds.member(kira, "march-guild", null);
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.REALM, "crown"));
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.REALM));
+        identity.guilds.member(kira, "march-guild", "march").member(stranger, "crown-guild", null);
+        assertFalse(LockAccess.canAccess(player, strangerLock, LockState.REALM));
+        assertNull(LockAccess.groupFor(kiraLock, null));
     }
 }

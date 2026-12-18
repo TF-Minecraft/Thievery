@@ -103,7 +103,7 @@ public final class LockAccess {
      * answer; such a lock follows the owner.
      */
     public static String groupFor(LockOwner owner, LockState lockState) {
-        if (owner == null || !owner.isCharacter() || lockState == null || !lockState.groupBound()) {
+        if (owner == null || !owner.isCharacter() || !LockState.isGroupBound(lockState)) {
             return null;
         }
         return guildOf(owner.id())
