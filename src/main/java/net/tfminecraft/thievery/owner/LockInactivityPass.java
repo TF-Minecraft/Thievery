@@ -165,7 +165,7 @@ public final class LockInactivityPass {
         long nowMs = clock.millis();
         Map<UUID, Long> inactiveDaysCache = new HashMap<>();
         List<Pending> candidates = new ArrayList<>();
-        Set<String> allContainerNames = new HashSet<>();
+        Set<String> lockedContainerNames = new HashSet<>();
         Map<String, Pending> containerCandidates = new HashMap<>();
         StringBuilder report = new StringBuilder("store,file,state,owner,group,days_offline,action\n");
         int skippedActiveGroup = 0;
@@ -185,9 +185,6 @@ public final class LockInactivityPass {
                 byte[] bytes = LockFileWriter.readIfExists(file.path());
                 if (bytes == null) {
                     continue;
-                }
-                if (file.store() == LockStores.Store.CONTAINERS) {
-                    allContainerNames.add(file.path().getFileName().toString());
                 }
 
                 OwnerCodec.Stored owner;
@@ -211,9 +208,16 @@ public final class LockInactivityPass {
                         group = null;
                     }
                 } catch (IllegalArgumentException e) {
+                    if (file.store() == LockStores.Store.CONTAINERS) {
+                        lockedContainerNames.add(file.path().getFileName().toString());
+                    }
                     unreadable++;
                     appendLine(report, file.store(), file.name(), "", "", "", "", "unreadable");
                     continue;
+                }
+
+                if (file.store() == LockStores.Store.CONTAINERS && owner.owned() && state != LockState.PUBLIC) {
+                    lockedContainerNames.add(file.path().getFileName().toString());
                 }
 
                 if (!owner.owned() || owner.marker() != LockOwner.Kind.CHARACTER) {
@@ -252,13 +256,13 @@ public final class LockInactivityPass {
                 String name = entry.getKey();
                 Pending item = entry.getValue();
                 String partner = OwnedLocks.get(item.file().path()).map(OwnedLocks.Lock::partner).orElse(null);
-                if (partner != null && !partner.equals(name) && allContainerNames.contains(partner)
+                if (partner != null && !partner.equals(name) && lockedContainerNames.contains(partner)
                         && !containerCandidates.containsKey(partner)) {
                     skippedActivePartner++;
                     appendLine(report, LockStores.Store.CONTAINERS, item.file().name(),
                             item.state().name(), item.owner().toString(),
                             item.group() == null ? "" : item.group(),
-                            Long.toString(item.daysOffline()), "kept: active double-chest partner");
+                            Long.toString(item.daysOffline()), "kept: locked double-chest partner");
                     continue;
                 }
                 pending.add(item);
@@ -462,13 +466,24 @@ public final class LockInactivityPass {
 
     private static void appendLine(StringBuilder report, LockStores.Store store, String file, String state,
             String owner, String group, String daysOffline, String action) {
-        report.append(store.name()).append(',')
-                .append(file).append(',')
-                .append(state).append(',')
-                .append(owner).append(',')
-                .append(group).append(',')
-                .append(daysOffline).append(',')
-                .append(action).append('\n');
+        report.append(csv(store.name())).append(',')
+                .append(csv(file)).append(',')
+                .append(csv(state)).append(',')
+                .append(csv(owner)).append(',')
+                .append(csv(group)).append(',')
+                .append(csv(daysOffline)).append(',')
+                .append(csv(action)).append('\n');
+    }
+
+    private static String csv(String value) {
+        if (value == null) {
+            return "";
+        }
+        if (value.indexOf(',') < 0 && value.indexOf('"') < 0
+                && value.indexOf('\n') < 0 && value.indexOf('\r') < 0) {
+            return value;
+        }
+        return '"' + value.replace("\"", "\"\"") + '"';
     }
 
     private static Path archive(LockStores stores, List<Pending> pending, Clock clock) throws IOException {

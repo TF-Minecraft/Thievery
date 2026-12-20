@@ -231,6 +231,23 @@ class LockInactivityPassTest {
     }
 
     @Test
+    void unlocksHalfPairedWithPublicDoubleChestPartner() throws IOException {
+        Path inactiveHalf = put("data/0_0/20_64_10.json", container(inactiveChar, "CHARACTER", "PRIVATE", ""));
+        Path publicHalf = put("data/0_0/21_64_10.json", container(activeChar, "CHARACTER", "PUBLIC", ""));
+        OwnedLocks.refresh(LockStores.Store.CONTAINERS, inactiveHalf, "world");
+        OwnedLocks.refresh(LockStores.Store.CONTAINERS, publicHalf, "world");
+        OwnedLocks.seen(OwnedLocks.get(inactiveHalf).orElseThrow(), "world", "CHEST", "21_64_10.json");
+        OwnedLocks.seen(OwnedLocks.get(publicHalf).orElseThrow(), "world", "CHEST", "20_64_10.json");
+
+        LockInactivityPass.Outcome out = run(true, allStores(0));
+
+        assertEquals(1, out.containers());
+        assertEquals(0, out.skippedActivePartner());
+        assertFalse(Files.exists(inactiveHalf));
+        assertTrue(Files.exists(publicHalf));
+    }
+
+    @Test
     void respectsDaysOverrideAndStoreToggles() throws IOException {
         Path priv = put("data/0_0/1_64_1.json", container(activeChar, "CHARACTER", "PRIVATE", ""));
         Path doorFile = put("door-data/0_0/2_64_1.json", door(activeChar, "CHARACTER"));
