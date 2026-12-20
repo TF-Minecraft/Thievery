@@ -92,6 +92,16 @@ public final class Parameters {
     public static Set<EntityType> lockableEntityTypes = EnumSet.noneOf(EntityType.class);
     public static double displayLockStrength = 0.5;
 
+    /** Automatic unlocking of locks whose owning account has been offline past the inactivity threshold. */
+    public static boolean inactivityUnlockEnabled = true;
+    public static boolean inactivityUnlockDryRun = false;
+    /** 0 delegates to SimpleFactions' DAYS_UNTIL_INACTIVE (28 days); positive values override it. */
+    public static int inactivityUnlockDays = 0;
+    public static boolean inactivityUnlockContainers = true;
+    public static boolean inactivityUnlockDoors = true;
+    public static boolean inactivityUnlockDisplays = true;
+    public static boolean inactivityUnlockFurniture = true;
+
     private static final Map<LockState, LockTypeProfile> lockTypeProfiles = new EnumMap<>(LockState.class);
 
     static {

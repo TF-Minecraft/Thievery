@@ -48,6 +48,7 @@ import net.tfminecraft.thievery.owner.LockFileWriter;
 import net.tfminecraft.thievery.owner.LockGroupPass;
 import net.tfminecraft.thievery.owner.LockGroups;
 import net.tfminecraft.thievery.owner.LockGuildBridge;
+import net.tfminecraft.thievery.owner.LockInactivityPass;
 import net.tfminecraft.thievery.owner.LockOwner;
 import net.tfminecraft.thievery.owner.LockOwnerNames;
 import net.tfminecraft.thievery.owner.LockQuarantine;
@@ -118,6 +119,10 @@ public final class LockAdminCommand {
             groups(sender);
             return;
         }
+        if (args.length >= 1 && args[0].equalsIgnoreCase("inactivity")) {
+            inactivity(sender, Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
         if (args.length >= 2 && args[0].equalsIgnoreCase("setowner")) {
             setOwner(sender, args[1]);
             return;
@@ -138,6 +143,7 @@ public final class LockAdminCommand {
             List<String> options = new ArrayList<>();
             if (admin) {
                 options.add("groups");
+                options.add("inactivity");
                 options.add("quarantine");
                 options.add("setowner");
             }
@@ -166,6 +172,9 @@ public final class LockAdminCommand {
                 }
             }
             return filter(new ArrayList<>(options), args[1]);
+        }
+        if (args[0].equalsIgnoreCase("inactivity") && admin && args.length == 2) {
+            return filter(List.of("dryrun"), args[1]);
         }
         if (args[0].equalsIgnoreCase("unlock") && unlock) {
             return completeUnlock(Arrays.copyOfRange(args, 1, args.length));
@@ -482,6 +491,40 @@ public final class LockAdminCommand {
         audit(sender, "checked the lock groups");
         Texts.staff(sender, "locks.groups", Arg.text("result", outcome.get().describe()));
         Texts.list(sender, "locks.groups-file", Arg.text("file", LockGroupPass.REPORT));
+    }
+
+    private void inactivity(CommandSender sender, String[] args) {
+        boolean dryRun = false;
+        if (args.length == 1 && isDryRunFlag(args[0])) {
+            dryRun = true;
+        } else if (args.length > 0) {
+            Texts.usage(sender, "locks.usage");
+            return;
+        }
+        if (!dryRun && LockGuard.guarded()) {
+            sayStarting(sender);
+            return;
+        }
+        if (!OwnerIdentity.available() || !LockGuildBridge.get().ready()) {
+            Texts.error(sender, "locks.inactivity-unavailable");
+            return;
+        }
+        LockFileWriter.flush();
+        Optional<LockInactivityPass.Outcome> outcome = LockInactivityPass.runCommand(storesSupplier.get(), log, !dryRun);
+        if (outcome.isEmpty()) {
+            Texts.error(sender, "locks.inactivity-failed");
+            return;
+        }
+        LockInactivityPass.Outcome result = outcome.get();
+        if (dryRun) {
+            audit(sender, "previewed inactivity lock unlock (" + result.describe() + ")");
+        } else {
+            audit(sender, "ran inactivity lock unlock (" + result.describe() + ")");
+        }
+        String key = result.total() == 0 ? "locks.inactivity-none"
+                : (dryRun ? "locks.inactivity-dry" : "locks.inactivity-done");
+        Texts.staff(sender, key, Arg.text("result", result.describe()));
+        Texts.list(sender, "locks.inactivity-file", Arg.text("file", LockInactivityPass.REPORT));
     }
 
     private void quarantine(CommandSender sender) {

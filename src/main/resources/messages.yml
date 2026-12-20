@@ -344,6 +344,7 @@ staff:
 locks:
   usage: >-
     Usage: <accent>/thievery locks quarantine</accent> | <accent>/thievery locks groups</accent> |
+    <accent>/thievery locks inactivity [dryrun]</accent> |
     <accent>/thievery locks setowner <character|uuid|server></accent> |
     <accent>/thievery locks unlock <owner|faction> <target> [radius <blocks>] [dryrun]</accent>
   more: "  <muted>...and {count} more."
@@ -351,6 +352,12 @@ locks:
   groups-failed: { sound: none, text: "The check failed. The server log says why." }
   groups: "Lock groups (nothing changed): <val>{result}</val>."
   groups-file: "The full list is in plugins/Thievery/migrations/{file}."
+  inactivity-unavailable: { sound: none, text: "SimpleFactions or character identity is unavailable, so inactive locks cannot be checked now." }
+  inactivity-failed: { sound: none, text: "The inactivity pass failed. The server log says why." }
+  inactivity-dry: "[Dry run] Inactivity unlock would remove <val>{result}</val>."
+  inactivity-done: "Inactivity unlock removed <val>{result}</val>."
+  inactivity-none: "No locks qualified for inactivity unlock (<val>{result}</val>)."
+  inactivity-file: "The full list is in plugins/Thievery/migrations/{file}."
   quarantine: "Locks: <val>{mode}"
   quarantine-guarded: "Locks: <val>{mode}</val> <error>({reason})"
   quarantine-degraded: { sound: none, text: "Guild and faction locks deny everyone: SimpleFactions lockGuild is missing." }

@@ -125,6 +125,14 @@ public class ConfigLoader {
         Parameters.lockableEntityTypes = loadLockableEntityTypes(config);
         Parameters.displayLockStrength = Math.min(1.0, Math.max(0.0,
                 config.getDouble("lockpicking.display-lock-strength", 0.5)));
+
+        Parameters.inactivityUnlockEnabled = config.getBoolean("inactivity-unlock.enabled", true);
+        Parameters.inactivityUnlockDryRun = config.getBoolean("inactivity-unlock.dry-run", false);
+        Parameters.inactivityUnlockDays = Math.max(0, config.getInt("inactivity-unlock.days", 0));
+        Parameters.inactivityUnlockContainers = config.getBoolean("inactivity-unlock.unlock-containers", true);
+        Parameters.inactivityUnlockDoors = config.getBoolean("inactivity-unlock.unlock-doors", true);
+        Parameters.inactivityUnlockDisplays = config.getBoolean("inactivity-unlock.unlock-displays", true);
+        Parameters.inactivityUnlockFurniture = config.getBoolean("inactivity-unlock.unlock-furniture", true);
     }
 
     static final int MAX_TUMBLERS = 6;

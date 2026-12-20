@@ -153,6 +153,7 @@ public class Thievery extends JavaPlugin {
             lockKinds = new LockKindFile(stores, getDataFolder().toPath().resolve(LockKindFile.FILE), getLogger(),
                     task -> Bukkit.getScheduler().runTaskAsynchronously(this, task));
             lockKinds.load();
+            net.tfminecraft.thievery.owner.LockInactivityPass.runStartup(stores, getLogger());
             getServer().getPluginManager().registerEvents(new LockBlocks(), this);
             Bukkit.getScheduler().runTaskTimer(this, lockKinds::saveIfChanged, 1200L, 1200L);
         }

@@ -65,10 +65,11 @@ public class FurnitureDisplayListener implements Listener {
         LockMenu.announce(player, LockWriters.initialState(owner));
     }
 
-    // Upgrades a bare owner and applies a decided estate on first interaction, then reads the lock afresh.
+    // Upgrades a bare owner, applies a decided estate and releases inactive locks on first interaction, then reads afresh.
     private static FurnitureLockHelper.FurnitureLock lockOf(Furniture furniture) {
         FurnitureLockHelper.upgrade(furniture);
         FurnitureLockHelper.inherit(furniture);
+        net.tfminecraft.thievery.owner.LockInactivityPass.releaseFurnitureIfInactive(furniture);
         return FurnitureLockHelper.read(furniture);
     }
 
