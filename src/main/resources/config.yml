@@ -220,6 +220,21 @@ lockpicking:
       break-chance-multiplier: 0.35
     public: {}
 
+# Automatic unlocking of locks whose owning Minecraft account has been offline past the inactivity
+# threshold. Runs at startup (after estate and lock-group passes), archiving originals to
+# migrations/backup/inactivity-unlock-<timestamp>.zip and logging to migrations/inactivity-unlock.csv.
+# Deleting the lock record leaves chests, their contents and doors intact (just unowned).
+# Active guild, faction and realm locks stay protected even if the recorded owner goes inactive.
+inactivity-unlock:
+  enabled: true
+  dry-run: false
+  # 0 uses SimpleFactions' inactivity threshold (28 days). A positive number overrides it.
+  days: 0
+  unlock-containers: true
+  unlock-doors: true
+  unlock-displays: true
+  unlock-furniture: true
+
 robbery:
   traits:
     - bandit

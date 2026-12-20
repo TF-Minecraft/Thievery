@@ -115,7 +115,7 @@ class LockAdminCommandTest {
         Said.once(player, "You don't have permission to use this command");
         for (String[] args : new String[][] { {}, {"setowner"}, {"rename", "x"} }) {
             command.handle(console, args);
-            assertEquals("Usage: /thievery locks quarantine | /thievery locks groups | /thievery locks setowner <character|uuid|server> | /thievery locks unlock <owner|faction> <target> [radius <blocks>] [dryrun]", last());
+            assertEquals("Usage: /thievery locks quarantine | /thievery locks groups | /thievery locks inactivity [dryrun] | /thievery locks setowner <character|uuid|server> | /thievery locks unlock <owner|faction> <target> [radius <blocks>] [dryrun]", last());
         }
         command.handle(console, new String[] { "setowner", "server" });
         assertEquals("Look at the lock in game to set its owner.", last());
@@ -123,7 +123,8 @@ class LockAdminCommandTest {
 
     @Test
     void completionOffersTheSubcommandsAndServer() {
-        assertEquals(List.of("groups", "quarantine", "setowner", "unlock"), LockAdminCommand.complete(new String[] { "" }));
+        assertEquals(List.of("groups", "inactivity", "quarantine", "setowner", "unlock"), LockAdminCommand.complete(new String[] { "" }));
+        assertEquals(List.of("dryrun"), LockAdminCommand.complete(new String[] { "inactivity", "" }));
         assertEquals(List.of("setowner"), LockAdminCommand.complete(new String[] { "SET" }));
         assertEquals(List.of("server"), LockAdminCommand.complete(new String[] { "setowner", "s" }));
         assertEquals(List.of(), LockAdminCommand.complete(new String[] { "quarantine", "s" }));
