@@ -13,7 +13,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -117,17 +116,13 @@ public final class LockInactivityPass {
 
         static AccountActivity bukkit() {
             return accountId -> {
-                if (Bukkit.getServer() == null) {
-                    return AccountStatus.UNKNOWN;
-                }
                 OfflinePlayer player = Bukkit.getOfflinePlayer(accountId);
-                if (player == null || player.isOnline()) {
-                    return AccountStatus.ONLINE;
-                }
-                return AccountStatus.offlineSince(player.getLastSeen());
+                return player.isOnline() ? AccountStatus.ONLINE : AccountStatus.offlineSince(player.getLastSeen());
             };
         }
     }
+
+    private record Decoded(OwnerCodec.Stored owner, LockState state, String group) {}
 
     private record Pending(LockStores.StoreFile file, byte[] bytes, LockState state, UUID owner, String group,
             long daysOffline) {}
@@ -145,7 +140,7 @@ public final class LockInactivityPass {
                 Options.fromParameters(), AccountActivity.bukkit());
     }
 
-    /** On-demand pass for {@code /thievery locks inactivity [dryrun]}; returns null if the pass failed. */
+    /** On-demand pass for {@code /thievery locks inactivity [dryrun]}; returns empty if the pass failed. */
     public static Optional<Outcome> runCommand(LockStores stores, Logger log, boolean apply) {
         return Optional.ofNullable(run(stores, log, Clock.systemUTC(), apply,
                 Options.fromParameters(), AccountActivity.bukkit()));
@@ -154,12 +149,8 @@ public final class LockInactivityPass {
     static Outcome run(LockStores stores, Logger log, Clock clock, boolean apply, Options options,
             AccountActivity accounts) {
         LockGuilds guilds = LockGuildBridge.get();
-        if (!OwnerIdentity.available()) {
-            log.info("Inactivity unlock: character identity is unavailable, so no locks were checked.");
-            return Outcome.NONE;
-        }
-        if (!guilds.ready()) {
-            log.info("Inactivity unlock: SimpleFactions is not ready, so no locks were checked.");
+        if (!OwnerIdentity.available() || !guilds.ready()) {
+            log.info("Inactivity unlock: SimpleFactions or character identity is not ready, so no locks were checked.");
             return Outcome.NONE;
         }
         long nowMs = clock.millis();
@@ -173,13 +164,7 @@ public final class LockInactivityPass {
 
         try {
             for (LockStores.StoreFile file : stores.files()) {
-                if (file.store() == LockStores.Store.CONTAINERS && !options.containers()) {
-                    continue;
-                }
-                if (file.store() == LockStores.Store.DOORS && !options.doors()) {
-                    continue;
-                }
-                if (file.store() == LockStores.Store.ENTITIES && !options.displays()) {
+                if (!storeEnabled(file.store(), options)) {
                     continue;
                 }
                 byte[] bytes = LockFileWriter.readIfExists(file.path());
@@ -187,26 +172,22 @@ public final class LockInactivityPass {
                     continue;
                 }
 
-                OwnerCodec.Stored owner;
-                LockState state;
-                String group;
+                Decoded decoded;
                 try {
-                    if (file.store() == LockStores.Store.CONTAINERS) {
-                        LockRecords.Container rec = LockRecords.decodeContainer(bytes);
-                        owner = rec.owner();
-                        state = rec.state();
-                        group = rec.group();
-                    } else if (file.store() == LockStores.Store.ENTITIES) {
-                        LockRecords.Entity rec = LockRecords.decodeEntity(bytes);
-                        owner = rec.owner();
-                        state = rec.state();
-                        group = rec.group();
-                    } else {
-                        LockRecords.Door rec = LockRecords.decodeDoor(bytes);
-                        owner = rec.owner();
-                        state = null;
-                        group = null;
-                    }
+                    decoded = switch (file.store()) {
+                        case CONTAINERS -> {
+                            LockRecords.Container rec = LockRecords.decodeContainer(bytes);
+                            yield new Decoded(rec.owner(), rec.state(), rec.group());
+                        }
+                        case ENTITIES -> {
+                            LockRecords.Entity rec = LockRecords.decodeEntity(bytes);
+                            yield new Decoded(rec.owner(), rec.state(), rec.group());
+                        }
+                        case DOORS -> {
+                            LockRecords.Door rec = LockRecords.decodeDoor(bytes);
+                            yield new Decoded(rec.owner(), null, null);
+                        }
+                    };
                 } catch (IllegalArgumentException e) {
                     if (file.store() == LockStores.Store.CONTAINERS) {
                         lockedContainerNames.add(file.path().getFileName().toString());
@@ -215,15 +196,14 @@ public final class LockInactivityPass {
                     appendLine(report, file.store(), file.name(), "", "", "", "", "unreadable");
                     continue;
                 }
+                OwnerCodec.Stored owner = decoded.owner();
+                LockState state = decoded.state();
+                String group = decoded.group();
 
                 if (file.store() == LockStores.Store.CONTAINERS && owner.owned() && state != LockState.PUBLIC) {
                     lockedContainerNames.add(file.path().getFileName().toString());
                 }
-
-                if (!owner.owned() || owner.marker() != LockOwner.Kind.CHARACTER) {
-                    continue;
-                }
-                if (state == LockState.PUBLIC) {
+                if (!owner.owned() || owner.marker() != LockOwner.Kind.CHARACTER || state == LockState.PUBLIC) {
                     continue;
                 }
 
@@ -248,15 +228,14 @@ public final class LockInactivityPass {
                 }
             }
 
-            // Never leave a known double chest half-locked: if the partner exists in the store and is not eligible,
-            // keep this half too.
+            // Never leave a known double chest half-locked: if the partner is locked and not eligible, keep this half.
             int skippedActivePartner = 0;
             List<Pending> pending = new ArrayList<>(candidates.size() + containerCandidates.size());
             for (Map.Entry<String, Pending> entry : containerCandidates.entrySet()) {
                 String name = entry.getKey();
                 Pending item = entry.getValue();
                 String partner = OwnedLocks.get(item.file().path()).map(OwnedLocks.Lock::partner).orElse(null);
-                if (partner != null && !partner.equals(name) && lockedContainerNames.contains(partner)
+                if (partner != null && lockedContainerNames.contains(partner)
                         && !containerCandidates.containsKey(partner)) {
                     skippedActivePartner++;
                     appendLine(report, LockStores.Store.CONTAINERS, item.file().name(),
@@ -274,10 +253,13 @@ public final class LockInactivityPass {
             int displays = 0;
             String action = apply ? "unlocked" : "would unlock";
             for (Pending item : pending) {
-                switch (item.file().store()) {
-                    case CONTAINERS -> containers++;
-                    case DOORS -> doors++;
-                    case ENTITIES -> displays++;
+                LockStores.Store store = item.file().store();
+                if (store == LockStores.Store.CONTAINERS) {
+                    containers++;
+                } else if (store == LockStores.Store.DOORS) {
+                    doors++;
+                } else {
+                    displays++;
                 }
                 appendLine(report, item.file().store(), item.file().name(),
                         item.state() == null ? "DOOR" : item.state().name(),
@@ -313,6 +295,14 @@ public final class LockInactivityPass {
         }
     }
 
+    private static boolean storeEnabled(LockStores.Store store, Options options) {
+        return switch (store) {
+            case CONTAINERS -> options.containers();
+            case DOORS -> options.doors();
+            case ENTITIES -> options.displays();
+        };
+    }
+
     /**
      * Releases a lockable furniture piece on interaction/break when its owner's account is past the inactivity
      * threshold and its group (if any) is no longer active. Mirrors {@link FurnitureLockHelper#inherit(Furniture)}.
@@ -323,7 +313,7 @@ public final class LockInactivityPass {
 
     static boolean releaseFurnitureIfInactive(Furniture furniture, Clock clock, AccountActivity accounts) {
         if (!Parameters.inactivityUnlockEnabled || Parameters.inactivityUnlockDryRun
-                || !Parameters.inactivityUnlockFurniture || LockGuard.guarded() || furniture == null) {
+                || !Parameters.inactivityUnlockFurniture || LockGuard.guarded()) {
             return false;
         }
         LockGuilds guilds = LockGuildBridge.get();
@@ -345,19 +335,13 @@ public final class LockInactivityPass {
             return false;
         }
         FurnitureLockHelper.write(furniture, new Lock(null, LockState.PUBLIC, null));
-        if (furniture.getLoc() != null) {
-            String where = (furniture.getLoc().getWorld() == null ? "?" : furniture.getLoc().getWorld().getName())
-                    + " " + furniture.getLoc().getBlockX() + " " + furniture.getLoc().getBlockY()
-                    + " " + furniture.getLoc().getBlockZ();
-            LockQuarantine.resolved(where, FurnitureLockHelper.quarantinePath(furniture));
-        }
+        String where = (furniture.getLoc().getWorld() == null ? "?" : furniture.getLoc().getWorld().getName())
+                + " " + furniture.getLoc().getBlockX() + " " + furniture.getLoc().getBlockY()
+                + " " + furniture.getLoc().getBlockZ();
+        LockQuarantine.resolved(where, FurnitureLockHelper.quarantinePath(furniture));
         return true;
     }
 
-    /**
-     * Returns whole days offline if the character's owning account is confirmed inactive, or {@code null} otherwise.
-     * Unknown or online accounts fail closed (null). Never unlocks on character death alone.
-     */
     private static Long inactiveDays(UUID characterId, LockGuilds guilds, long nowMs, int daysOverride,
             AccountActivity accounts, Map<UUID, Long> cache) {
         if (cache.containsKey(characterId)) {
@@ -374,12 +358,8 @@ public final class LockInactivityPass {
         if (info.isEmpty()) {
             return null;
         }
-        UUID accountId = info.get().ref().ownerId();
-        if (accountId == null) {
-            return null;
-        }
-        AccountStatus status = accounts.status(accountId);
-        if (status == null || status.online() || status.lastSeenMs() <= 0L) {
+        AccountStatus status = accounts.status(info.get().ref().ownerId());
+        if (status.online() || status.lastSeenMs() <= 0L) {
             return null;
         }
         long daysOffline = Math.max(0L, nowMs - status.lastSeenMs()) / DAY_MS;
@@ -390,9 +370,6 @@ public final class LockInactivityPass {
     }
 
     private static boolean isGroupActive(UUID characterId, LockState state, String group, LockGuilds guilds) {
-        if (!guilds.ready()) {
-            return true;
-        }
         if (group != null) {
             return state == LockState.GUILD ? guilds.guildExists(group) : guilds.factionExists(group);
         }
@@ -400,11 +377,7 @@ public final class LockInactivityPass {
         if (info.isEmpty()) {
             return false;
         }
-        if (state == LockState.GUILD) {
-            return guilds.guildExists(info.get().incarnation());
-        }
-        String factionGroup = info.get().factionGroup();
-        return factionGroup != null && guilds.factionExists(factionGroup);
+        return state == LockState.GUILD || info.get().factionGroup() != null;
     }
 
     private static void deleteLock(LockStores.StoreFile file) {
@@ -416,22 +389,27 @@ public final class LockInactivityPass {
                 closeLoadedContainerViewers(worldName, c);
                 ContainerDataManager.evictOwnerCache(c.x(), c.y(), c.z());
             }
-            LockFileWriter.delete(path, "Failed to inactivity-unlock container " + file.name() + ": ", () -> {
-                if (c != null) {
-                    ContainerDataManager.evictOwnerCache(c.x(), c.y(), c.z());
-                }
-                OwnedLocks.refresh(LockStores.Store.CONTAINERS, path, worldName);
-            });
+            LockFileWriter.delete(path, "Failed to inactivity-unlock container " + file.name() + ": ",
+                    onDeleteFailure(LockStores.Store.CONTAINERS, path, worldName, c));
             OwnedLocks.refresh(LockStores.Store.CONTAINERS, path, worldName);
         } else {
             LockFileWriter.delete(path, "Failed to inactivity-unlock " + file.store() + " " + file.name() + ": ",
-                    () -> OwnedLocks.refresh(file.store(), path, worldName));
+                    onDeleteFailure(file.store(), path, worldName, null));
             OwnedLocks.refresh(file.store(), path, worldName);
         }
         LockQuarantine.resolved(file.name(), path);
     }
 
-    private static void closeLoadedContainerViewers(String worldName, Coords c) {
+    static Runnable onDeleteFailure(LockStores.Store store, Path path, String worldName, Coords c) {
+        return () -> {
+            if (c != null) {
+                ContainerDataManager.evictOwnerCache(c.x(), c.y(), c.z());
+            }
+            OwnedLocks.refresh(store, path, worldName);
+        };
+    }
+
+    static void closeLoadedContainerViewers(String worldName, Coords c) {
         if (worldName == null || Bukkit.getServer() == null) {
             return;
         }
@@ -448,20 +426,13 @@ public final class LockInactivityPass {
         }
     }
 
-    private static Coords parseBlockCoords(String fileName) {
-        if (fileName == null) {
-            return null;
-        }
+    static Coords parseBlockCoords(String fileName) {
         Matcher m = BLOCK_FILE.matcher(fileName);
         if (!m.matches()) {
             return null;
         }
-        try {
-            return new Coords(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
-                    Integer.parseInt(m.group(3)));
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        return new Coords(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
+                Integer.parseInt(m.group(3)));
     }
 
     private static void appendLine(StringBuilder report, LockStores.Store store, String file, String state,
@@ -475,10 +446,7 @@ public final class LockInactivityPass {
                 .append(csv(action)).append('\n');
     }
 
-    private static String csv(String value) {
-        if (value == null) {
-            return "";
-        }
+    static String csv(String value) {
         if (value.indexOf(',') < 0 && value.indexOf('"') < 0
                 && value.indexOf('\n') < 0 && value.indexOf('\r') < 0) {
             return value;

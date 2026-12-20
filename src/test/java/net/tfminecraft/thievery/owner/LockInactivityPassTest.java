@@ -274,4 +274,254 @@ class LockInactivityPassTest {
         assertEquals(LockInactivityPass.Outcome.NONE, run(true, allStores(0)));
         assertTrue(Files.exists(priv));
     }
+
+    @Test
+    void coversUnreadableCsvQuotingUnboundGroupsMissingFilesAndStartupCommandHelpers() throws Exception {
+        // Unreadable container & unreadable door
+        Path badContainer = put("data/0_0/30_64_1.json", "{not-json");
+        Path badDoor = put("door-data/0_0/31_64_1.json", "{not-json");
+        // Unowned / legacy container
+        Path unowned = put("data/0_0/29_64_1.json", "{\"lockState\":\"PRIVATE\"}");
+        Path legacy = put("data/0_0/32_64_1.json", "{\"owner\":\"" + inactiveChar + "\",\"lockState\":\"PRIVATE\"}");
+        // Character not in OwnerIdentity
+        UUID missingChar = UUID.randomUUID();
+        Path missingOwner = put("data/0_0/33_64_1.json", container(missingChar, "CHARACTER", "PRIVATE", ""));
+        // Unbound guild & unbound faction belonging to an inactive char who IS still in an active guild/faction
+        UUID inactiveInActiveGuild = UUID.randomUUID();
+        registerChar(inactiveInActiveGuild, inactiveAcc, "StillInGuild", CharacterStatus.ALIVE);
+        guilds.member(inactiveInActiveGuild, "active-guild", "active-faction");
+        Path unboundActiveGuild = put("data/0_0/34_64_1.json", container(inactiveInActiveGuild, "CHARACTER", "GUILD", ""));
+        Path unboundActiveFaction = put("data/0_0/35_64_1.json", container(inactiveInActiveGuild, "CHARACTER", "FACTION", ""));
+        // Unbound faction where member has guild with null faction
+        UUID inactiveNoFaction = UUID.randomUUID();
+        registerChar(inactiveNoFaction, inactiveAcc, "NoFaction", CharacterStatus.ALIVE);
+        guilds.member(inactiveNoFaction, "active-guild", null);
+        Path unboundNullFaction = put("data/0_0/36_64_1.json", container(inactiveNoFaction, "CHARACTER", "FACTION", ""));
+        // Group name with comma/quote/newline for CSV escaping
+        Path weirdGroup = put("data/0_0/37_64_1.json",
+                container(inactiveChar, "CHARACTER", "GUILD", ",\"lockGroup\":\"a,b\\\"c\""));
+        // Non-coordinate filename in containers (exercises parseBlockCoords == null)
+        Path weirdName = put("data/0_0/not_coords.json", container(inactiveChar, "CHARACTER", "PRIVATE", ""));
+
+        LockInactivityPass.Outcome out = run(true, allStores(0));
+        assertEquals(3, out.containers());
+        assertEquals(2, out.skippedActiveGroup());
+        assertEquals(2, out.unreadable());
+        assertTrue(out.describe().contains("unreadable"));
+        assertTrue(Files.exists(badContainer));
+        assertTrue(Files.exists(badDoor));
+        assertTrue(Files.exists(unowned));
+        assertTrue(Files.exists(legacy));
+        assertTrue(Files.exists(missingOwner));
+        assertTrue(Files.exists(unboundActiveGuild));
+        assertTrue(Files.exists(unboundActiveFaction));
+        assertFalse(Files.exists(unboundNullFaction));
+        assertFalse(Files.exists(weirdGroup));
+        assertFalse(Files.exists(weirdName));
+
+        // CSV escaping branches
+        assertEquals("plain", LockInactivityPass.csv("plain"));
+        assertEquals("\"a,b\"", LockInactivityPass.csv("a,b"));
+        assertEquals("\"a\"\"b\"", LockInactivityPass.csv("a\"b"));
+        assertEquals("\"a\nb\"", LockInactivityPass.csv("a\nb"));
+        assertEquals("\"a\rb\"", LockInactivityPass.csv("a\rb"));
+
+        // AccountStatus.offlineSince(0) -> UNKNOWN
+        assertEquals(LockInactivityPass.AccountStatus.UNKNOWN, LockInactivityPass.AccountStatus.offlineSince(0L));
+
+        // runStartup disabled vs enabled, and runCommand
+        Parameters.inactivityUnlockEnabled = false;
+        assertEquals(LockInactivityPass.Outcome.NONE, LockInactivityPass.runStartup(stores, log));
+        Parameters.inactivityUnlockEnabled = true;
+        Parameters.inactivityUnlockDryRun = true;
+        try (var bukkit = mockStatic(org.bukkit.Bukkit.class)) {
+            org.bukkit.OfflinePlayer onlineP = mock(org.bukkit.OfflinePlayer.class);
+            when(onlineP.isOnline()).thenReturn(true);
+            org.bukkit.OfflinePlayer offlineP = mock(org.bukkit.OfflinePlayer.class);
+            when(offlineP.isOnline()).thenReturn(false);
+            when(offlineP.getLastSeen()).thenReturn(NOW.toEpochMilli() - 40L * DAY_MS);
+            bukkit.when(() -> org.bukkit.Bukkit.getOfflinePlayer(onlineAcc)).thenReturn(onlineP);
+            bukkit.when(() -> org.bukkit.Bukkit.getOfflinePlayer(inactiveAcc)).thenReturn(offlineP);
+
+            assertEquals(LockInactivityPass.AccountStatus.ONLINE, LockInactivityPass.AccountActivity.bukkit().status(onlineAcc));
+            assertFalse(LockInactivityPass.AccountActivity.bukkit().status(inactiveAcc).online());
+
+            assertNotNull(LockInactivityPass.runStartup(stores, log));
+            assertTrue(LockInactivityPass.runCommand(stores, log, false).isPresent());
+        }
+
+        // Disabled containers store toggle & daysOverride where account is still active (daysOffline < daysOverride)
+        assertEquals(LockInactivityPass.Outcome.NONE,
+                run(true, new LockInactivityPass.Options(0, false, false, false)));
+        Path stillActiveUnderOverride = put("data/0_0/40_64_1.json", container(activeChar, "CHARACTER", "PRIVATE", ""));
+        assertEquals(0, run(true, new LockInactivityPass.Options(60, true, false, false)).total());
+        assertTrue(Files.exists(stillActiveUnderOverride));
+
+        // Double chest where BOTH halves are inactive -> both unlock; and kept half with non-null group
+        Path bothA = put("data/0_0/50_64_10.json", container(inactiveChar, "CHARACTER", "PRIVATE", ""));
+        Path bothB = put("data/0_0/51_64_10.json", container(inactiveChar, "CHARACTER", "PRIVATE", ""));
+        OwnedLocks.refresh(LockStores.Store.CONTAINERS, bothA, "world");
+        OwnedLocks.refresh(LockStores.Store.CONTAINERS, bothB, "world");
+        OwnedLocks.seen(OwnedLocks.get(bothA).orElseThrow(), "world", "CHEST", "51_64_10.json");
+        OwnedLocks.seen(OwnedLocks.get(bothB).orElseThrow(), "world", "CHEST", "50_64_10.json");
+        Path keptGrouped = put("data/0_0/52_64_10.json",
+                container(inactiveChar, "CHARACTER", "GUILD", ",\"lockGroup\":\"gone-guild\""));
+        Path activePartner = put("data/0_0/53_64_10.json", container(activeChar, "CHARACTER", "PRIVATE", ""));
+        OwnedLocks.refresh(LockStores.Store.CONTAINERS, keptGrouped, "world");
+        OwnedLocks.refresh(LockStores.Store.CONTAINERS, activePartner, "world");
+        OwnedLocks.seen(OwnedLocks.get(keptGrouped).orElseThrow(), "world", "CHEST", "53_64_10.json");
+        OwnedLocks.seen(OwnedLocks.get(activePartner).orElseThrow(), "world", "CHEST", "52_64_10.json");
+        LockInactivityPass.Outcome doubleOut = run(true, allStores(0));
+        assertEquals(2, doubleOut.containers());
+        assertEquals(1, doubleOut.skippedActivePartner());
+        assertFalse(Files.exists(bothA));
+        assertFalse(Files.exists(bothB));
+        assertTrue(Files.exists(keptGrouped));
+
+        // Missing file between stores.files() and readIfExists() is skipped cleanly
+        LockStores vanishing = mock(LockStores.class);
+        when(vanishing.files()).thenReturn(List.of(
+                new LockStores.StoreFile(LockStores.Store.CONTAINERS, "data/0_0/missing.json", temp.resolve("data/0_0/missing.json"))));
+        assertEquals(LockInactivityPass.Outcome.NONE, LockInactivityPass.run(vanishing, log, clock, true, allStores(0),
+                id -> accounts.getOrDefault(id, LockInactivityPass.AccountStatus.UNKNOWN)));
+
+        // Exception path returns null
+        LockStores broken = mock(LockStores.class);
+        when(broken.files()).thenThrow(new IOException("disk"));
+        assertNull(LockInactivityPass.run(broken, log, clock, true, allStores(0),
+                id -> accounts.getOrDefault(id, LockInactivityPass.AccountStatus.UNKNOWN)));
+
+        // onDeleteFailure & closeLoadedContainerViewers branches
+        LockInactivityPass.onDeleteFailure(LockStores.Store.CONTAINERS, weirdName, null, null).run();
+        LockInactivityPass.onDeleteFailure(LockStores.Store.CONTAINERS, weirdName, "world",
+                LockInactivityPass.parseBlockCoords("1_64_1.json")).run();
+        LockInactivityPass.closeLoadedContainerViewers(null, LockInactivityPass.parseBlockCoords("1_64_1.json"));
+        try (var bukkit = mockStatic(org.bukkit.Bukkit.class)) {
+            org.bukkit.Server srv = mock(org.bukkit.Server.class);
+            bukkit.when(org.bukkit.Bukkit::getServer).thenReturn(null);
+            LockInactivityPass.closeLoadedContainerViewers("world", LockInactivityPass.parseBlockCoords("1_64_1.json"));
+
+            bukkit.when(org.bukkit.Bukkit::getServer).thenReturn(srv);
+            bukkit.when(() -> org.bukkit.Bukkit.getWorld("missing")).thenReturn(null);
+            LockInactivityPass.closeLoadedContainerViewers("missing", LockInactivityPass.parseBlockCoords("1_64_1.json"));
+
+            org.bukkit.World world = mock(org.bukkit.World.class);
+            bukkit.when(() -> org.bukkit.Bukkit.getWorld("world")).thenReturn(world);
+            when(world.isChunkLoaded(0, 0)).thenReturn(false);
+            LockInactivityPass.closeLoadedContainerViewers("world", LockInactivityPass.parseBlockCoords("1_64_1.json"));
+
+            when(world.isChunkLoaded(0, 0)).thenReturn(true);
+            org.bukkit.block.Block nonContainer = mock(org.bukkit.block.Block.class);
+            when(world.getBlockAt(1, 64, 1)).thenReturn(nonContainer);
+            when(nonContainer.getState()).thenReturn(mock(org.bukkit.block.BlockState.class));
+            LockInactivityPass.closeLoadedContainerViewers("world", LockInactivityPass.parseBlockCoords("1_64_1.json"));
+
+            org.bukkit.block.Block containerBlock = mock(org.bukkit.block.Block.class);
+            org.bukkit.block.Container containerState = mock(org.bukkit.block.Container.class);
+            org.bukkit.inventory.Inventory inv = mock(org.bukkit.inventory.Inventory.class);
+            org.bukkit.entity.HumanEntity viewer = mock(org.bukkit.entity.HumanEntity.class);
+            when(world.getBlockAt(2, 64, 2)).thenReturn(containerBlock);
+            when(containerBlock.getState()).thenReturn(containerState);
+            when(containerState.getInventory()).thenReturn(inv);
+            when(inv.getViewers()).thenReturn(List.of(viewer));
+            LockInactivityPass.closeLoadedContainerViewers("world", LockInactivityPass.parseBlockCoords("2_64_2.json"));
+            verify(viewer).closeInventory();
+        }
+    }
+
+    @Test
+    void releasesFurnitureIfInactiveAndRespectsGuardsAndGroups() {
+        var furniture = mock(net.tfminecraft.interactiblefurniture.furniture.Furniture.class);
+        org.bukkit.World world = mock(org.bukkit.World.class);
+        when(world.getName()).thenReturn("world");
+        when(furniture.getLoc()).thenReturn(new org.bukkit.Location(world, 10, 64, 10));
+        LockInactivityPass.AccountActivity lookup = id -> accounts.getOrDefault(id, LockInactivityPass.AccountStatus.UNKNOWN);
+
+        // Config / guard short-circuits
+        Parameters.inactivityUnlockEnabled = false;
+        assertFalse(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+        Parameters.inactivityUnlockEnabled = true;
+        Parameters.inactivityUnlockDryRun = true;
+        assertFalse(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+        Parameters.inactivityUnlockDryRun = false;
+        Parameters.inactivityUnlockFurniture = false;
+        assertFalse(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+        Parameters.inactivityUnlockFurniture = true;
+        LockGuard.enter("starting");
+        assertFalse(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+        LockGuard.lift(() -> {});
+
+        guilds.ready = false;
+        assertFalse(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+        guilds.ready = true;
+        ownerIdentity.when(OwnerIdentity::available).thenReturn(false);
+        assertFalse(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+        ownerIdentity.when(OwnerIdentity::available).thenReturn(true);
+
+        try (var helper = mockStatic(net.tfminecraft.thievery.steal.FurnitureLockHelper.class)) {
+            helper.when(() -> net.tfminecraft.thievery.steal.FurnitureLockHelper.quarantinePath(furniture))
+                    .thenReturn(temp.resolve("furniture-1"));
+
+            // Unreadable, unowned, server, public
+            helper.when(() -> net.tfminecraft.thievery.steal.FurnitureLockHelper.read(furniture))
+                    .thenReturn(new net.tfminecraft.thievery.steal.FurnitureLockHelper.FurnitureLock(
+                            new net.tfminecraft.thievery.door.Lock(LockOwner.character(inactiveChar),
+                                    net.tfminecraft.thievery.door.LockState.PRIVATE, null), true));
+            assertFalse(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+
+            helper.when(() -> net.tfminecraft.thievery.steal.FurnitureLockHelper.read(furniture))
+                    .thenReturn(new net.tfminecraft.thievery.steal.FurnitureLockHelper.FurnitureLock(
+                            new net.tfminecraft.thievery.door.Lock(null,
+                                    net.tfminecraft.thievery.door.LockState.PUBLIC, null), false));
+            assertFalse(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+
+            helper.when(() -> net.tfminecraft.thievery.steal.FurnitureLockHelper.read(furniture))
+                    .thenReturn(new net.tfminecraft.thievery.steal.FurnitureLockHelper.FurnitureLock(
+                            new net.tfminecraft.thievery.door.Lock(LockOwner.server(),
+                                    net.tfminecraft.thievery.door.LockState.PRIVATE, null), false));
+            assertFalse(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+
+            helper.when(() -> net.tfminecraft.thievery.steal.FurnitureLockHelper.read(furniture))
+                    .thenReturn(new net.tfminecraft.thievery.steal.FurnitureLockHelper.FurnitureLock(
+                            new net.tfminecraft.thievery.door.Lock(LockOwner.character(inactiveChar),
+                                    net.tfminecraft.thievery.door.LockState.PUBLIC, null), false));
+            assertFalse(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+
+            // Active account
+            helper.when(() -> net.tfminecraft.thievery.steal.FurnitureLockHelper.read(furniture))
+                    .thenReturn(new net.tfminecraft.thievery.steal.FurnitureLockHelper.FurnitureLock(
+                            new net.tfminecraft.thievery.door.Lock(LockOwner.character(activeChar),
+                                    net.tfminecraft.thievery.door.LockState.PRIVATE, null), false));
+            assertFalse(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+
+            // Inactive account but active group
+            helper.when(() -> net.tfminecraft.thievery.steal.FurnitureLockHelper.read(furniture))
+                    .thenReturn(new net.tfminecraft.thievery.steal.FurnitureLockHelper.FurnitureLock(
+                            new net.tfminecraft.thievery.door.Lock(LockOwner.character(inactiveChar),
+                                    net.tfminecraft.thievery.door.LockState.GUILD, "active-guild"), false));
+            assertFalse(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+
+            // Inactive account, PRIVATE -> releases
+            helper.when(() -> net.tfminecraft.thievery.steal.FurnitureLockHelper.read(furniture))
+                    .thenReturn(new net.tfminecraft.thievery.steal.FurnitureLockHelper.FurnitureLock(
+                            new net.tfminecraft.thievery.door.Lock(LockOwner.character(inactiveChar),
+                                    net.tfminecraft.thievery.door.LockState.PRIVATE, null), false));
+            assertTrue(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+            helper.verify(() -> net.tfminecraft.thievery.steal.FurnitureLockHelper.write(
+                    eq(furniture), eq(new net.tfminecraft.thievery.door.Lock(null,
+                            net.tfminecraft.thievery.door.LockState.PUBLIC, null))));
+
+            // Inactive account, disbanded GUILD, null world -> also releases
+            when(furniture.getLoc()).thenReturn(new org.bukkit.Location(null, 10, 64, 10));
+            helper.when(() -> net.tfminecraft.thievery.steal.FurnitureLockHelper.read(furniture))
+                    .thenReturn(new net.tfminecraft.thievery.steal.FurnitureLockHelper.FurnitureLock(
+                            new net.tfminecraft.thievery.door.Lock(LockOwner.character(inactiveChar),
+                                    net.tfminecraft.thievery.door.LockState.GUILD, "gone-guild"), false));
+            assertTrue(LockInactivityPass.releaseFurnitureIfInactive(furniture, clock, lookup));
+        }
+
+        // Public 1-arg wrapper delegates
+        Parameters.inactivityUnlockEnabled = false;
+        assertFalse(LockInactivityPass.releaseFurnitureIfInactive(furniture));
+    }
 }

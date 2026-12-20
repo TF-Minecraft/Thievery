@@ -125,6 +125,10 @@ class LockAdminCommandTest {
     void completionOffersTheSubcommandsAndServer() {
         assertEquals(List.of("groups", "inactivity", "quarantine", "setowner", "unlock"), LockAdminCommand.complete(new String[] { "" }));
         assertEquals(List.of("dryrun"), LockAdminCommand.complete(new String[] { "inactivity", "" }));
+        assertEquals(List.of(), LockAdminCommand.complete(new String[] { "inactivity", "dryrun", "" }));
+        CommandSender helper = mock(CommandSender.class);
+        when(helper.hasPermission(LockAdminCommand.BULK_UNLOCK_PERMISSION)).thenReturn(true);
+        assertEquals(List.of(), LockAdminCommand.complete(helper, new String[] { "inactivity", "" }));
         assertEquals(List.of("setowner"), LockAdminCommand.complete(new String[] { "SET" }));
         assertEquals(List.of("server"), LockAdminCommand.complete(new String[] { "setowner", "s" }));
         assertEquals(List.of(), LockAdminCommand.complete(new String[] { "quarantine", "s" }));
@@ -959,5 +963,50 @@ class LockAdminCommandTest {
         }
         assertEquals("The check failed. The server log says why.", last());
         assertEquals(1, audit().size());
+    }
+
+    @Test
+    void inactivityCommandHandlesDryRunApplyGuardsAndErrors() throws Exception {
+        command.handle(console, new String[] { "inactivity", "bogus" });
+        assertTrue(last().startsWith("Usage:"));
+
+        LockGuard.enter("starting");
+        command.handle(console, new String[] { "inactivity" });
+        assertTrue(last().contains("Starting up"), last());
+        LockGuard.lift(() -> {});
+
+        identity.guilds.ready = false;
+        command.handle(console, new String[] { "inactivity", "dryrun" });
+        assertEquals("SimpleFactions or character identity is unavailable, so inactive locks cannot be checked now.", last());
+        identity.guilds.ready = true;
+        identity.identity().when(OwnerIdentity::available).thenReturn(false);
+        command.handle(console, new String[] { "inactivity", "dryrun" });
+        assertEquals("SimpleFactions or character identity is unavailable, so inactive locks cannot be checked now.", last());
+        identity.identity().when(OwnerIdentity::available).thenReturn(true);
+
+        try (var pass = mockStatic(net.tfminecraft.thievery.owner.LockInactivityPass.class)) {
+            pass.when(() -> net.tfminecraft.thievery.owner.LockInactivityPass.runCommand(any(), any(), eq(false)))
+                    .thenReturn(Optional.of(net.tfminecraft.thievery.owner.LockInactivityPass.Outcome.NONE));
+            command.handle(console, new String[] { "inactivity", "dryrun" });
+            assertTrue(Said.all().get(Said.all().size() - 2).contains("No locks qualified"));
+            assertTrue(audit().getLast().endsWith("previewed inactivity lock unlock (0 lock(s) (0 container(s), 0 door(s), 0 display(s)))"));
+
+            var one = new net.tfminecraft.thievery.owner.LockInactivityPass.Outcome(1, 0, 0, 0, 0, 0);
+            pass.when(() -> net.tfminecraft.thievery.owner.LockInactivityPass.runCommand(any(), any(), eq(false)))
+                    .thenReturn(Optional.of(one));
+            command.handle(console, new String[] { "inactivity", "dryrun" });
+            assertTrue(Said.all().get(Said.all().size() - 2).contains("[Dry run] Inactivity unlock would remove"));
+
+            pass.when(() -> net.tfminecraft.thievery.owner.LockInactivityPass.runCommand(any(), any(), eq(true)))
+                    .thenReturn(Optional.of(one));
+            command.handle(console, new String[] { "inactivity" });
+            assertTrue(Said.all().get(Said.all().size() - 2).contains("Inactivity unlock removed"));
+            assertTrue(audit().getLast().endsWith("ran inactivity lock unlock (1 lock(s) (1 container(s), 0 door(s), 0 display(s)))"));
+
+            pass.when(() -> net.tfminecraft.thievery.owner.LockInactivityPass.runCommand(any(), any(), eq(true)))
+                    .thenReturn(Optional.empty());
+            command.handle(console, new String[] { "inactivity" });
+            assertEquals("The inactivity pass failed. The server log says why.", last());
+        }
     }
 }
