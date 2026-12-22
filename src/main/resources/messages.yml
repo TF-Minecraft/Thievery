@@ -7,10 +7,10 @@ general:
   players-only: { sound: none, text: "Only players can use this command." }
   locks-starting: "Starting up<bar><text>Locks will be ready shortly"
   need-character: { sound: none, text: "Play a character to claim or change locks." }
-  hands-busy: "Your hands are already busy"
+  hands-busy: "<text>Your hands are <denied>already busy"
   inventory-full: { sound: none, text: "Your inventory is full." }
   no-space: { sound: none, text: "You don't have enough inventory space." }
-  nothing-to-steal: "There is nothing you can steal here"
+  nothing-to-steal: "<text>There is <denied>nothing you can steal</denied> here"
   untrained-locks: { sound: none, text: "You lack the training to pick locks." }
   untrained-robbery: { sound: none, text: "You lack the training for robbery." }
   untrained-pickpocket: { sound: none, text: "You lack the training for pickpocketing." }
@@ -19,7 +19,7 @@ general:
   no-character-chat:
     sound: none
     text: "You don't have an active character. Create one with <accent>/rpcharacter create</accent>."
-  few-clues: "More clues needed"
+  few-clues: "<text><denied>More clues</denied> needed"
   few-clues-chat:
     sound: none
     text: "Your character doesn't have enough clues (<val>{have}</val>/<val>{need}</val>). Add clues with <accent>/rpcharacter clues</accent>."
@@ -108,7 +108,7 @@ pick:
   cancel-display: "Walk away to cancel."
   cancelled-door: { sound: none, text: "Lockpicking cancelled: you moved too far from the door." }
   cancelled-display: { sound: none, text: "Lockpicking cancelled: you moved too far." }
-  worthless: "Nothing here is worth stealing"
+  worthless: "<text>Nothing here is <denied>worth stealing"
   picked: "<success>Picked!"
   failed: "<error>Failed!"
   broke: "<error>Lockpick broke!"
@@ -168,7 +168,7 @@ pickpocket:
   start: "Right-click a player within <val>{distance}</val> blocks to pickpocket them."
   self: { sound: none, text: "You can't pickpocket yourself." }
   on-guard: { sound: none, text: "Your mark is still on guard. Try again in <val>{seconds}s</val>." }
-  out-of-reach: "Your mark is out of reach"
+  out-of-reach: "<text>Your mark is <denied>out of reach"
   probe: "Left-click a slot to probe their pockets."
   slipped-away: { sound: none, text: "Your mark has slipped away." }
   moved-away: { sound: none, text: "Your target moved too far away." }
@@ -290,7 +290,7 @@ loadout:
 
 clues:
   start: "Right-click a door or container to clear linked clues."
-  not-lockable: "That block is not a door or container"
+  not-lockable: "<text>That block is <denied>not a door or container"
   refused: { sound: none, text: "You can't clear clues from this block." }
   cleared: "Removed <val>{count}</val> clue(s)."
 
