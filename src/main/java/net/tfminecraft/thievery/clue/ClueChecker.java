@@ -26,15 +26,13 @@ public final class ClueChecker {
         net.tfminecraft.rpcharacters.objects.PlayerData pd = PlayerManager.get(player);
         if (pd == null || !pd.hasActiveCharacter()) {
             Texts.denied(player, "general.no-character");
-            Texts.error(player, "general.no-character-chat");
             return;
         }
 
         RPCharacter character = pd.getActiveCharacter();
         int have = character.getPlayerClues().size();
         int need = character.getCluesNeeded();
-        Texts.denied(player, "general.few-clues");
-        Texts.error(player, "general.few-clues-chat", Arg.text("have", have), Arg.text("need", need));
+        Texts.denied(player, "general.few-clues", Arg.text("have", have), Arg.text("need", need));
         player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
     }
 }

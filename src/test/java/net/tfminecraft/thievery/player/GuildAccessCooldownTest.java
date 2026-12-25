@@ -67,6 +67,10 @@ class GuildAccessCooldownTest {
         GuildAccessCooldown.recordAccess(null,id,"date"); GuildAccessCooldown.recordAccess(map,null,"date"); GuildAccessCooldown.recordAccess(map,id,null); assertTrue(map.isEmpty());
         GuildAccessCooldown.recordAccess(map,id,"date"); assertEquals("date",map.get(id));
         GuildAccessCooldown.recordAccessMillis(null,id,1); GuildAccessCooldown.recordAccessMillis(map,null,1); GuildAccessCooldown.recordAccessMillis(map,id,123); assertEquals("123",map.get(id));
-        assertEquals("2 day(s), 3 hour(s), and 4 minute(s)",GuildAccessCooldown.formatRemaining((2*24*60+3*60+4)*60_000L));
+        assertEquals("2d 3h 4m",GuildAccessCooldown.formatRemaining((2*24*60+3*60+4)*60_000L));
+        assertEquals("1d 0h 0m",GuildAccessCooldown.formatRemaining(24*60*60_000L));
+        assertEquals("3h 4m",GuildAccessCooldown.formatRemaining((3*60+4)*60_000L));
+        assertEquals("4m",GuildAccessCooldown.formatRemaining(4*60_000L));
+        assertEquals("1m",GuildAccessCooldown.formatRemaining(5_000L));
     }
 }

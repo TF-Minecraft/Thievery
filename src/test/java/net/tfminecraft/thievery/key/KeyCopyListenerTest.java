@@ -181,7 +181,7 @@ class KeyCopyListenerTest {
         handler.when(() -> KeyCopyHandler.canCraftPaper(player, "door-id")).thenReturn(false);
         handler.when(() -> KeyCopyHandler.getPaperCooldownRemainingMinutes(player, "door-id")).thenReturn(12L);
         listener.onInventoryClick(event);
-        Said.once(player, "another 12 minute(s)");
+        Said.once(player, "another 12m.");
         verify(inventory, never()).addItem(any(ItemStack.class));
         verify(view, never()).setCursor(any());
         verify(event).setCancelled(true);

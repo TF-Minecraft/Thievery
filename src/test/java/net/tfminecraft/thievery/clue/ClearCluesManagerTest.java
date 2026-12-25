@@ -38,7 +38,7 @@ class ClearCluesManagerTest {
         var block=mock(Block.class); var target=mock(ClearCluesResolver.ClearCluesTarget.class); resolver.when(()->ClearCluesResolver.resolve(block)).thenReturn(Optional.of(target));
         manager.startAwaiting(player); manager.onPlayerInteract(event(Action.RIGHT_CLICK_BLOCK,block)); Said.once(player, "You can't clear clues from this block"); resolver.verify(()->ClearCluesResolver.clearLinkedClues(target),never());
         when(player.hasPermission("thievery.admin")).thenReturn(true); resolver.when(()->ClearCluesResolver.canClear(player,target,true)).thenReturn(true); resolver.when(()->ClearCluesResolver.clearLinkedClues(target)).thenReturn(3);
-        manager.startAwaiting(player); manager.onPlayerInteract(event(Action.RIGHT_CLICK_BLOCK,block)); Said.once(player, "Removed 3 clue(s)");
+        manager.startAwaiting(player); manager.onPlayerInteract(event(Action.RIGHT_CLICK_BLOCK,block)); Said.once(player, "Clues removed: 3.");
     }
     @Test void cluesCannotBeClearedWhileLocksAreStartingUp() {
         var block=mock(Block.class); net.tfminecraft.thievery.owner.LockGuard.enter("test");
