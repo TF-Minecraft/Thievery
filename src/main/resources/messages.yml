@@ -15,14 +15,8 @@ general:
   untrained-robbery: { sound: none, text: "You lack the training for robbery." }
   untrained-pickpocket: { sound: none, text: "You lack the training for pickpocketing." }
   untrained: { sound: none, text: "You lack the training for thievery." }
-  no-character: "No character"
-  no-character-chat:
-    sound: none
-    text: "You don't have an active character. Create one with <accent>/rpcharacter create</accent>."
-  few-clues: "<text><denied>More clues</denied> needed"
-  few-clues-chat:
-    sound: none
-    text: "Your character doesn't have enough clues (<val>{have}</val>/<val>{need}</val>). Add clues with <accent>/rpcharacter clues</accent>."
+  no-character: "No character<bar><text>Create one with <accent>/rpcharacter create"
+  few-clues: "More clues needed<bar><text>You have <val>{have}</val>/<val>{need}</val>, add some with <accent>/rpcharacter clues"
 
 # Doors, chests and displays.
 lock:
@@ -260,7 +254,7 @@ key:
   no-mold: { sound: none, text: "That key can't be used for a mold." }
   no-paper: { sound: none, text: "That key can't be copied to paper." }
   unused: { sound: none, text: "That key has not been used yet." }
-  paper-wait: { sound: none, text: "You can't copy that key to paper for another <val>{minutes}</val> minute(s)." }
+  paper-wait: { sound: none, text: "You can't copy that key to paper for another <val>{minutes}m</val>." }
   chain-empty: "Empty keychain. Click it with a key to add one."
   chain-full: { sound: none, text: "This keychain is full." }
   chain-duplicate: { sound: none, text: "That key is already on this keychain." }
@@ -292,7 +286,7 @@ clues:
   start: "Right-click a door or container to clear linked clues."
   not-lockable: "<text>That block is <denied>not a door or container"
   refused: { sound: none, text: "You can't clear clues from this block." }
-  cleared: "Removed <val>{count}</val> clue(s)."
+  cleared: "Clues removed: <val>{count}</val>."
 
 command:
   unknown: { sound: none, text: "Unknown subcommand. Try <accent>/thievery loadout</accent>." }
@@ -301,11 +295,11 @@ command:
   clearclues: "<accent>/thievery clearclues</accent> - Clear clues on a door or container"
   robbery: |-
     <header>Robbery commands</header>
-    <bullet><accent>/robbery start</accent> - Begin targeting a player (/robbery cancel to stop)
+    <bullet><accent>/robbery start</accent> - Begin targeting a player (<accent>/robbery cancel</accent> to stop)
     <bullet><accent>/robbery accept</accent> - Show pending robbery requests
   pickpocket: |-
     <header>Pickpocket commands</header>
-    <bullet><accent>/pickpocket start</accent> - Begin targeting a player (/pickpocket cancel to stop)
+    <bullet><accent>/pickpocket start</accent> - Begin targeting a player (<accent>/pickpocket cancel</accent> to stop)
 
 # Staff only from here on.
 staff:

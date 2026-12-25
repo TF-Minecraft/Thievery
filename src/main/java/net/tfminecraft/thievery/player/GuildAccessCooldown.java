@@ -167,6 +167,8 @@ public final class GuildAccessCooldown {
         long daysRemaining = millisRemaining / (24L * 60L * 60L * 1000L);
         long hours = (millisRemaining / (1000L * 60L * 60L)) % 24L;
         long minutes = (millisRemaining / (1000L * 60L)) % 60L;
-        return daysRemaining + " day(s), " + hours + " hour(s), and " + minutes + " minute(s)";
+        if (daysRemaining > 0) return daysRemaining + "d " + hours + "h " + minutes + "m";
+        if (hours > 0) return hours + "h " + minutes + "m";
+        return Math.max(1L, minutes) + "m";
     }
 }
